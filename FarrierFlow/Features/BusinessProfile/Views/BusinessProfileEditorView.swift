@@ -23,6 +23,7 @@ struct BusinessProfileEditorView: View {
     @State private var model = BusinessProfileEditorModel()
     @State private var identityContinueFeedbackTrigger = 0
     @State private var showsCurrencyLockExplanation = false
+    @State private var pendingSetupServiceRemoval: UUID?
     @FocusState private var focusedField: Field?
     @FocusState private var focusedServiceField: ServiceFormFields.Field?
 
@@ -84,6 +85,17 @@ struct BusinessProfileEditorView: View {
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
         }
+        .alert("Remove Service?", isPresented: Binding(
+            get: { pendingSetupServiceRemoval != nil },
+            set: { if !$0 { pendingSetupServiceRemoval = nil } }
+        ), presenting: pendingSetupServiceRemoval) { id in
+            Button("Remove Service", role: .destructive) {
+                model.setupServices.removeAll { $0.id == id }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Unsaved service details will be lost.")
+        }
         .task {
             if model.loadState != .loaded { model.load(in: context, locale: locale) }
             else { model.refreshCurrencyLock(in: context) }
@@ -107,11 +119,13 @@ struct BusinessProfileEditorView: View {
                     ServiceFormFields(draft: $entry.service, inputID: entry.id, focusedField: $focusedServiceField)
                         .textFieldStyle(.roundedBorder)
                     Button(role: .destructive) {
-                        model.setupServices.removeAll { $0.id == entry.id }
+                        focusedServiceField = nil
+                        pendingSetupServiceRemoval = entry.id
                     } label: {
                         Text("Remove Service")
                             .frame(minHeight: 44, alignment: .leading)
                     }
+                    .accessibilityIdentifier("business-setup-remove-service-\(entry.id)")
                 }
                 Divider()
             }

@@ -60,7 +60,7 @@ export function createDeletionHandler(configuration: HandlerConfiguration): (req
   const { backend, apple, encryptionKey, workerKey, now } = configuration;
   const send = configuration.request ?? fetch;
   return async (request) => {
-    const route = /^\/(?:functions\/v1\/)?delete-cloud-account\/(request|status|run)$/.exec(new URL(request.url).pathname)?.[1];
+    const route = /^\/(?:functions\/v1\/)?delete-cloud-account\/(request|request-manual|status|run)$/.exec(new URL(request.url).pathname)?.[1];
     if (!route) return error(404);
     if (request.method !== 'POST') return error(405);
     if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return error(415);
@@ -82,7 +82,8 @@ export function createDeletionHandler(configuration: HandlerConfiguration): (req
         return reply({ processed: jobs.length, completed });
       } catch { return error(503); }
     }
-    const fields = route === 'status' ? ['operationID', 'receiptToken'] :
+    const fields = route === 'status' ? ['operationID', 'receiptToken'] : route === 'request-manual' ?
+      ['operationID', 'receiptToken', 'workspaceID'] :
       ['operationID', 'receiptToken', 'workspaceID', 'nonce', 'identityToken', 'authorizationCode'];
     if (!exactKeys(body, fields) || !uuid(body.operationID) || !capability(body.receiptToken)) return error(400);
     const operationID = body.operationID.toLowerCase();
@@ -102,10 +103,15 @@ export function createDeletionHandler(configuration: HandlerConfiguration): (req
       const token = bearer(request);
       if (!token) return error(401);
       // Narrow again rather than casting caller-controlled JSON into a DTO.
-      if (!uuid(body.workspaceID) || typeof body.nonce !== 'string' || typeof body.identityToken !== 'string' ||
-          typeof body.authorizationCode !== 'string') return error(400);
+      if (!uuid(body.workspaceID)) return error(400);
       const workspaceID = body.workspaceID.toLowerCase();
       const owner = await backend.owner(token, workspaceID);
+      if (route === 'request-manual') {
+        const queued = await backend.queue(owner, workspaceID, operationID, receiptHash, null);
+        return reply(queued, queued.state === 'pending' ? 202 : 200);
+      }
+      if (typeof body.nonce !== 'string' || typeof body.identityToken !== 'string' ||
+          typeof body.authorizationCode !== 'string') return error(400);
       const keysResponse = await send('https://appleid.apple.com/auth/keys', { signal: AbortSignal.timeout(15_000) });
       if (!keysResponse.ok) return error(409);
       const document = await boundedJSON(keysResponse);

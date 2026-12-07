@@ -245,6 +245,33 @@ struct BackupSyncRuntimeTests {
         #expect(fixture.runtime.status == nil)
     }
 
+    @Test
+    func failedDeletionContextKeepsTheOwnerConnectedAndAllowsSyncToRecover() async throws {
+        let f = try makeFixture()
+        await f.transport.setBootstrapUnavailable(true)
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let account = UUID()
+        let session = CloudAccountSession(authentication: RuntimeAccountAuthentication(account: account),
+            preferences: preferences, connected: { try f.runtime.connect(accountID: $0) }, stopped: { f.runtime.stop() })
+        let deletion = CloudDeletionController(container: f.container,
+            receipts: CloudDeletionReceiptStore(storage: SyncTestAuthStorage()),
+            transport: UnavailableContextDeletionTransport(), stopped: { f.runtime.stop() })
+        let model = BackupSyncModel(session: session, runtime: f.runtime, deletion: deletion, deletionAvailable: true)
+        await model.restore()
+        await f.runtime.waitUntilIdle()
+        #expect(try f.store.journal() == nil)
+        #expect(await model.beginCloudDeletion() == false)
+        #expect(f.runtime.accountID == account)
+        await f.transport.setBootstrapUnavailable(false)
+        await model.connectionBecameAvailable()
+        await f.runtime.waitUntilIdle()
+        #expect(f.runtime.state == .upToDate)
+        #expect(f.runtime.status?.protectedRecordCount == 1)
+        f.runtime.stop()
+    }
+
     private func makeFixture() throws -> Fixture {
         let container = try ModelContainerFactory.inMemoryTest()
         let client = Client(name: "Pat")
@@ -272,6 +299,8 @@ struct BackupSyncRuntimeTests {
 }
 
 private actor RuntimeRecordTransport: SyncTransport {
+    private var bootstrapUnavailable = false
+    func setBootstrapUnavailable(_ value: Bool) { bootstrapUnavailable = value }
     let workspaceID = UUID()
     private(set) var bootstrapCount = 0
     private(set) var batches: [SyncBatch] = []
@@ -284,6 +313,7 @@ private actor RuntimeRecordTransport: SyncTransport {
 
     func bootstrap(deviceID: UUID) async throws -> SyncWorkspaceInfo {
         bootstrapCount += 1
+        if bootstrapUnavailable { throw URLError(.notConnectedToInternet) }
         if primaryDevice == nil { primaryDevice = deviceID }
         return .init(workspaceID: workspaceID, deviceID: deviceID, invoicingDeviceID: primaryDevice,
             invoicingGeneration: 1, revision: Int64(commits.count))
@@ -316,6 +346,19 @@ private actor RuntimeRecordTransport: SyncTransport {
         await withCheckedContinuation { startedWaiter = $0 }
     }
     func resumePush() { paused?.resume(); paused = nil }
+}
+
+nonisolated private struct RuntimeAccountAuthentication: CloudAccountAuthentication {
+    let account: UUID
+    func currentAccountID() async throws -> UUID { account }
+    func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID { account }
+    func signOut() async throws {}
+}
+
+nonisolated private struct UnavailableContextDeletionTransport: CloudDeletionTransport {
+    func request(_ intent: CloudDeletionIntent, identityToken: Data, authorizationCode: Data,
+                 challenge: AppleSignInChallenge) async throws -> CloudDeletionStatus { throw CloudDeletionError.unavailable }
+    func status(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus { .notFound }
 }
 
 private actor RuntimePhotoTransport: SyncPhotoTransport {

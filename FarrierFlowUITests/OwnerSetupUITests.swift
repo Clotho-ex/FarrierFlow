@@ -4,7 +4,7 @@ import XCTest
 
 final class OwnerSetupUITests: XCTestCase {
     @MainActor
-    func testBriefingStartsFlowAndBusinessPrecedesSubscription() {
+    func testBriefingAndBusinessOpenFullAppWithoutPurchase() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "OwnerSetupBriefingFirst-\(UUID().uuidString)"
@@ -40,11 +40,60 @@ final class OwnerSetupUITests: XCTestCase {
 
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["FarrierFlow Pro"],
+            destination: app.navigationBars["Today"],
             in: app
         ) else { return }
 
-        XCTAssertFalse(app.buttons["subscription-continue-read-only"].exists)
+        XCTAssertTrue(app.buttons["today-add-first-client"].exists)
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+    }
+
+    @MainActor
+    func testRemovingSetupServiceRequiresConfirmationAndCancelKeepsDraft() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
+            "OwnerSetupServiceRemoval-\(UUID().uuidString)"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "owner-setup"
+        app.launch()
+        defer { app.terminate() }
+
+        let name = app.textFields["business-profile-name-field"]
+        guard tapUntilDestinationAppears(
+            app.buttons["onboarding-briefing-continue"],
+            destination: name,
+            in: app
+        ) else { return }
+        focusAndType("Service Confirmation Farrier", in: name, app: app)
+        tapAfterBringingIntoView(app.buttons["business-setup-add-service"], in: app)
+        let serviceName = app.textFields["service-name-field"]
+        focusAndType("Draft Trim", in: serviceName, app: app)
+        focusAndType("65", in: app.textFields["service-price-field"], app: app)
+        let keyboardDone = app.buttons["business-keyboard-done"]
+        if keyboardDone.exists { keyboardDone.tap() }
+        let remove = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "business-setup-remove-service-"
+        )).firstMatch
+        tapAfterBringingIntoView(remove, in: app)
+
+        let alert = app.alerts["Remove Service?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts["Unsaved service details will be lost."].exists)
+        XCTAssertTrue(alert.buttons["Cancel"].isHittable)
+        XCTAssertTrue(alert.buttons["Remove Service"].isHittable)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(serviceName.value as? String, "Draft Trim")
+        XCTAssertTrue(app.buttons["business-profile-save-action"].isEnabled)
+
+        tapAfterBringingIntoView(remove, in: app)
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Remove Service"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(serviceName.exists)
+        XCTAssertFalse(remove.exists)
+        XCTAssertTrue(app.buttons["business-profile-save-action"].isEnabled)
+        XCTAssertTrue(app.navigationBars["Your Business"].exists)
     }
 
     @MainActor
@@ -140,35 +189,16 @@ final class OwnerSetupUITests: XCTestCase {
             destination: name,
             in: app
         ) else { return }
-        focusAndType("Carter Field Farrier", in: name, app: app)
-        let done = app.buttons["Done"]
-        if done.exists {
-            done.tap()
-        }
-
-        let subscription = app.navigationBars["FarrierFlow Pro"]
-        guard tapUntilDestinationAppears(
-            app.buttons["business-profile-save-action"],
-            destination: subscription,
-            in: app
-        ) else { return }
-
-        let back = subscription.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 3))
-        back.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
         app.navigationBars["Your Business"].buttons.firstMatch.tap()
         XCTAssertTrue(getStarted.waitForExistence(timeout: 3))
-
         app.terminate()
         app.launch()
-
         XCTAssertTrue(getStarted.waitForExistence(timeout: 5))
         XCTAssertFalse(name.exists)
     }
 
     @MainActor
-    func testInterruptedSubscriptionReconstructsNativeStack() {
+    func testCompletedFreeOnboardingReopensToday() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "OwnerSetupStackResume-\(UUID().uuidString)"
@@ -191,22 +221,19 @@ final class OwnerSetupUITests: XCTestCase {
             app.buttons["Done"].tap()
         }
 
-        let subscription = app.navigationBars["FarrierFlow Pro"]
+        let today = app.navigationBars["Today"]
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
-            destination: subscription,
+            destination: today,
             in: app
         ) else { return }
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(subscription.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["subscription-continue-read-only"].exists)
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["today-add-first-client"].exists)
+        XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
         XCTAssertFalse(getStarted.exists)
-
-        subscription.buttons.firstMatch.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        XCTAssertEqual(name.value as? String, "Carter Field Farrier")
     }
 
     @MainActor
@@ -274,21 +301,13 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertTrue(businessContinue.waitForExistence(timeout: 3))
         XCTAssertTrue(businessContinue.isHittable)
 
-        let subscriptionTitle = app.navigationBars["FarrierFlow Pro"]
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: subscriptionTitle,
+            destination: app.navigationBars["Today"],
             in: app
         ) else { return }
-        XCTAssertTrue(
-            app.staticTexts["Create and edit your business records."].exists
-        )
-        XCTAssertTrue(bringIntoView(app.buttons["subscription-plan-monthly"], in: app))
-        XCTAssertTrue(bringIntoView(app.buttons["subscription-plan-annual"], in: app))
-        app.buttons["subscription-plan-monthly"].tap()
-        XCTAssertTrue(
-            bringIntoView(app.buttons["subscription-primary-purchase"], in: app)
-        )
+        XCTAssertTrue(bringIntoView(app.buttons["today-add-first-client"], in: app))
+        XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
     }
 
     @MainActor
@@ -322,12 +341,12 @@ final class OwnerSetupUITests: XCTestCase {
         let businessContinue = app.buttons["business-profile-save-action"]
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: app.navigationBars["FarrierFlow Pro"],
+            destination: app.navigationBars["Today"],
             in: app
         ) else { return }
 
-        XCTAssertTrue(bringIntoView(app.buttons["subscription-primary-purchase"], in: app))
-        XCTAssertFalse(app.buttons["subscription-continue-read-only"].exists)
+        XCTAssertTrue(bringIntoView(app.buttons["today-add-first-client"], in: app))
+        XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
     }
 
     @MainActor
@@ -373,10 +392,10 @@ final class OwnerSetupUITests: XCTestCase {
         }
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["FarrierFlow Pro"],
+            destination: app.navigationBars["Today"],
             in: app
         ) else { return }
-        keepScreenshot(named: "03-Subscription", of: app)
+        keepScreenshot(named: "03-Today", of: app)
     }
 
     @MainActor
@@ -490,23 +509,12 @@ final class OwnerSetupUITests: XCTestCase {
             "The single onboarding field should not add a redundant keyboard toolbar."
         )
 
-        let subscriptionContinue = app.buttons["subscription-primary-purchase"]
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: subscriptionContinue,
+            destination: app.navigationBars["Today"],
             in: app
         ) else { return }
-
-        XCTAssertEqual(
-            subscriptionContinue.frame.width,
-            briefingActionFrame.width,
-            accuracy: 1
-        )
-        XCTAssertEqual(
-            subscriptionContinue.frame.height,
-            briefingActionFrame.height,
-            accuracy: 1
-        )
+        XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
     }
 
     @MainActor
@@ -593,12 +601,12 @@ final class OwnerSetupUITests: XCTestCase {
     }
 
     @MainActor
-    func testOnboardingBillingSelectorIsCompactAtStandardTextSize() {
+    func testOptionalProBillingSelectorIsCompactAtStandardTextSize() {
         checkBillingSelectionHierarchy(appearance: "light")
     }
 
     @MainActor
-    func testOnboardingBillingSelectionKeepsPurchaseDominantInDarkMode() {
+    func testOptionalProBillingSelectionKeepsPurchaseDominantInDarkMode() {
         checkBillingSelectionHierarchy(appearance: "dark")
     }
 
@@ -608,26 +616,18 @@ final class OwnerSetupUITests: XCTestCase {
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "OwnerSetupCompactBillingSelector-\(UUID().uuidString)"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "owner-setup"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "invoice-ready"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] =
             "read-only"
         app.launch()
         defer { app.terminate() }
 
-        let briefingContinue = app.buttons["onboarding-briefing-continue"]
-        XCTAssertTrue(waitUntilEnabled(briefingContinue))
-        let name = app.textFields["business-profile-name-field"]
-        guard tapUntilDestinationAppears(
-            briefingContinue,
-            destination: name,
-            in: app
-        ) else { return }
-        focusAndType("Compact Billing Farrier", in: name, app: app)
-        guard tapUntilDestinationAppears(
-            app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["FarrierFlow Pro"],
-            in: app
-        ) else { return }
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        let invitation = app.buttons["subscription-upgrade-invitation"]
+        XCTAssertTrue(bringIntoView(invitation, in: app))
+        invitation.tap()
+        XCTAssertTrue(app.navigationBars["FarrierFlow Pro"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["subscription-dismiss"].isHittable)
 
         let monthly = app.buttons["subscription-plan-monthly"]
         let yearly = app.buttons["subscription-plan-annual"]
@@ -709,11 +709,13 @@ final class OwnerSetupUITests: XCTestCase {
 
     @MainActor
     func testFirstCustomerFlowReachesInvoiceReadyAndPersists() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "FarrierActivation-\(UUID().uuidString)"
         app.launchEnvironment["TZ"] = "America/Los_Angeles"
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = "read-only"
         app.launch()
         defer { app.terminate() }
 
@@ -741,9 +743,12 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertTrue(schedule.waitForExistence(timeout: 3))
         schedule.tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 3))
-        app.buttons["appointment-barn-picker"].tap()
         let addLocation = app.buttons["appointment-create-location"]
-        XCTAssertTrue(addLocation.waitForExistence(timeout: 3))
+        guard tapUntilDestinationAppears(
+            app.buttons["appointment-barn-picker"],
+            destination: addLocation,
+            in: app
+        ) else { return }
         tapAfterBringingIntoView(addLocation, in: app)
         XCTAssertTrue(
             app.navigationBars["New Service Location"].waitForExistence(timeout: 3)
@@ -773,13 +778,21 @@ final class OwnerSetupUITests: XCTestCase {
         let horseNameField = app.textFields["horse-name-field"]
         XCTAssertTrue(horseNameField.waitForExistence(timeout: 3))
         focusAndType(horseName, in: horseNameField, app: app)
-        app.buttons["horse-barn-picker"].tap()
+        guard tapUntilDestinationAppears(
+            app.buttons["horse-barn-picker"],
+            destination: app.buttons[locationName],
+            in: app
+        ) else { return }
         app.buttons[locationName].tap()
         app.navigationBars["New Horse"].buttons["Save"].tap()
         app.selectFarrierFlowTab("Schedule")
         schedule.tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 3))
-        app.buttons["appointment-barn-picker"].tap()
+        guard tapUntilDestinationAppears(
+            app.buttons["appointment-barn-picker"],
+            destination: app.buttons[locationName],
+            in: app
+        ) else { return }
         app.buttons[locationName].tap()
         app.buttons["appointment-horse-\(horseName)"].tap()
         app.navigationBars["New Appointment"].buttons["Save"].tap()
@@ -831,7 +844,7 @@ final class OwnerSetupUITests: XCTestCase {
         completeVisit.tap()
 
         XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
-        app.buttons["Not Now"].tap()
+        app.buttons["next-appointment-not-now"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         let createInvoice = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "Create Invoice")
@@ -871,9 +884,10 @@ final class OwnerSetupUITests: XCTestCase {
             XCTFail("Expected text field to become visible and hittable")
             return
         }
-        for _ in 0..<3 {
+        // iOS 18 can include the field label in its accessibility frame.
+        for verticalOffset in [0.5, 0.75, 0.85] {
             element.coordinate(
-                withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+                withNormalizedOffset: CGVector(dx: 0.5, dy: verticalOffset)
             ).tap()
             if waitForKeyboardFocus(in: element) {
                 element.typeText(text)
@@ -1007,17 +1021,31 @@ final class OwnerSetupUITests: XCTestCase {
     private func scrollForm(in app: XCUIApplication, upward: Bool) {
         let collectionViews = app.collectionViews
         guard collectionViews.count > 0 else {
+            let onboardingScrollView = app.scrollViews["onboarding-business"]
             let firstScrollView = app.scrollViews.firstMatch
-            let scrollSurface = firstScrollView.exists ? firstScrollView : app
-            let startY = upward ? 0.72 : 0.36
-            let endY = upward ? 0.38 : 0.70
-            scrollSurface.coordinate(
-                withNormalizedOffset: CGVector(dx: 0.5, dy: startY)
-            ).press(
+            let scrollSurface = onboardingScrollView.exists
+                ? onboardingScrollView
+                : (firstScrollView.exists ? firstScrollView : app)
+            let visibleFrame = unobscuredFrame(in: app, excluding: scrollSurface)
+                .intersection(scrollSurface.frame)
+            guard !visibleFrame.isEmpty else {
+                XCTFail("Expected an unobscured area for scrolling")
+                return
+            }
+            // A full-height scroll view can extend beneath the keyboard and
+            // pinned Continue action. Keep the gesture inside its visible area.
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let startY = visibleFrame.minY + visibleFrame.height * (upward ? 0.8 : 0.2)
+            let endY = visibleFrame.minY + visibleFrame.height * (upward ? 0.2 : 0.8)
+            origin.withOffset(CGVector(
+                dx: visibleFrame.midX - app.frame.minX,
+                dy: startY - app.frame.minY
+            )).press(
                 forDuration: 0.05,
-                thenDragTo: scrollSurface.coordinate(
-                    withNormalizedOffset: CGVector(dx: 0.5, dy: endY)
-                )
+                thenDragTo: origin.withOffset(CGVector(
+                    dx: visibleFrame.midX - app.frame.minX,
+                    dy: endY - app.frame.minY
+                ))
             )
             return
         }

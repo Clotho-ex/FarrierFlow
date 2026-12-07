@@ -1,4 +1,5 @@
 import AuthenticationServices
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -55,43 +56,47 @@ struct BackupSyncView: View {
                 protectionSection(model)
             } else {
                 Section {
-                    Text(BackupSyncCopy.benefits)
-                        .accessibilityIdentifier("backup-sync-benefits")
-                    if let model {
-                        SignInWithAppleButton(.signIn) { request in
-                            model.prepareAppleSignIn()?.configure(request)
-                        } onCompletion: { result in
-                            switch result {
-                            case .success(let authorization):
-                                guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                                      let token = credential.identityToken else { model.nativeSignInFailed(); return }
-                                Task { await model.completeAppleSignIn(identityToken: token) }
-                            case .failure(let error):
-                                if let appleError = error as? ASAuthorizationError, appleError.code == .canceled {
-                                    model.cancelAppleSignIn()
-                                } else { model.nativeSignInFailed() }
+                    VStack(alignment: .leading, spacing: SpacingTokens.standard) {
+                        Text(BackupSyncCopy.benefits)
+                            .accessibilityIdentifier("backup-sync-benefits")
+                        if let model {
+                            SignInWithAppleButton(.signIn) { request in
+                                model.prepareAppleSignIn()?.configure(request)
+                            } onCompletion: { result in
+                                switch result {
+                                case .success(let authorization):
+                                    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                                          let token = credential.identityToken else { model.nativeSignInFailed(); return }
+                                    Task { await model.completeAppleSignIn(identityToken: token) }
+                                case .failure(let error):
+                                    if let appleError = error as? ASAuthorizationError, appleError.code == .canceled {
+                                        model.cancelAppleSignIn()
+                                    } else { model.nativeSignInFailed() }
+                                }
+                            }
+                            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                            .backupSyncAppleAction()
+                            .disabled(!model.isAvailable || model.isBusy)
+                            .accessibilityIdentifier("backup-sync-sign-in")
+                            if model.isBusy { ProgressView(BackupSyncCopy.signingIn) }
+                            if let message = accountMessage(model.accountState) {
+                                BackupStatusPill(title: message, tone: .warning)
+                            }
+                            if model.accountState == .signedOutWithUnconfirmedRevocation {
+                                Button(BackupSyncCopy.signOut) { Task { await model.signOut() } }
                             }
                         }
-                        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                        .frame(minHeight: 50)
-                        .disabled(!model.isAvailable || model.isBusy)
-                        .accessibilityIdentifier("backup-sync-sign-in")
-                        if model.isBusy { ProgressView(BackupSyncCopy.signingIn) }
-                        if let message = accountMessage(model.accountState) {
-                            BackupStatusPill(title: message, tone: .warning)
+                        BackupSyncCardDivider()
+                        Button {
+                            Task { await model?.continueLocally(); dismiss() }
+                        } label: {
+                            rowActionLabel(BackupSyncCopy.continueLocally, symbol: "iphone")
                         }
-                        if model.accountState == .signedOutWithUnconfirmedRevocation {
-                            Button(BackupSyncCopy.signOut) { Task { await model.signOut() } }
-                        }
+                        .tint(ColorTokens.brandActionText)
+                        .disabled(model?.isBusy == true)
+                        .accessibilityIdentifier("backup-sync-continue-local")
                     }
-                    Button {
-                        Task { await model?.continueLocally(); dismiss() }
-                    } label: {
-                        rowActionLabel(BackupSyncCopy.continueLocally, symbol: "iphone")
-                    }
-                    .tint(ColorTokens.brandActionText)
-                    .disabled(model?.isBusy == true)
-                    .accessibilityIdentifier("backup-sync-continue-local")
+                    .backupSyncCard()
                 } header: {
                     zoneHeading(BackupSyncCopy.backupZone, identifier: "backup-sync-backup-heading")
                 } footer: {
@@ -196,21 +201,23 @@ struct BackupSyncView: View {
             case .invoiceRecovery: SyncInvoiceRecoveryView()
             }
         }
-        .confirmationDialog(BackupSyncCopy.signOutQuestion, isPresented: $confirmsSignOut,
-            titleVisibility: .visible) {
+        .alert(BackupSyncCopy.signOutQuestion, isPresented: $confirmsSignOut) {
                 Button(BackupSyncCopy.signOut, role: .destructive) { Task { await model?.signOut() } }
+                Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.signOutExplanation) }
-        .confirmationDialog(BackupSyncCopy.takeOverInvoicing, isPresented: $confirmsInvoicingTakeover,
-            titleVisibility: .visible) {
+        .alert(BackupSyncCopy.takeOverInvoicing, isPresented: $confirmsInvoicingTakeover) {
                 Button(BackupSyncCopy.takeOverInvoicing, role: .destructive) { model?.runtime?.requestInvoicingTakeover() }
+                Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.takeOverConfirmation) }
-        .confirmationDialog(BackupSyncCopy.deleteCloudQuestion, isPresented: $confirmsCloudDeletion,
-            titleVisibility: .visible) {
-                Button(BackupSyncCopy.deleteCloudAccount, role: .destructive) { authorizesCloudDeletion = true }
+        .alert(BackupSyncCopy.deleteCloudQuestion, isPresented: $confirmsCloudDeletion) {
+                Button(BackupSyncCopy.deleteCloudAccount, role: .destructive) {
+                    Task { if await model?.beginCloudDeletion() == true { authorizesCloudDeletion = true } }
+                }
+                Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.deletionConfirmation) }
         .tint(.primary)
         .sheet(isPresented: $authorizesCloudDeletion, onDismiss: {
-            if model?.deletion?.state == .awaitingApple {
+            if model?.deletion?.state == .awaitingApple || model?.deletion?.isFenced == false {
                 Task { await model?.cancelCloudDeletion() }
             }
         }) {
@@ -341,7 +348,9 @@ struct BackupSyncView: View {
                     .accessibilityIdentifier("backup-sync-deletion-check")
             }
             if model.deletionAvailable, deletion.intent?.phase == .sent || deletion.intent?.phase == .prepared {
-                Button { authorizesCloudDeletion = true } label: {
+                Button {
+                    Task { if await model.beginCloudDeletion() { authorizesCloudDeletion = true } }
+                } label: {
                     rowActionLabel(BackupSyncCopy.retryDeletion, symbol: "arrow.clockwise")
                 }
                     .disabled(model.isBusy)
@@ -352,6 +361,12 @@ struct BackupSyncView: View {
                     }
                         .disabled(model.isBusy)
                 }
+            }
+            if let url = URL(string: "https://support.apple.com/102571") {
+                Link(destination: url) { Text(BackupSyncCopy.deletionAppleHelp) }
+                    .accessibilityIdentifier("backup-sync-deletion-apple-help")
+                Text(BackupSyncCopy.deletionAppleHelpExplanation)
+                    .foregroundStyle(ColorTokens.textSecondary)
             }
         } header: {
             zoneHeading(BackupSyncCopy.deleteCloudAccount, identifier: "backup-sync-deletion-heading")
@@ -595,11 +610,21 @@ private struct BackupSummaryStatusRow: View {
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: BackupSyncLayout.subtitleGap) {
-                Text(title)
-                    .rollingStateText(value: String(localized: title))
-                    .font(.headline)
-                    .foregroundStyle(ColorTokens.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ZStack(alignment: .topLeading) {
+                    // Progress labels can wrap at large text sizes. Reserve
+                    // their height so starting sync does not move its action.
+                    Text(BackupSyncCopy.syncingRecords)
+                        .hidden()
+                        .accessibilityHidden(true)
+                    Text(BackupSyncCopy.syncingPhotos)
+                        .hidden()
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .rollingStateText(value: String(localized: title))
+                }
+                .font(.headline)
+                .foregroundStyle(ColorTokens.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 Text(lastSuccessfulSync.map(lastSyncMessage) ?? BackupSyncCopy.noSyncYet)
                     .rollingStateText(value: lastSuccessfulSync)
                     .font(.subheadline)
@@ -741,6 +766,12 @@ private struct BackupSyncCardDivider: View {
 }
 
 extension View {
+    fileprivate func backupSyncAppleAction() -> some View {
+        frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .clipShape(.capsule)
+    }
+
     fileprivate func backupSyncCard() -> some View {
         padding(BackupSyncLayout.cardPadding)
             .background(
@@ -761,6 +792,8 @@ private struct CloudDeletionAuthorizationSheet: View {
     @Environment(\.backupSync) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var presentsManageSubscriptions = false
+    @State private var confirmsSessionDeletion = false
 
     var body: some View {
         NavigationStack {
@@ -768,6 +801,8 @@ private struct CloudDeletionAuthorizationSheet: View {
                 Section {
                     Text(BackupSyncCopy.deletionRetention)
                         .accessibilityIdentifier("backup-sync-deletion-retention")
+                    Button(BackupSyncCopy.manageSubscription) { presentsManageSubscriptions = true }
+                        .accessibilityIdentifier("backup-sync-deletion-subscriptions")
                 }
                 Section {
                     SignInWithAppleButton(.continue) { request in
@@ -790,10 +825,26 @@ private struct CloudDeletionAuthorizationSheet: View {
                         }
                     }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                    .frame(minHeight: 50)
+                    .backupSyncAppleAction()
+                    .listRowBackground(Color.clear)
                     .disabled(model?.isBusy != false)
                     .accessibilityIdentifier("backup-sync-deletion-apple")
                 } footer: { Text(BackupSyncCopy.deletionAppleExplanation) }
+                Section {
+                    Button(BackupSyncCopy.deletionUsingSession, role: .destructive) { confirmsSessionDeletion = true }
+                        .disabled(model?.isBusy != false)
+                        .accessibilityIdentifier("backup-sync-deletion-session")
+                        .alert(BackupSyncCopy.deleteCloudQuestion, isPresented: $confirmsSessionDeletion) {
+                                Button(BackupSyncCopy.deleteCloudAccount, role: .destructive) {
+                                    Task { await model?.completeCloudDeletionWithoutApple(); dismiss() }
+                                }
+                                .accessibilityIdentifier("backup-sync-deletion-session-confirm")
+                                Button("Cancel", role: .cancel) {}
+                            } message: { Text(BackupSyncCopy.deletionSessionConfirmation) }
+                    if let url = URL(string: "https://support.apple.com/102571") {
+                        Link(destination: url) { Text(BackupSyncCopy.deletionAppleHelp) }
+                    }
+                } footer: { Text(BackupSyncCopy.deletionSessionExplanation) }
             }
             .farrierFlowScrollBackground()
             .navigationTitle(BackupSyncCopy.deleteCloudAccount)
@@ -806,6 +857,7 @@ private struct CloudDeletionAuthorizationSheet: View {
             }
         }
         .interactiveDismissDisabled(model?.isBusy == true)
+        .manageSubscriptionsSheet(isPresented: $presentsManageSubscriptions)
     }
 }
 
@@ -837,13 +889,19 @@ enum BackupSyncCopy {
     static let activeProtected = LocalizedStringResource("backupSync.activeProtected", defaultValue: "Current data is backed up")
     static let updateRequired = LocalizedStringResource("backupSync.updateRequired", defaultValue: "Update App to Sync")
     static let deleteCloudAccount = LocalizedStringResource("backupSync.deletion.title", defaultValue: "Delete Cloud Account")
-    static let deleteCloudQuestion = LocalizedStringResource("backupSync.deletion.question", defaultValue: "Delete your cloud account?")
-    static let deletionConfirmation = LocalizedStringResource("backupSync.deletion.confirmation", defaultValue: "Your cloud account and backups will be deleted. Records and photos on this iPhone will stay. Other iPhones will lose access.")
-    static let deletionRetention = LocalizedStringResource("backupSync.deletion.retention", defaultValue: "Your records and photos will stay on this iPhone. This won’t cancel your App Store subscription.")
+    static let deleteCloudQuestion = LocalizedStringResource("backupSync.deletion.question", defaultValue: "Delete Cloud Account?")
+    static let deletionConfirmation = LocalizedStringResource("backupSync.deletion.confirmation", defaultValue: "Cloud account and backups are permanently deleted. Local records and photos stay; all devices lose sync.")
+    static let deletionRetention = LocalizedStringResource("backupSync.deletion.retention", defaultValue: "Your records and photos stay on this iPhone. Apple billing continues unless you cancel your subscription.")
+    static let manageSubscription = LocalizedStringResource("backupSync.deletion.subscriptions", defaultValue: "Manage Subscription")
+    static let deletionUsingSession = LocalizedStringResource("backupSync.deletion.session", defaultValue: "Delete Using This Session")
+    static let deletionSessionExplanation = LocalizedStringResource("backupSync.deletion.sessionExplanation", defaultValue: "If Apple verification is unavailable, use your current signed-in session. After deletion, remove FarrierFlow from Sign in with Apple if it is still listed.")
+    static let deletionSessionConfirmation = LocalizedStringResource("backupSync.deletion.sessionConfirmation", defaultValue: "Permanently deletes your cloud account and backups. Local records and photos stay. Apple access may need manual removal.")
+    static let deletionAppleHelp = LocalizedStringResource("backupSync.deletion.appleHelp", defaultValue: "Sign in with Apple Settings")
+    static let deletionAppleHelpExplanation = LocalizedStringResource("backupSync.deletion.appleHelpExplanation", defaultValue: "If FarrierFlow is still listed in Sign in with Apple after deletion, remove its access in Apple Account settings.")
     static let deletionAppleExplanation = LocalizedStringResource("backupSync.deletion.apple", defaultValue: "Confirm with the same Apple account.")
     static let deletionLocalOnly = LocalizedStringResource("backupSync.deletion.localOnly", defaultValue: "Local records are kept. Backup is off.")
     static let deletionComplete = LocalizedStringResource("backupSync.deletion.complete", defaultValue: "Cloud account deletion is complete. Your records and photos on this iPhone have been kept.")
-    static let deletionPending = LocalizedStringResource("backupSync.deletion.pending", defaultValue: "Your cloud account deletion is in progress. Sync has stopped. The server will retry unfinished cleanup.")
+    static let deletionPending = LocalizedStringResource("backupSync.deletion.pending", defaultValue: "Cloud deletion is in progress. Sync has stopped. The server checks for cleanup every minute. Large photo histories or service outages can take longer. Check here for completion.")
     static let deletionSubmitting = LocalizedStringResource("backupSync.deletion.submitting", defaultValue: "Requesting cloud account deletion…")
     static let deletionAwaitingApple = LocalizedStringResource("backupSync.deletion.awaitingApple", defaultValue: "Continue with Apple to delete your cloud account, or cancel to keep it.")
     static let checkDeletion = LocalizedStringResource("backupSync.deletion.check", defaultValue: "Check Deletion Progress")

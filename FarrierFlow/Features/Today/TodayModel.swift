@@ -141,6 +141,7 @@ final class TodayModel {
     private(set) var remainingStops: [TodayStopSummary] = []
     private(set) var emptyState: TodayEmptyState?
     private(set) var dayIsComplete = false
+    private(set) var hasCompletedWork = false
     var alert: FeatureAlert?
 
     func load(in context: ModelContext, now: Date, calendar: Calendar) {
@@ -148,6 +149,9 @@ final class TodayModel {
         alert = nil
         do {
             businessName = try validBusinessName(in: context)
+            hasCompletedWork = try context.fetchCount(FetchDescriptor<Visit>(
+                predicate: #Predicate { $0.completedAt != nil }
+            )) > 0
             let appointments = try appointmentSummaries(
                 in: context,
                 now: now,
@@ -217,6 +221,7 @@ final class TodayModel {
             remainingStops = []
             emptyState = nil
             dayIsComplete = false
+            hasCompletedWork = false
             loadState = .failed
         }
     }

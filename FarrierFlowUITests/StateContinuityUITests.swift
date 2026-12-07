@@ -29,12 +29,28 @@ final class StateContinuityUITests: XCTestCase {
         defer { app.terminate() }
         let appointment = app.buttons["today-run-sheet-scheduled"]
         XCTAssertTrue(appointment.waitForExistence(timeout: 5))
-        appointment.tap()
-        let start = app.buttons["visit-start-action"]
-        for _ in 0..<6 {
-            if start.exists && start.isHittable && start.frame.maxY < app.frame.maxY - 100 { break }
+        let contentBottom = app.tabBars.firstMatch.frame.minY - 8
+        for _ in 0..<8 where !appointment.isHittable || appointment.frame.maxY > contentBottom {
             app.swipeUp()
         }
+        XCTAssertTrue(appointment.isHittable)
+        appointment.tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
+        let start = app.buttons["visit-start-action"]
+        for _ in 0..<4 where !start.isHittable { app.swipeDown() }
+        for _ in 0..<10 {
+            let top = app.navigationBars["Appointment"].frame.maxY + 8
+            let bottom = app.tabBars.firstMatch.frame.minY - 8
+            let frame = start.exists ? start.frame : .zero
+            if start.exists, start.isHittable, frame.midY > top, frame.midY < bottom { break }
+            let down = start.exists && frame.midY <= top
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: 8, dy: top + (bottom - top) * (down ? 0.35 : 0.65)))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(
+                    dx: 8, dy: top + (bottom - top) * (down ? 0.65 : 0.35)
+                )))
+        }
+        XCTAssertTrue(start.isHittable)
         start.tap()
         let header = app.buttons["visit-horse-toggle-Burger"]
         XCTAssertTrue(header.waitForExistence(timeout: 5))

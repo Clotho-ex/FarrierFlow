@@ -50,7 +50,7 @@ struct SyncInvoiceRecoveryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .onDisappear { model?.cancel(); backupSync?.runtime?.finishRecoveryReview() }
-        .confirmationDialog(BackupSyncCopy.invoiceRecoveryContinue, isPresented: $confirms, titleVisibility: .visible) {
+        .alert(BackupSyncCopy.invoiceRecoveryContinue, isPresented: $confirms) {
             Button(BackupSyncCopy.invoiceRecoveryContinue, role: .destructive) { Task { await confirm() } }
             Button("Cancel", role: .cancel) { }
         } message: { Text(BackupSyncCopy.invoiceRecoveryConfirmation) }

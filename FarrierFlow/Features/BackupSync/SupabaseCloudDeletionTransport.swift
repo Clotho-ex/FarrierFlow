@@ -5,21 +5,37 @@ nonisolated enum CloudDeletionStatus: Equatable, Sendable {
     case notFound, pending(UUID), complete(UUID)
 }
 
+nonisolated struct CloudDeletionWorkspace: Decodable, Sendable {
+    let accountID: UUID
+    let workspaceID: UUID
+}
+
 nonisolated protocol CloudDeletionTransport: Sendable {
     func request(_ intent: CloudDeletionIntent, identityToken: Data, authorizationCode: Data,
                  challenge: AppleSignInChallenge) async throws -> CloudDeletionStatus
     func status(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus
+    func requestWithoutApple(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus
+    func workspace(deviceID: UUID) async throws -> CloudDeletionWorkspace
+}
+
+extension CloudDeletionTransport {
+    func workspace(deviceID: UUID) async throws -> CloudDeletionWorkspace {
+        throw CloudDeletionError.unavailable
+    }
+    func requestWithoutApple(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus {
+        throw CloudDeletionError.unavailable
+    }
 }
 
 nonisolated struct SupabaseCloudDeletionTransport: CloudDeletionTransport {
-    private let authenticated: @Sendable () async throws -> FunctionsClient
+    private let authenticated: @Sendable () async throws -> SupabaseClient
     let confirmation: FunctionsClient
 
     init(client: SupabaseClient, confirmation: FunctionsClient) {
-        authenticated = { client.functions }
+        authenticated = { client }
         self.confirmation = confirmation
     }
-    init(authenticated: @escaping @Sendable () async throws -> FunctionsClient, confirmation: FunctionsClient) {
+    init(authenticated: @escaping @Sendable () async throws -> SupabaseClient, confirmation: FunctionsClient) {
         self.authenticated = authenticated
         self.confirmation = confirmation
     }
@@ -33,7 +49,7 @@ nonisolated struct SupabaseCloudDeletionTransport: CloudDeletionTransport {
             throw CloudDeletionError.invalidCredentials
         }
         try Task.checkCancellation()
-        let functions = try await authenticated()
+        let functions = try await authenticated().functions
         try Task.checkCancellation()
         let result = try await functions.invoke("delete-cloud-account/request", options: .init(
             body: RequestBody(workspaceID: intent.workspaceID, operationID: intent.operationID,
@@ -56,6 +72,28 @@ nonisolated struct SupabaseCloudDeletionTransport: CloudDeletionTransport {
         return result
     }
 
+    func requestWithoutApple(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus {
+        guard intent.isValid else { throw CloudDeletionError.invalidCredentials }
+        try Task.checkCancellation()
+        let functions = try await authenticated().functions
+        let result = try await functions.invoke("delete-cloud-account/request-manual", options: .init(
+            body: ManualRequestBody(workspaceID: intent.workspaceID, operationID: intent.operationID,
+                receiptToken: intent.receiptToken), timeoutInterval: 60
+        )) { data, response in try Self.decode(data, response: response, intent: intent) }
+        try Task.checkCancellation()
+        guard result != .notFound else { throw CloudDeletionError.invalidResponse }
+        return result
+    }
+
+    func workspace(deviceID: UUID) async throws -> CloudDeletionWorkspace {
+        try Task.checkCancellation()
+        let client = try await authenticated()
+        let result: CloudDeletionWorkspace = try await client.rpc("ff_deletion_context",
+            params: WorkspaceBody(p_device: deviceID)).execute().value
+        try Task.checkCancellation()
+        return result
+    }
+
     private static func decode(_ data: Data, response: HTTPURLResponse, intent: CloudDeletionIntent) throws -> CloudDeletionStatus {
         guard data.count <= 131_072 else { throw CloudDeletionError.invalidResponse }
         let value: WireStatus
@@ -72,5 +110,7 @@ nonisolated struct SupabaseCloudDeletionTransport: CloudDeletionTransport {
         let nonce: String; let identityToken: String; let authorizationCode: String
     }
     private struct StatusBody: Encodable { let operationID: UUID; let receiptToken: String }
+    private struct ManualRequestBody: Encodable { let workspaceID: UUID; let operationID: UUID; let receiptToken: String }
+    private struct WorkspaceBody: Encodable { let p_device: UUID }
     private struct WireStatus: Decodable { let state: String; let jobID: UUID? }
 }

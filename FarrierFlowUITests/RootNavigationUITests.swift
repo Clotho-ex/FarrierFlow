@@ -2,7 +2,7 @@ import XCTest
 
 final class RootNavigationUITests: XCTestCase {
     @MainActor
-    func testShowcaseVisitEditorLabelsPhotosOnce() {
+    func testShowcaseVisitEditorLabelsEmptyPhotoActionOnce() {
         let app = launchShowcase(storeName: "VisitEditorPhotographs")
         defer { app.terminate() }
 
@@ -17,17 +17,18 @@ final class RootNavigationUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(photographs.waitForExistence(timeout: 3))
-        let visibleLabel = app.descendants(matching: .any)[
+        let visibleLabel = app.staticTexts[
             "visit-photographs-label-Atlas"
         ].firstMatch
         XCTAssertTrue(
             visibleLabel.waitForExistence(timeout: 3),
             "The Visit editor should visibly label the photograph row."
         )
+        XCTAssertTrue(visibleLabel.label.contains("Add Photo"), visibleLabel.label)
         XCTAssertEqual(
-            photographs.label.components(separatedBy: "Photos").count - 1,
+            photographs.label.components(separatedBy: "Add Photo").count - 1,
             1,
-            "The Visit editor should show exactly one Photos label before its count."
+            "The empty Visit photo row should expose one Add Photo action."
         )
     }
 

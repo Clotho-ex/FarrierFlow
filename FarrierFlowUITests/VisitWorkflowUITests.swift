@@ -60,8 +60,12 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["visit-record-planned-Burger"].exists)
         XCTAssertFalse(app.buttons["visit-work-item-Burger-Brushing"].exists)
         setNote("Return through the west gate.", in: app)
+        let keyboardDone = app.buttons["visit-dismiss-keyboard"]
+        XCTAssertTrue(keyboardDone.isHittable)
+        keyboardDone.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.buttons["visit-save-progress"].isEnabled)
-        capture("Unresolved notes and keyboard above Save Progress", in: app)
+        capture("Unresolved notes after native keyboard dismissal", in: app)
         app.buttons["visit-save-progress"].tap()
         XCTAssertTrue(app.staticTexts["visit-unsaved-state"].waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.keyboards.firstMatch.exists)

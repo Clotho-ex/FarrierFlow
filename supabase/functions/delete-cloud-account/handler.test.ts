@@ -48,6 +48,13 @@ async function fixture(options: { subject?: string; exchangeSubject?: string; ex
       assert.equal(form.has('redirect_uri'), false);
       events.push('exchange'); return Response.json({ refresh_token: 'synthetic-apple-refresh', id_token: exchangedToken, token_type: 'Bearer', expires_in: 3600, access_token: 'synthetic-access' });
     }
+    if (path.endsWith('/ff_queue_deletion_manual')) {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body, { p_account: account, p_session: session, p_workspace: workspace,
+        p_operation: operation, p_receipt_hash: body.p_receipt_hash });
+      assert.match(body.p_receipt_hash, /^[a-f0-9]{64}$/);
+      events.push('queue-manual'); return Response.json({ state: 'pending', jobID: operation });
+    }
     if (path.endsWith('/ff_queue_deletion')) {
       const body = JSON.parse(String(init?.body));
       assert.equal(body.p_account, account); assert.equal(body.p_session, session);
@@ -86,6 +93,23 @@ test('Wrong native or exchanged Apple identity and stale proof never queue delet
     assert.equal(response.status, 409); assert.equal(events.includes('queue'), false);
     assert.deepEqual(await response.json(), { error: 'deletion_request_unconfirmed' });
   }
+});
+
+test('Explicit manual revocation deletes only the authenticated owner without Apple credentials', async () => {
+  const f = await fixture();
+  const body = { workspaceID: workspace, operationID: operation, receiptToken };
+  const response = await f.call('request-manual', body, 'synthetic-caller-session');
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { state: 'pending', jobID: operation });
+  assert.deepEqual(f.events, ['status', 'owner', 'queue-manual']);
+});
+
+test('Manual revocation requires a live owner session and never accepts caller account identifiers', async () => {
+  const f = await fixture();
+  const body = { workspaceID: workspace, operationID: operation, receiptToken };
+  assert.equal((await f.call('request-manual', body)).status, 401);
+  assert.equal((await f.call('request-manual', { ...body, accountID: account }, 'synthetic-caller-session')).status, 400);
+  assert.equal(f.events.includes('queue-manual'), false);
 });
 
 test('Deletion receipt recovers a lost response after Auth deletion without another Apple exchange', async () => {

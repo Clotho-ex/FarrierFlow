@@ -113,7 +113,7 @@ struct InvoiceDetailView: View {
         ) { confirmation in
             switch confirmation {
             case .markUnpaid:
-                Button("Mark as Unpaid") {
+                Button("Mark as Unpaid", role: .destructive) {
                     guard subscription.allowsMutations else { return }
                     model.markUnpaid(in: context)
                 }

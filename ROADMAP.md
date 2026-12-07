@@ -1,5 +1,20 @@
 # FarrierFlow Roadmap
 
+## Full free access — December 4, 2026
+
+This user-approved policy supersedes historical Pro-only mutation and onboarding
+paywall requirements below. Every current app workflow remains fully usable
+indefinitely without subscribing, including while subscription verification is
+loading or unavailable and after Pro expires. Business setup leads directly to
+Today; interrupted legacy subscription steps resume without a purchase gate.
+RevenueCat continues to report true entitlement and handle optional Pro purchase,
+restore and management. Pro supports ongoing development; it does not unlock an
+exclusive current feature. Today offers one inline invitation after a saved
+completed visit, below work actions and outside an active visit. Not Now or
+opening Pro permanently consumes the invitation in local preferences. The
+upgrade screen always has Done; it never opens automatically. No schema, hosted
+configuration, product pricing or production billing changes are required.
+
 ## Authorized workflow refinement — 2026-10-27
 
 - Keep appointment plans distinct from explicitly performed WorkItems.

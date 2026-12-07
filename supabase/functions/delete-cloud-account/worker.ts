@@ -9,6 +9,8 @@ export interface DeletionJob {
   photosRemoved: boolean;
   recordsRemoved: boolean;
   appleRevoked: boolean;
+  // Only the explicit owner-authorized fallback sets this; it is not revocation.
+  manualAppleRevocation?: boolean;
   encryptedAppleToken: SealedAppleToken | null;
 }
 export type DeletionPhase = 'photos' | 'records' | 'apple';
@@ -32,7 +34,9 @@ export async function runDeletionJob(original: DeletionJob, backend: DeletionBac
         updated.jobID !== scope.jobID || updated.accountID !== scope.accountID ||
         updated.workspaceID !== scope.workspaceID || updated.leaseID !== scope.leaseID ||
         typeof updated.photosRemoved !== 'boolean' || typeof updated.recordsRemoved !== 'boolean' ||
-        typeof updated.appleRevoked !== 'boolean') throw new Error('cleanup_unconfirmed');
+        typeof updated.appleRevoked !== 'boolean' ||
+        (updated.manualAppleRevocation !== undefined && typeof updated.manualAppleRevocation !== 'boolean') ||
+        (updated.manualAppleRevocation === true) !== (original.manualAppleRevocation === true)) throw new Error('cleanup_unconfirmed');
     return updated;
   }
   async function mark(phase: DeletionPhase) { job = validate(await backend.markPhase(job, phase)); }
@@ -67,7 +71,7 @@ export async function runDeletionJob(original: DeletionJob, backend: DeletionBac
     if (!job.photosRemoved) throw new Error('cleanup_unconfirmed');
     if (!job.recordsRemoved) await mark('records');
     if (!job.recordsRemoved) throw new Error('cleanup_unconfirmed');
-    if (!job.appleRevoked) {
+    if (!job.appleRevoked && !job.manualAppleRevocation) {
       if (!job.encryptedAppleToken) throw new Error('cleanup_unconfirmed');
       const token = await openAppleToken(job.encryptedAppleToken, options.encryptionKey,
         `${job.accountID}:${job.workspaceID}:${job.jobID}`);
@@ -75,7 +79,7 @@ export async function runDeletionJob(original: DeletionJob, backend: DeletionBac
       await revokeAppleToken(token, options.apple.clientID, assertion, options.request);
       await mark('apple');
     }
-    if (!job.appleRevoked) throw new Error('cleanup_unconfirmed');
+    if (!job.appleRevoked && !job.manualAppleRevocation) throw new Error('cleanup_unconfirmed');
     await backend.deleteAuth(job);
     // Server must verify Auth absence and all phases before recording success.
     await backend.finish(job);

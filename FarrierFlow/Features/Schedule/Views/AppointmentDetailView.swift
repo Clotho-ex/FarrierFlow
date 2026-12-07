@@ -13,6 +13,7 @@ struct AppointmentDetailView: View {
     @State private var model = AppointmentDetailModel()
     @State private var showsEditor = false
     @State private var showsDeleteConfirmation = false
+    @State private var didDeleteScheduledVisit = false
     @State private var pendingCompletedVisitID: PersistentIdentifier?
     @State private var nextAppointmentVisitID: PersistentIdentifier?
 
@@ -275,10 +276,12 @@ struct AppointmentDetailView: View {
             if case let .editor(visitID) = presentation {
                 VisitEditorView(
                     visitID: visitID,
-                    container: context.container
-                ) { completedVisitID in
-                    pendingCompletedVisitID = completedVisitID
-                }
+                    container: context.container,
+                    onScheduledVisitDeleted: { didDeleteScheduledVisit = true },
+                    onCompleted: { completedVisitID in
+                        pendingCompletedVisitID = completedVisitID
+                    }
+                )
             }
         }
         .sheet(
@@ -303,6 +306,9 @@ struct AppointmentDetailView: View {
         }
     }
     private func reload() {
+        // Editor saves can publish before its deletion callback. Refresh or
+        // leave this detail after the editor closes.
+        guard !didDeleteScheduledVisit, model.editorPresentation == nil else { return }
         // Visit start and progress actions use their own contexts. Rebuild the
         // value detail in a fresh context so stale state cannot leave a Start
         // Visit action visible.
@@ -317,6 +323,12 @@ struct AppointmentDetailView: View {
     }
 
     private func handleVisitEditorDismissal() {
+        if didDeleteScheduledVisit {
+            pendingCompletedVisitID = nil
+            nextAppointmentVisitID = nil
+            dismiss()
+            return
+        }
         reload()
         guard let completedVisitID = pendingCompletedVisitID else { return }
         pendingCompletedVisitID = nil

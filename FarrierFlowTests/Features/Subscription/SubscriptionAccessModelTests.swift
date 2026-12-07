@@ -4,6 +4,11 @@ import Testing
 @Suite("Subscription access model", .serialized)
 @MainActor
 struct SubscriptionAccessModelTests {
+    @Test(arguments: [SubscriptionAccess.loading, .free, .pro, .unavailable])
+    func everySubscriptionStateAllowsBusinessWork(access: SubscriptionAccess) {
+        #expect(access.allowsMutations)
+    }
+
     @Test func activeProEntitlementGrantsProAccess() async {
         let client = TestSubscriptionClient(customer: .init(hasActiveProEntitlement: true))
         let model = SubscriptionAccessModel(client: client)
@@ -22,15 +27,15 @@ struct SubscriptionAccessModelTests {
         let model = SubscriptionAccessModel(client: client)
         await model.refresh()
         #expect(model.access == .free)
-        #expect(!model.allowsMutations)
+        #expect(model.allowsMutations)
     }
 
-    @Test func initialCustomerFailureIsUnavailableAndReadOnly() async {
+    @Test func initialCustomerFailureKeepsFullAppAvailable() async {
         let client = TestSubscriptionClient(customerError: TestError.failed)
         let model = SubscriptionAccessModel(client: client)
         await model.refresh()
         #expect(model.access == .unavailable)
-        #expect(!model.allowsMutations)
+        #expect(model.allowsMutations)
         #expect(model.errorMessage != nil)
     }
 
@@ -199,7 +204,7 @@ struct SubscriptionAccessModelTests {
         model.start()
         await eventually { client.customerRequestCount == 1 }
         #expect(model.access == .loading)
-        #expect(!model.allowsMutations)
+        #expect(model.allowsMutations)
 
         let paywallRefresh = Task { await model.refresh() }
         await Task.yield()
@@ -222,7 +227,7 @@ struct SubscriptionAccessModelTests {
         await eventually { model.access == .pro }
         client.emit(.init(hasActiveProEntitlement: false))
         await eventually { model.access == .free }
-        #expect(!model.allowsMutations)
+        #expect(model.allowsMutations)
     }
 
     private static let monthly = SubscriptionPlan(id: "monthly-package", productID: SubscriptionProduct.monthly, kind: .monthly, displayName: "Monthly", localizedPrice: "$14.99", subscriptionPeriod: "month")

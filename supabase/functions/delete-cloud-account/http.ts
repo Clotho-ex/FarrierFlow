@@ -46,7 +46,8 @@ function status(value: unknown): DeletionStatus {
 function job(value: unknown): DeletionJob {
   if (!object(value) || !uuid(value.jobID) || !uuid(value.accountID) || !uuid(value.workspaceID) ||
       !uuid(value.leaseID) || typeof value.photosRemoved !== 'boolean' ||
-      typeof value.recordsRemoved !== 'boolean' || typeof value.appleRevoked !== 'boolean') return invalid();
+      typeof value.recordsRemoved !== 'boolean' || typeof value.appleRevoked !== 'boolean' ||
+      (value.manualAppleRevocation !== undefined && typeof value.manualAppleRevocation !== 'boolean')) return invalid();
   let sealed: SealedAppleToken | null = null;
   if (value.encryptedAppleToken !== null) {
     const token = value.encryptedAppleToken;
@@ -55,7 +56,7 @@ function job(value: unknown): DeletionJob {
   }
   return { jobID: value.jobID, accountID: value.accountID, workspaceID: value.workspaceID, leaseID: value.leaseID,
     photosRemoved: value.photosRemoved, recordsRemoved: value.recordsRemoved, appleRevoked: value.appleRevoked,
-    encryptedAppleToken: sealed };
+    encryptedAppleToken: sealed, manualAppleRevocation: value.manualAppleRevocation === true };
 }
 
 export class HTTPDeletionBackend implements DeletionBackend {
@@ -80,10 +81,10 @@ export class HTTPDeletionBackend implements DeletionBackend {
     return { accountID: value.accountID, sessionID: value.sessionID, appleSubject: value.appleSubject };
   }
 
-  async queue(owner: DeletionOwner, workspaceID: string, operationID: string, receiptHash: string, token: SealedAppleToken): Promise<DeletionStatus> {
-    const result = status(await this.rpc('ff_queue_deletion', {
+  async queue(owner: DeletionOwner, workspaceID: string, operationID: string, receiptHash: string, token: SealedAppleToken | null): Promise<DeletionStatus> {
+    const result = status(await this.rpc(token === null ? 'ff_queue_deletion_manual' : 'ff_queue_deletion', {
       p_account: owner.accountID, p_session: owner.sessionID, p_workspace: workspaceID,
-      p_operation: operationID, p_receipt_hash: receiptHash, p_token: token,
+      p_operation: operationID, p_receipt_hash: receiptHash, ...(token === null ? {} : { p_token: token }),
     }));
     if (result.state === 'notFound' || result.jobID !== operationID) return invalid();
     return result;
@@ -119,7 +120,7 @@ export class HTTPDeletionBackend implements DeletionBackend {
     const ready = this.sameScope(original, job(await this.rpc('ff_deletion_phase', {
       p_job: original.jobID, p_lease: original.leaseID, p_phase: 'ready',
     })));
-    if (!ready.photosRemoved || !ready.recordsRemoved || !ready.appleRevoked) return invalid();
+    if (!ready.photosRemoved || !ready.recordsRemoved || (!ready.appleRevoked && !ready.manualAppleRevocation)) return invalid();
     // 404 may mean a previous attempt already removed Auth. finish() verifies
     // absence in the database; an unexpected route 404 cannot create success.
     await this.send(`/auth/v1/admin/users/${ready.accountID}`, 'DELETE', undefined, this.adminHeaders(), true);

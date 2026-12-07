@@ -23,10 +23,14 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         app.openBusinessRoot()
         app.buttons["Services"].tap()
         app.buttons["service-row-Trim"].tap()
-        let billedVisit = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "linked-visit-", "Invoice 0001"
-        )).firstMatch
+        let serviceHistory = app.segmentedControls["service-history-tabs"]
+        reveal(serviceHistory, in: app)
+        serviceHistory.buttons["Recorded Work"].tap()
+        let billedVisit = app.buttons["linked-visit-Milo, Scout"]
         reveal(billedVisit, in: app)
+        let billedVisitText = [billedVisit.label, billedVisit.value as? String]
+            .compactMap { $0 }.joined(separator: ", ")
+        XCTAssertTrue(billedVisitText.contains("Invoice 0001"), billedVisitText)
         capture(app, "Service shows linked recorded work and invoice")
         billedVisit.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))

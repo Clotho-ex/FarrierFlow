@@ -110,13 +110,12 @@ struct PhotographCollectionView: View {
                     total: model.items.count
                 )
             }
-            .confirmationDialog(
+            .alert(
                 "Delete Photo?",
                 isPresented: Binding(
                     get: { pendingDeletion != nil },
                     set: { if !$0 { pendingDeletion = nil } }
                 ),
-                titleVisibility: .visible,
                 presenting: pendingDeletion
             ) { item in
                 Button("Delete Photo", role: .destructive) {

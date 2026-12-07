@@ -22,14 +22,14 @@ final class BusinessNavigationUITests: XCTestCase {
     }
 
     @MainActor
-    func testBusinessAtLargestTextInDarkModeAndReadOnly() {
+    func testBusinessAtLargestTextInDarkModeWithoutSubscription() {
         let app = launch(largestText: true, readOnly: true)
         defer { app.terminate() }
         verifyDestinations(in: app)
         app.openBusinessRoot()
         app.selectFarrierFlowTab("Clients")
         XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Add Client"].exists)
+        XCTAssertTrue(app.buttons["Add Client"].exists)
         XCTAssertFalse(app.buttons["More"].exists)
     }
 

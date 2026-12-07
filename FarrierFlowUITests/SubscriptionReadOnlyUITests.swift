@@ -2,9 +2,9 @@ import XCTest
 
 final class SubscriptionReadOnlyUITests: XCTestCase {
     @MainActor
-    func testReadOnlyRecordsRemainNavigableWithoutMutationControls() throws {
+    func testFreeRecordsAllowInvoicePaymentPhotosAndPersistAfterRelaunch() throws {
         let storeName = "SubscriptionReadOnlyRecords-\(UUID().uuidString)"
-        let app = launch(storeName: storeName, access: "full")
+        let app = launch(storeName: storeName, access: "read-only")
         createInvoice(in: app)
 
         app.terminate()
@@ -13,7 +13,8 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         defer { app.terminate() }
 
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Schedule Appointment"].exists)
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertTrue(app.buttons["Schedule Appointment"].exists)
 
         app.tabBars.buttons["Schedule"].tap()
         app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
@@ -21,9 +22,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
             app.buttons["appointment-row-Invoice Service Location"].waitForExistence(timeout: 3)
         )
         app.buttons["appointment-row-Invoice Service Location"].firstMatch.tap()
-        XCTAssertFalse(app.buttons["visit-start-action"].exists)
-        XCTAssertFalse(app.buttons["appointment-delete-action"].exists)
-        XCTAssertFalse(app.buttons["Edit"].exists)
+        XCTAssertTrue(app.buttons["appointment-actions-menu"].exists)
 
         openClients(in: app)
         let client = app.buttons["client-row-Invoice Client"]
@@ -34,8 +33,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         }
         XCTAssertTrue(horse.exists)
         guard horse.exists else { return }
-        XCTAssertFalse(app.buttons["client-create-invoice-action"].exists)
-        XCTAssertFalse(app.buttons["Delete"].exists)
+        XCTAssertTrue(app.buttons["Add Horse"].exists)
         horse.tap()
         let history = app.descendants(matching: .any)["horse-history-visit-Milo"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 3))
@@ -48,7 +46,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         let thumbnail = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 3))
         thumbnail.tap()
-        XCTAssertFalse(app.buttons["Delete"].exists)
+        XCTAssertTrue(app.buttons["Delete"].exists)
         app.buttons["Done"].tap()
 
         openInvoices(in: app)
@@ -56,21 +54,27 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         let shareInvoice = app.buttons["invoice-share-pdf-action"]
         XCTAssertTrue(shareInvoice.waitForExistence(timeout: 3))
         XCTAssertTrue(shareInvoice.isEnabled)
-        XCTAssertFalse(app.buttons["invoice-mark-paid-action"].exists)
-        XCTAssertFalse(app.buttons["invoice-delete-action"].exists)
+        XCTAssertTrue(app.buttons["invoice-mark-paid-action"].exists)
         XCTAssertFalse(app.buttons["invoice-preview-pdf-action"].exists)
         shareInvoice.tap()
         let close = app.buttons["Close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Status, Unpaid"].exists)
+        app.buttons["invoice-mark-paid-action"].tap()
+        XCTAssertTrue(app.navigationBars["Record Payment"].waitForExistence(timeout: 3))
+        app.buttons["payment-method-picker"].tap()
+        app.buttons["Cash"].tap()
+        app.buttons["payment-confirm"].tap()
+        XCTAssertTrue(app.staticTexts["Status, Paid"].waitForExistence(timeout: 5))
 
         app.terminate()
         app.launch()
         openInvoices(in: app)
         XCTAssertTrue(app.buttons["invoice-row-0001"].waitForExistence(timeout: 3))
         app.buttons["invoice-row-0001"].tap()
-        XCTAssertTrue(app.staticTexts["Status, Unpaid"].exists)
+        XCTAssertTrue(app.staticTexts["Status, Paid"].exists)
         app.navigationBars.buttons["Invoices"].tap()
         app.tabBars.buttons["Schedule"].tap()
         app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
@@ -88,6 +92,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         )
         defer { app.terminate() }
 
+        app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(app.buttons["Schedule Appointment"].waitForExistence(timeout: 5))
         openClients(in: app)
         XCTAssertTrue(app.buttons["Add Client"].waitForExistence(timeout: 3))
@@ -108,9 +113,10 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         openClients(in: app)
         app.buttons["client-row-Invoice Client"].tap()
         app.buttons["client-create-invoice-action"].tap()
-        let selectAll = app.buttons["invoice-select-all-action"]
+        let selectAll = app.switches["invoice-select-all-action"]
         XCTAssertTrue(selectAll.waitForExistence(timeout: 3))
-        selectAll.tap()
+        if selectAll.value as? String != "Selected" { selectAll.tap() }
+        XCTAssertEqual(selectAll.value as? String, "Selected")
         app.buttons["invoice-generate-action"].tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["invoice-detail-0001"].waitForExistence(timeout: 5)

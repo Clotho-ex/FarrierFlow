@@ -150,18 +150,18 @@ final class TodayEmptyStateUITests: XCTestCase {
     }
 
     @MainActor
-    func testReadOnlyEmptyStateDoesNotOfferUnavailableCreation() {
+    func testFreeEmptyStateOffersAppointmentCreation() {
         let app = launch(scenario: "today-ready", readOnly: true)
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No appointments scheduled"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Schedule Appointment"].exists)
+        XCTAssertTrue(app.buttons["Schedule Appointment"].exists)
         XCTAssertFalse(app.buttons["today-add-first-client"].exists)
         XCTAssertFalse(app.buttons["today-add-first-horse"].exists)
-        capture(app, "Today empty read only")
+        capture(app, "Today empty without subscription")
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.staticTexts["No upcoming appointments"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Schedule Appointment"].exists)
-        XCTAssertFalse(app.staticTexts["Use + to schedule work."].exists)
+        XCTAssertTrue(app.buttons["Schedule Appointment"].exists)
+        XCTAssertTrue(app.staticTexts["Use + to schedule work."].exists)
     }
 
     @MainActor

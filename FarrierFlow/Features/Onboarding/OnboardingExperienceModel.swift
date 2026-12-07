@@ -13,7 +13,6 @@ nonisolated enum OnboardingStep: String, Equatable, Sendable {
 
 nonisolated enum OnboardingRoute: Hashable, Sendable {
     case business
-    case subscription
 }
 
 @MainActor
@@ -27,9 +26,9 @@ final class OnboardingExperienceModel {
         static let currentStep = "onboarding.currentStep"
         static let briefingCompletedVersion = "onboarding.briefingCompletedVersion"
         static let businessSetupCompletedVersion = "onboarding.businessSetupCompletedVersion"
-        static let paywallViewedVersion = "onboarding.paywallViewedVersion"
         static let invoiceHintSeen = "onboarding.invoiceHintSeen"
         static let paymentHintSeen = "onboarding.paymentHintSeen"
+        static let proInvitationDismissed = "onboarding.proInvitationDismissed"
     }
 
     private let defaults: UserDefaults
@@ -37,6 +36,7 @@ final class OnboardingExperienceModel {
     private(set) var step: OnboardingStep = .loading
     private(set) var showsInvoiceCreationHint: Bool
     private(set) var showsPaymentRecordingHint: Bool
+    private(set) var hasDismissedProInvitation: Bool
 
     var navigationPath: [OnboardingRoute] {
         Self.navigationPath(for: step)
@@ -46,6 +46,7 @@ final class OnboardingExperienceModel {
         self.defaults = defaults
         showsInvoiceCreationHint = !defaults.bool(forKey: Key.invoiceHintSeen)
         showsPaymentRecordingHint = !defaults.bool(forKey: Key.paymentHintSeen)
+        hasDismissedProInvitation = defaults.bool(forKey: Key.proInvitationDismissed)
     }
 
     func resolve(
@@ -84,11 +85,13 @@ final class OnboardingExperienceModel {
         switch persistedStep {
         case .legacyWelcome:
             persist(.briefing)
-        case .subscription where !hasValidBusinessProfile:
-            persist(.business)
+        case .subscription:
+            // Resume installations left at the old purchase gate without another offer.
+            if hasValidBusinessProfile { complete() }
+            else { persist(.business) }
         case .legacyWorkflow:
             persist(.briefing)
-        case .business, .briefing, .subscription:
+        case .business, .briefing:
             step = persistedStep ?? .business
         case .completed:
             complete()
@@ -102,37 +105,21 @@ final class OnboardingExperienceModel {
 
     func businessSetupDidFinish(
         hasValidBusinessProfile: Bool,
-        access: SubscriptionAccess,
         analyticsClient: any AnalyticsClient = NoOpAnalyticsClient()
     ) {
         guard step == .business, hasValidBusinessProfile else { return }
-        if access == .pro {
-            complete()
-            trackOnce(
-                .businessSetupCompleted,
-                versionKey: Key.businessSetupCompletedVersion,
-                analyticsClient: analyticsClient
-            )
-            analyticsClient.track(.onboardingCompleted)
-        } else {
-            persist(.subscription)
-            trackOnce(
-                .businessSetupCompleted,
-                versionKey: Key.businessSetupCompletedVersion,
-                analyticsClient: analyticsClient
-            )
-            trackOnce(
-                .paywallViewed,
-                versionKey: Key.paywallViewedVersion,
-                analyticsClient: analyticsClient
-            )
-        }
+        complete()
+        trackOnce(
+            .businessSetupCompleted,
+            versionKey: Key.businessSetupCompletedVersion,
+            analyticsClient: analyticsClient
+        )
+        analyticsClient.track(.onboardingCompleted)
     }
 
     func cloudBusinessDidRestore(hasValidBusinessProfile: Bool) {
         guard hasValidBusinessProfile else { return }
         // Restoring existing records is not a new business setup or purchase.
-        // The root's existing access rules still make free use read-only.
         complete()
     }
 
@@ -148,21 +135,19 @@ final class OnboardingExperienceModel {
         )
     }
 
-    func subscriptionAccessDidChange(
-        _ access: SubscriptionAccess,
-        analyticsClient: any AnalyticsClient = NoOpAnalyticsClient()
-    ) {
-        guard step == .subscription, access == .pro else { return }
-        complete()
-        analyticsClient.track(.onboardingCompleted)
+    func shouldInviteToPro(access: SubscriptionAccess, hasCompletedWork: Bool) -> Bool {
+        step == .completed && access == .free && hasCompletedWork && !hasDismissedProInvitation
+    }
+
+    func dismissProInvitation() {
+        defaults.set(true, forKey: Key.proInvitationDismissed)
+        hasDismissedProInvitation = true
     }
 
     func navigationPathDidChange(_ path: [OnboardingRoute]) {
         let returnedStep: OnboardingStep = switch path.last {
         case .business:
             .business
-        case .subscription:
-            .subscription
         case nil:
             .briefing
         }
@@ -196,12 +181,10 @@ final class OnboardingExperienceModel {
         for step: OnboardingStep
     ) -> [OnboardingRoute] {
         switch step {
-        case .loading, .legacyWelcome, .legacyWorkflow, .briefing, .completed:
+        case .loading, .legacyWelcome, .legacyWorkflow, .briefing, .subscription, .completed:
             []
         case .business:
             [.business]
-        case .subscription:
-            [.business, .subscription]
         }
     }
 

@@ -44,7 +44,7 @@ final class TabSwitchingUITests: XCTestCase {
         client.tap()
         XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
         app.openBusinessRoot()
-        app.buttons["Service Locations"].tap()
+        revealedBusinessRow("Service Locations", in: app).tap()
         XCTAssertTrue(app.navigationBars["Service Locations"].waitForExistence(timeout: 3))
 
         selectTab("Today", in: app)
@@ -65,7 +65,7 @@ final class TabSwitchingUITests: XCTestCase {
                 selectTab(title, in: app)
                 XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3))
                 if title == "Business" {
-                    XCTAssertTrue(app.buttons["Services"].isHittable)
+                    _ = revealedBusinessRow("Services", in: app)
                     continue
                 }
                 if title == "Today" {
@@ -83,6 +83,15 @@ final class TabSwitchingUITests: XCTestCase {
         attachment.name = largestText ? "Tabs largest text dark" : "Tabs standard text"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    private func revealedBusinessRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons[title]
+        let bottom = app.tabBars.firstMatch.frame.minY - 8
+        for _ in 0..<10 where !row.isHittable || row.frame.maxY > bottom { app.swipeUp() }
+        XCTAssertTrue(row.isHittable)
+        return row
     }
 
     @MainActor

@@ -182,7 +182,10 @@ final class FieldWorkflowRefinementUITests: XCTestCase {
         let context = app.descendants(matching: .any)["visit-horse-toggle-Atlas"].firstMatch
         reveal(context, in: app)
         XCTAssertTrue(context.label.contains("Jordan Ellis"))
-        XCTAssertTrue(context.label.contains("watch the right-front flare"))
+        if context.value as? String == "Collapsed" { context.tap() }
+        let safety = app.descendants(matching: .any)["visit-safety-notes-Atlas"].firstMatch
+        reveal(safety, in: app)
+        XCTAssertTrue(safety.label.contains("watch the right-front flare"), safety.label)
         capture("Active visit saved owner and handling notes at largest text")
         let add = app.buttons["visit-add-service-Atlas"]
         reveal(add, in: app)

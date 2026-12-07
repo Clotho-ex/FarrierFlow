@@ -27,22 +27,42 @@ begin
   if subject is null or length(subject) not between 1 and 255 then
     raise exception 'Apple identity required' using errcode = '42501';
   end if;
-  return jsonb_build_object('accountID', actor, 'sessionID', auth.jwt()->>'session_id', 'appleSubject', subject);
+  return jsonb_build_object('accountID', actor, 'sessionID', auth.jwt()->>'session_id', 'appleSubject', subject, 'workspaceID', p_workspace);
+end $$;
+
+-- Resolves deletion independently of local sync state. The same owner lock as
+-- bootstrap prevents a concurrent first sync from creating another workspace.
+create function ff_private.deletion_context(p_device uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare actor uuid; workspace uuid;
+begin
+  actor := ff_private.actor();
+  if actor is null or p_device is null then
+    raise exception 'Live owner session required' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('ff-owner:' || actor::text, 0));
+  select id into workspace from ff_private.workspaces where owner_id = actor for update;
+  if not found then
+    insert into ff_private.workspaces(owner_id,invoicing_device_id) values(actor,p_device) returning id into workspace;
+    insert into ff_private.memberships(workspace_id,user_id,role) values(workspace,actor,'owner');
+  end if;
+  return ff_private.deletion_owner(workspace);
 end $$;
 
 create function ff_private.queue_deletion(p_account uuid, p_session uuid, p_workspace uuid,
-  p_operation uuid, p_receipt_hash text, p_token jsonb) returns jsonb
+  p_operation uuid, p_receipt_hash text, p_token jsonb, p_manual boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare w ff_private.workspaces%rowtype; job ff_private.deletion_jobs%rowtype;
 begin
   if p_account is null or p_session is null or p_workspace is null or p_operation is null
      or p_receipt_hash is null or p_receipt_hash !~ '^[a-f0-9]{64}$'
-     or p_token is null or jsonb_typeof(p_token) <> 'object'
+     or p_manual is null or (p_manual and p_token is not null)
+     or (not p_manual and (p_token is null or jsonb_typeof(p_token) <> 'object'
      or (select count(*) from jsonb_object_keys(p_token)) <> 3
      or p_token->>'version' is distinct from '1'
      or coalesce(p_token->>'iv','') !~ '^[A-Za-z0-9_-]{16}$'
      or length(coalesce(p_token->>'ciphertext','')) not between 23 and 21867
-     or coalesce(p_token->>'ciphertext','') !~ '^[A-Za-z0-9_-]+$' then
+     or coalesce(p_token->>'ciphertext','') !~ '^[A-Za-z0-9_-]+$')) then
     raise exception 'Invalid deletion request' using errcode = '22023';
   end if;
   select * into w from ff_private.workspaces where id = p_workspace for update;
@@ -63,19 +83,25 @@ begin
      or (select count(*) from ff_private.memberships where workspace_id = p_workspace and revoked_at is null) <> 1 then
     raise exception 'Active solo owner session required' using errcode = '42501';
   end if;
-  insert into ff_private.deletion_jobs(id, workspace_id, user_id, receipt_hash, encrypted_apple_token)
-    values(p_operation, p_workspace, p_account, p_receipt_hash, p_token);
+  insert into ff_private.deletion_jobs(id, workspace_id, user_id, receipt_hash, encrypted_apple_token, manual_apple_revocation)
+    values(p_operation, p_workspace, p_account, p_receipt_hash, p_token, p_manual);
   update ff_private.workspaces set deleting = true where id = p_workspace;
   update ff_private.memberships set revoked_at = now() where workspace_id = p_workspace;
   return jsonb_build_object('jobID', p_operation, 'state', 'pending');
 end $$;
+
+create function ff_private.queue_deletion(p_account uuid, p_session uuid, p_workspace uuid,
+  p_operation uuid, p_receipt_hash text, p_token jsonb) returns jsonb
+language sql security invoker set search_path = '' as $$
+  select ff_private.queue_deletion(p_account,p_session,p_workspace,p_operation,p_receipt_hash,p_token,false)
+$$;
 
 create function ff_private.deletion_job_json(p_job ff_private.deletion_jobs) returns jsonb
 language sql immutable set search_path = '' as $$
   select jsonb_build_object('jobID', (p_job).id, 'accountID', (p_job).user_id,
     'workspaceID', (p_job).workspace_id, 'leaseID', (p_job).lease_id,
     'photosRemoved', (p_job).photos_removed, 'recordsRemoved', (p_job).records_removed,
-    'appleRevoked', (p_job).apple_revoked, 'encryptedAppleToken', (p_job).encrypted_apple_token)
+    'appleRevoked', (p_job).apple_revoked, 'manualAppleRevocation', (p_job).manual_apple_revocation, 'encryptedAppleToken', (p_job).encrypted_apple_token)
 $$;
 create function ff_private.require_deletion_job(p_job uuid, p_lease uuid)
 returns ff_private.deletion_jobs language plpgsql security definer set search_path = '' as $$
@@ -139,7 +165,7 @@ begin
     update ff_private.deletion_jobs set apple_revoked = true, encrypted_apple_token = null
       where id = p_job returning * into job;
   elsif p_phase = 'ready' then
-    if not job.photos_removed or not job.records_removed or not job.apple_revoked
+    if not job.photos_removed or not job.records_removed or not (job.apple_revoked or job.manual_apple_revocation)
        or exists(select 1 from storage.objects where bucket_id = 'farrierflow-photos'
          and lower(split_part(name, '/', 1)) = job.workspace_id::text) then
       raise exception 'Cleanup not ready' using errcode = '23514';
@@ -163,7 +189,7 @@ language plpgsql security definer set search_path = '' as $$
 declare job ff_private.deletion_jobs%rowtype;
 begin
   job := ff_private.require_deletion_job(p_job, p_lease);
-  if not job.photos_removed or not job.records_removed or not job.apple_revoked
+  if not job.photos_removed or not job.records_removed or not (job.apple_revoked or job.manual_apple_revocation)
      or exists(select 1 from auth.users where id = job.user_id)
      or exists(select 1 from auth.sessions where user_id = job.user_id)
      or exists(select 1 from storage.objects where bucket_id = 'farrierflow-photos'
@@ -192,8 +218,10 @@ begin
   return jsonb_build_object('state', 'notFound');
 end $$;
 
+create function public.ff_deletion_context(p_device uuid) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.deletion_context(p_device) $$;
 create function public.ff_deletion_owner(p_workspace uuid) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.deletion_owner(p_workspace) $$;
 create function public.ff_queue_deletion(p_account uuid,p_session uuid,p_workspace uuid,p_operation uuid,p_receipt_hash text,p_token jsonb) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.queue_deletion(p_account,p_session,p_workspace,p_operation,p_receipt_hash,p_token) $$;
+create function public.ff_queue_deletion_manual(p_account uuid,p_session uuid,p_workspace uuid,p_operation uuid,p_receipt_hash text) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.queue_deletion(p_account,p_session,p_workspace,p_operation,p_receipt_hash,null,true) $$;
 create function public.ff_claim_deletions(p_limit integer) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.claim_deletions(p_limit) $$;
 create function public.ff_deletion_photos(p_job uuid,p_lease uuid) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.deletion_photos(p_job,p_lease) $$;
 create function public.ff_deletion_phase(p_job uuid,p_lease uuid,p_phase text) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.deletion_phase(p_job,p_lease,p_phase) $$;
@@ -201,16 +229,16 @@ create function public.ff_deletion_failed(p_job uuid,p_lease uuid,p_code text) r
 create function public.ff_finish_deletion(p_job uuid,p_lease uuid) returns void language sql security invoker set search_path = '' as $$ select ff_private.finish_deletion(p_job,p_lease) $$;
 create function public.ff_deletion_status(p_hash text) returns jsonb language sql security invoker set search_path = '' as $$ select ff_private.deletion_status(p_hash) $$;
 
-revoke all on function ff_private.deletion_owner(uuid), public.ff_deletion_owner(uuid) from public, anon, authenticated, service_role;
-grant execute on function ff_private.deletion_owner(uuid), public.ff_deletion_owner(uuid) to authenticated;
-revoke all on function ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), ff_private.deletion_job_json(ff_private.deletion_jobs),
+revoke all on function ff_private.deletion_context(uuid), public.ff_deletion_context(uuid), ff_private.deletion_owner(uuid), public.ff_deletion_owner(uuid) from public, anon, authenticated, service_role;
+grant execute on function ff_private.deletion_context(uuid), public.ff_deletion_context(uuid), ff_private.deletion_owner(uuid), public.ff_deletion_owner(uuid) to authenticated;
+revoke all on function ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb,boolean), ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), ff_private.deletion_job_json(ff_private.deletion_jobs),
   ff_private.require_deletion_job(uuid,uuid), ff_private.claim_deletions(integer), ff_private.deletion_photos(uuid,uuid),
   ff_private.deletion_phase(uuid,uuid,text), ff_private.deletion_failed(uuid,uuid,text), ff_private.finish_deletion(uuid,uuid),
   ff_private.deletion_status(text) from public, anon, authenticated, service_role;
-revoke all on function public.ff_queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), public.ff_claim_deletions(integer),
+revoke all on function public.ff_queue_deletion_manual(uuid,uuid,uuid,uuid,text), public.ff_queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), public.ff_claim_deletions(integer),
   public.ff_deletion_photos(uuid,uuid), public.ff_deletion_phase(uuid,uuid,text), public.ff_deletion_failed(uuid,uuid,text),
   public.ff_finish_deletion(uuid,uuid), public.ff_deletion_status(text) from public, anon, authenticated, service_role;
-grant execute on function ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), ff_private.claim_deletions(integer),
+grant execute on function ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb,boolean), public.ff_queue_deletion_manual(uuid,uuid,uuid,uuid,text), ff_private.queue_deletion(uuid,uuid,uuid,uuid,text,jsonb), ff_private.claim_deletions(integer),
   ff_private.deletion_photos(uuid,uuid), ff_private.deletion_phase(uuid,uuid,text), ff_private.deletion_failed(uuid,uuid,text),
   ff_private.finish_deletion(uuid,uuid), ff_private.deletion_status(text), public.ff_queue_deletion(uuid,uuid,uuid,uuid,text,jsonb),
   public.ff_claim_deletions(integer), public.ff_deletion_photos(uuid,uuid), public.ff_deletion_phase(uuid,uuid,text),

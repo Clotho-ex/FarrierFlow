@@ -19,6 +19,22 @@ name: FarrierFlow
 description: A native field book for running an independent farrier business.
 ---
 
+## Full free access — December 4, 2026
+
+This user-approved policy supersedes historical Pro-only mutation and onboarding
+paywall requirements below. Every current app workflow remains fully usable
+indefinitely without subscribing, including while subscription verification is
+loading or unavailable and after Pro expires. Business setup leads directly to
+Today; interrupted legacy subscription steps resume without a purchase gate.
+RevenueCat continues to report true entitlement and handle optional Pro purchase,
+restore and management. Pro supports ongoing development; it does not unlock an
+exclusive current feature. Today offers one inline invitation after a saved
+completed visit, below work actions and outside an active visit. Not Now or
+opening Pro permanently consumes the invitation in local preferences. The
+upgrade screen always has Done; it never opens automatically. No schema, hosted
+configuration, product pricing or production billing changes are required.
+
+
 <!-- SEED: established with the user before implementation; re-run $impeccable document once there's code to capture the actual tokens and components. -->
 <!--
 THESIS: FarrierFlow turns one continuous service cycle into a legible field workline; it refuses both blank form stacks and generic card dashboards.

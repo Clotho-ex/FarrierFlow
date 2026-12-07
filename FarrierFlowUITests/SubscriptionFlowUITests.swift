@@ -2,7 +2,7 @@ import XCTest
 
 final class SubscriptionFlowUITests: XCTestCase {
     @MainActor
-    func testReadOnlyWithoutIdentityStartsReleaseOnboarding() {
+    func testFreeWithoutIdentityStartsReleaseOnboarding() {
         let app = launch(
             storeName: "SubscriptionWelcome-\(UUID().uuidString)",
             scenario: "owner-setup"
@@ -17,25 +17,22 @@ final class SubscriptionFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testReadOnlyProfileShowsTodayNoticeAndSubscriptionFromBusiness() {
-        let app = launch(storeName: "SubscriptionReadOnly-\(UUID().uuidString)")
+    func testFreeProfileOffersFullAccessAndManualSubscriptionFromBusiness() {
+        let app = launch(storeName: "SubscriptionFree-\(UUID().uuidString)")
         defer { app.terminate() }
-
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        let notice = app.buttons["subscription-read-only-notice"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "subscription-read-only-notice").count, 1)
-
+        XCTAssertFalse(app.buttons["subscription-read-only-notice"].exists)
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         openClients(in: app)
-        let subscription = openBusinessSubscription(in: app)
-        subscription.tap()
-
+        XCTAssertTrue(app.buttons["Add Client"].exists)
+        openBusinessSubscription(in: app).tap()
         XCTAssertTrue(app.navigationBars["Subscription"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["No subscription is required. Cancel Pro anytime and keep using the full app."].exists)
     }
 
     @MainActor
-    func testPaywallShowsLocalizedAnnualAndMonthlyPlansAndPurchasesPro() {
-        let app = launchWelcome(access: "read-only")
+    func testOptionalUpgradeShowsLocalizedPlansAndPurchasesPro() {
+        let app = launchUpgrade(access: "read-only")
         defer { app.terminate() }
 
         let monthly = app.buttons["subscription-plan-monthly"]
@@ -81,19 +78,21 @@ final class SubscriptionFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testFreshEmptyWorkspaceCannotBypassTheOnboardingPaywall() {
-        let app = launchWelcome(access: "read-only")
+    func testFreshFreeWorkspaceEntersFullAppWithoutPurchaseOrUpgradePrompt() {
+        let app = launchFresh(access: "read-only")
         defer { app.terminate() }
-
-        XCTAssertFalse(app.buttons["subscription-continue-read-only"].exists)
-        XCTAssertFalse(app.navigationBars["Today"].exists)
-        XCTAssertTrue(app.buttons["subscription-primary-purchase"].isHittable)
-        XCTAssertTrue(app.buttons["subscription-restore"].isHittable)
+        XCTAssertTrue(app.buttons["today-add-first-client"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["today-add-first-client"].exists)
     }
 
     @MainActor
-    func testPurchaseCancellationReturnsToPaywallWithoutError() {
-        let app = launchWelcome(access: "purchase-cancellation")
+    func testPurchaseCancellationLeavesUpgradeDismissibleWithoutError() {
+        let app = launchUpgrade(access: "purchase-cancellation")
         defer { app.terminate() }
 
         let annual = app.buttons["subscription-plan-annual"]
@@ -102,13 +101,17 @@ final class SubscriptionFlowUITests: XCTestCase {
         app.buttons["subscription-primary-purchase"].tap()
         XCTAssertTrue(annual.waitForExistence(timeout: 3))
         XCTAssertFalse(app.otherElements["subscription-error"].exists)
-        XCTAssertFalse(app.navigationBars["Today"].exists)
+        XCTAssertTrue(app.buttons["subscription-dismiss"].isHittable)
         XCTAssertTrue(app.buttons["subscription-primary-purchase"].isEnabled)
+        app.buttons["subscription-dismiss"].tap()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        openClients(in: app)
+        XCTAssertTrue(app.buttons["Add Client"].isEnabled)
     }
 
     @MainActor
     func testPlanWithoutIntroductoryOfferUsesSubscribeAction() {
-        let app = launchWelcome(access: "no-trial")
+        let app = launchUpgrade(access: "no-trial")
         defer { app.terminate() }
 
         let monthly = app.buttons["subscription-plan-monthly"]
@@ -128,7 +131,7 @@ final class SubscriptionFlowUITests: XCTestCase {
 
     @MainActor
     func testPurchaseFailureShowsRecoverableError() {
-        let app = launchWelcome(access: "purchase-failure")
+        let app = launchUpgrade(access: "purchase-failure")
         defer { app.terminate() }
 
         let monthly = app.buttons["subscription-plan-monthly"]
@@ -143,7 +146,7 @@ final class SubscriptionFlowUITests: XCTestCase {
 
     @MainActor
     func testRestoreSuccessGrantsPro() {
-        let app = launchWelcome(access: "restore-success")
+        let app = launchUpgrade(access: "restore-success")
         defer { app.terminate() }
 
         let restore = app.buttons["subscription-restore"]
@@ -153,38 +156,102 @@ final class SubscriptionFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testOutageFailsClosedAndOffersRetry() {
-        let app = launchWelcome(access: "outage")
+    func testSubscriptionOutageDoesNotBlockFreshSetupOrCreation() {
+        let app = launchFresh(access: "outage")
         defer { app.terminate() }
-
-        XCTAssertTrue(app.buttons["subscription-retry"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["subscription-plan-annual"].exists)
-        XCTAssertFalse(app.buttons["subscription-continue-read-only"].exists)
-        XCTAssertTrue(app.buttons["subscription-restore"].exists)
-        XCTAssertFalse(app.navigationBars["Today"].exists)
-
+        XCTAssertTrue(app.buttons["today-add-first-client"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(
-            app.navigationBars["FarrierFlow Pro"].waitForExistence(timeout: 5)
-        )
-        XCTAssertFalse(app.descendants(matching: .any)["onboarding-welcome"].exists)
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        openBusinessSubscription(in: app).tap()
+        XCTAssertTrue(app.buttons["subscription-retry"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["subscription-restore"].exists)
     }
 
     @MainActor
-    func testOutageWithExistingProfileDoesNotClaimSubscriptionIsRequired() {
-        let app = launch(
-            storeName: "SubscriptionOutage-\(UUID().uuidString)",
-            access: "outage"
-        )
+    func testPendingVerificationDoesNotBlockFreshSetupOrCreation() {
+        let app = launchFresh(access: "verification-pending")
         defer { app.terminate() }
+        XCTAssertTrue(app.buttons["today-add-first-client"].waitForExistence(timeout: 3))
+        app.buttons["today-add-first-client"].tap()
+        XCTAssertTrue(app.navigationBars["New Client"].waitForExistence(timeout: 3))
+    }
 
+    @MainActor
+    func testUpgradeInvitationDismissalPersistsAfterRelaunch() {
+        let app = launch(storeName: "ProInvitation-\(UUID())", scenario: "invoice-ready")
+        defer { app.terminate() }
+        let dismiss = app.buttons["subscription-upgrade-dismiss"]
+        reveal(dismiss, in: app)
+        dismiss.tap()
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 3))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        XCTAssertTrue(
-            app.staticTexts["Subscription Status Unavailable"]
-                .waitForExistence(timeout: 3)
-        )
-        XCTAssertFalse(app.staticTexts["Subscription Required"].exists)
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+        openClients(in: app)
+        XCTAssertTrue(app.buttons["Add Client"].isEnabled)
+    }
+
+    @MainActor
+    func testUpgradeCanBeClosedAndDoesNotPromptAgain() {
+        let app = launchUpgrade(access: "read-only")
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["subscription-dismiss"].isHittable)
+        app.buttons["subscription-dismiss"].tap()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+    }
+
+    @MainActor
+    func testProDoesNotShowUpgradeInvitationAfterCompletedWork() {
+        let app = launch(storeName: "ProNoInvitation-\(UUID())", scenario: "invoice-ready", access: "full")
+        defer { app.terminate() }
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
+    }
+
+    @MainActor
+    func testOptionalProFooterHasAccessibleTargetsAtDefaultTextSize() {
+        let app = launchUpgrade(access: "read-only")
+        defer { app.terminate() }
+        for identifier in ["subscription-restore", "Terms", "Privacy"] {
+            let control = app.buttons[identifier]
+            reveal(control, in: app)
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44, identifier)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44, identifier)
+        }
+        app.buttons["subscription-dismiss"].tap()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testInvitationAndDismissalAtLargestTextInDarkMode() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "ProInvitationAX-\(UUID())"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "invoice-ready"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = "read-only"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
+        app.launch()
+        defer { app.terminate() }
+        let viewPro = app.buttons["subscription-upgrade-invitation"]
+        reveal(viewPro, in: app)
+        XCTAssertGreaterThanOrEqual(viewPro.frame.height, 44)
+        let dismiss = app.buttons["subscription-upgrade-dismiss"]
+        reveal(dismiss, in: app)
+        XCTAssertGreaterThanOrEqual(dismiss.frame.height, 44)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Optional Pro invitation, dark, largest text"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        dismiss.tap()
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 3))
     }
 
     @MainActor
@@ -204,7 +271,7 @@ final class SubscriptionFlowUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchWelcome(access: String) -> XCUIApplication {
+    private func launchFresh(access: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "Subscription-\(UUID().uuidString)"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "owner-setup"
@@ -225,14 +292,31 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         name.typeText("Carter Field Farrier")
         let save = app.buttons["business-profile-save-action"]
-        let subscription = app.navigationBars["FarrierFlow Pro"]
-        for _ in 0..<2 where !subscription.exists {
+        let today = app.navigationBars["Today"]
+        for _ in 0..<2 where !today.exists {
             XCTAssertTrue(save.isHittable)
             save.tap()
-            _ = subscription.waitForExistence(timeout: 5)
+            _ = today.waitForExistence(timeout: 5)
         }
-        XCTAssertTrue(subscription.exists)
+        XCTAssertTrue(today.exists)
         return app
+    }
+
+    @MainActor
+    private func launchUpgrade(access: String) -> XCUIApplication {
+        let app = launch(storeName: "Upgrade-\(UUID())", scenario: "invoice-ready", access: access)
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        let invitation = app.buttons["subscription-upgrade-invitation"]
+        reveal(invitation, in: app)
+        invitation.tap()
+        XCTAssertTrue(app.buttons["subscription-dismiss"].waitForExistence(timeout: 3))
+        return app
+    }
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<10 where !element.isHittable { app.swipeUp() }
+        XCTAssertTrue(element.isHittable)
     }
 
     @MainActor

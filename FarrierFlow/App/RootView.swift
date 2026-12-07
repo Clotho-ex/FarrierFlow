@@ -62,16 +62,9 @@ struct RootView: View {
                     )
                 } else {
                     switch SubscriptionRootRules.state(
-                        access: subscription.access,
                         hasIdentity: setupModel.hasValidIdentity,
                         hasExistingBusinessData: setupModel.hasExistingBusinessData
                     ) {
-                    case .loading:
-                        ProgressView("Loading FarrierFlow…")
-                    case .subscriptionWelcome:
-                        SubscriptionWelcomeView()
-                    case .subscriptionUnavailable:
-                        SubscriptionWelcomeView()
                     case .ownerSetup:
                         OwnerSetupView(model: setupModel) { }
                     case .app:
@@ -102,7 +95,7 @@ struct RootView: View {
             backupSync?.runtime?.didSave($0)
         }
         .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
-            Task { await backupSync?.signOut() }
+            Task { await backupSync?.appleCredentialStateDidChange() }
         }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in
             resolveInitialSetup()

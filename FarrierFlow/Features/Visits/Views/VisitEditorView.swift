@@ -20,17 +20,20 @@ struct VisitEditorView: View {
     @State private var addServiceHorse: VisitHorseDraft?
     @State private var workItemEditorTarget: WorkItemEditorTarget?
     @FocusState private var focusedWorkNotesID: PersistentIdentifier?
+    private let onScheduledVisitDeleted: (() -> Void)?
     private let onCompleted: ((PersistentIdentifier) -> Void)?
 
     init(
         visitID: PersistentIdentifier,
         container: ModelContainer,
         mode: VisitEditorMode = .inProgress,
+        onScheduledVisitDeleted: (() -> Void)? = nil,
         onCompleted: ((PersistentIdentifier) -> Void)? = nil
     ) {
         _model = State(
             initialValue: VisitEditorModel(visitID: visitID, in: container, mode: mode)
         )
+        self.onScheduledVisitDeleted = onScheduledVisitDeleted
         self.onCompleted = onCompleted
     }
 
@@ -114,6 +117,13 @@ struct VisitEditorView: View {
                 }
             }
         }
+        .sheet(item: $workItemEditorTarget) { target in
+            WorkItemEditorView(
+                model: model,
+                visitHorseID: target.visitHorseID,
+                workItem: target.workItem
+            )
+        }
         .interactiveDismissDisabled(model.isDirty)
         .onAppear {
             if model.loadState != .loaded { model.load() }
@@ -138,16 +148,15 @@ struct VisitEditorView: View {
                 break
             }
         }
-        .confirmationDialog(
+        .alert(
             "Discard Unsaved Changes?",
-            isPresented: $showsDismissConfirmation,
-            titleVisibility: .visible
+            isPresented: $showsDismissConfirmation
         ) {
             Button("Discard Unsaved Changes", role: .destructive) {
                 model.discardUnsavedChanges()
                 dismiss()
             }
-            Button("Keep Editing", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your unsaved visit changes will be lost.")
         }
@@ -157,6 +166,7 @@ struct VisitEditorView: View {
                 guard subscription.allowsMutations else { return }
                 Task {
                     if await deletion.delete(impact, using: photographLibrary) {
+                        onScheduledVisitDeleted?()
                         dismiss()
                     } else {
                         model.alert = deletion.alert
@@ -166,7 +176,11 @@ struct VisitEditorView: View {
             .accessibilityIdentifier("visit-delete-confirmation")
             Button("Cancel", role: .cancel) {}
         } message: { impact in
-            Text(impact.warning)
+            if model.isDirty {
+                Text("Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost.")
+            } else {
+                Text(impact.warning)
+            }
         }
         .tint(.primary)
         .alert(item: $model.alert) {
@@ -217,13 +231,6 @@ struct VisitEditorView: View {
                         visitHorseID: horse.id
                     )
                 }
-            }
-            .sheet(item: $workItemEditorTarget) { target in
-                WorkItemEditorView(
-                    model: model,
-                    visitHorseID: target.visitHorseID,
-                    workItem: target.workItem
-                )
             }
             .sheet(isPresented: $showsApplyWork) {
                 NavigationStack {
@@ -283,7 +290,7 @@ struct VisitEditorView: View {
                 if model.isDirty {
                     Text("Unsaved Changes")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(ColorTokens.warning)
+                        .foregroundStyle(ColorTokens.textPrimary)
                         .padding(.horizontal, SpacingTokens.related)
                         .padding(.vertical, SpacingTokens.rowContent)
                         .background(ColorTokens.warningTint, in: .capsule)

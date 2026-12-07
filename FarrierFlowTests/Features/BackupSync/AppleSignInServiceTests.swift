@@ -167,6 +167,59 @@ struct AppleSignInServiceTests {
         #expect(client.auth.currentSession?.user.id == account)
     }
 
+    @Test(arguments: [CredentialCheck.authorized, .unavailable, .revoked])
+    @MainActor
+    func credentialChangeRevalidatesBeforeDiscardingTheSavedSession(check: CredentialCheck) async throws {
+        let account = UUID()
+        let name = "FarrierFlow.Credential.Change.Tests." + UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let storage = SyncSessionKeychainStorage(service: name)
+        let storageKey = "sb-apple-test-auth-token"
+        defer { try? storage.remove(key: storageKey) }
+        SyncHTTPStub.configure { request in
+            request.url?.path == "/auth/v1/token" ? (200, Self.sessionResponse(account: account)) : (200, Data())
+        }
+        defer { SyncHTTPStub.configure(nil) }
+        let client = try makeClient(storage: storage)
+        let authentication = AppleSignInService(client: client, credentialIsAuthorized: { _ in
+            switch check {
+            case .authorized: true
+            case .revoked: false
+            case .unavailable: throw NSError(domain: "AKAuthenticationError", code: -7084)
+            }
+        })
+        let session = CloudAccountSession(authentication: authentication, preferences: preferences,
+                                          connected: { _ in }, stopped: {})
+        let model = BackupSyncModel(session: session, preferences: preferences)
+        _ = try #require(model.prepareAppleSignIn())
+        await model.completeAppleSignIn(identityToken: Data("apple-test-token".utf8))
+        #expect(model.accountState == .connected)
+
+        await model.appleCredentialStateDidChange()
+
+        switch check {
+        case .revoked:
+            #expect(model.accountState == .localOnly)
+            #expect(session.accountID == nil)
+            #expect(client.auth.currentSession == nil)
+            #expect(try storage.retrieve(key: storageKey) == nil)
+        case .authorized, .unavailable:
+            #expect(model.accountState == (check == .authorized ? .connected : .failed))
+            #expect(session.accountID == (check == .authorized ? account : nil))
+            #expect(!CloudAccountSession.prefersLocalOnly(in: preferences))
+            #expect(client.auth.currentSession?.user.id == account)
+            #expect(try storage.retrieve(key: storageKey) != nil)
+            let reopened = AppleSignInService(client: try makeClient(storage: storage),
+                                             credentialIsAuthorized: { _ in true })
+            #expect(try await reopened.currentAccountID() == account)
+        }
+    }
+
+    enum CredentialCheck: Sendable, Equatable {
+        case authorized, unavailable, revoked
+    }
+
     @Test
     func userMetadataCannotSubstituteForAServerLinkedAppleIdentity() async throws {
         let account = UUID()

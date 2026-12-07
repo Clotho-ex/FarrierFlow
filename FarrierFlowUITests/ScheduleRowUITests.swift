@@ -60,9 +60,10 @@ final class ScheduleRowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
         app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
-        let protection = app.alerts["Visit History Must Be Kept"]
-        XCTAssertTrue(protection.waitForExistence(timeout: 5))
-        protection.buttons["OK"].tap()
+        let confirmation = app.alerts["Delete Appointment?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirmation.buttons["Cancel"].isHittable)
+        confirmation.buttons["Cancel"].tap()
         app.buttons["visit-resume-action"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         let record = app.buttons["visit-record-planned-Horse 4-1"]
@@ -94,7 +95,7 @@ final class ScheduleRowUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompletedAppointmentCannotDeleteRecordedVisit() {
+    func testDeletingCompletedAppointmentKeepsRecordedWork() {
         let app = launch()
         defer { app.terminate() }
         app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
@@ -103,12 +104,33 @@ final class ScheduleRowUITests: XCTestCase {
         openAppointment(completed, in: app)
         app.buttons["Appointment Actions"].tap()
         app.buttons["appointment-delete-action"].tap()
-        let protection = app.alerts["Visit History Must Be Kept"]
+        let protection = app.alerts["Delete Appointment?"]
         XCTAssertTrue(protection.waitForExistence(timeout: 3))
+        XCTAssertTrue(protection.staticTexts[
+            "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
+        ].exists)
+        XCTAssertTrue(protection.buttons["Cancel"].isHittable)
         capture("Appointment deletion preserves visit history", in: app)
-        protection.buttons["OK"].tap()
+        protection.buttons["Cancel"].tap()
+        XCTAssertTrue(protection.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.buttons["View Completed Visit"].exists)
-        app.buttons["View Completed Visit"].tap()
+        app.buttons["Appointment Actions"].tap()
+        app.buttons["appointment-delete-action"].tap()
+        XCTAssertTrue(protection.waitForExistence(timeout: 3))
+        protection.buttons.matching(identifier: "appointment-delete-confirmation").firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        XCTAssertTrue(completed.waitForNonExistence(timeout: 3))
+        app.openBusinessRoot()
+        let recordedWork = app.buttons["business-recorded-work"]
+        reveal(recordedWork, in: app)
+        recordedWork.tap()
+        XCTAssertTrue(app.navigationBars["Recorded Work"].waitForExistence(timeout: 3))
+        let kept = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "business-completed-visit-", "Oak Barn"
+        )).firstMatch
+        reveal(kept, in: app)
+        kept.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
     }
 

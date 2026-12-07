@@ -136,6 +136,29 @@ struct CloudAccountSessionTests {
         #expect(events.connected.isEmpty)
     }
 
+    @Test
+    func credentialChangeDuringRestoreRejectsAnEarlierAuthorizedResult() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.defaults.removePersistentDomain(forName: fixture.name) }
+        let events = SessionEvents()
+        let session = CloudAccountSession(authentication: fixture.auth, preferences: fixture.defaults,
+            connected: { events.connected.append($0) }, stopped: { events.didStop() })
+        let model = BackupSyncModel(session: session, preferences: fixture.defaults)
+        await fixture.auth.pauseRestore()
+        let restore = Task { await model.restore() }
+        await fixture.auth.waitForRestore()
+
+        await fixture.auth.removeSavedSession()
+        await model.appleCredentialStateDidChange()
+        await fixture.auth.resumeRestore()
+        await restore.value
+
+        #expect(session.accountID == nil)
+        #expect(session.state == .localOnly)
+        #expect(events.connected.isEmpty)
+        #expect(await fixture.auth.restoreCount == 2)
+    }
+
     private func makeFixture() throws -> (auth: SessionAuthentication, defaults: UserDefaults, name: String) {
         let name = "FarrierFlow.CloudSession.Tests." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))
@@ -161,6 +184,9 @@ private actor SessionAuthentication: CloudAccountAuthentication {
     private var offlineSignOut = false
     private var noSession = false
     private var pause = false
+    private var restorePaused = false
+    private var restoreContinuation: CheckedContinuation<Void, Never>?
+    private var restoreWaiter: CheckedContinuation<Void, Never>?
     private var signInContinuation: CheckedContinuation<Void, Never>?
     private var signInWaiter: CheckedContinuation<Void, Never>?
     private var signOutRequested = false
@@ -170,6 +196,14 @@ private actor SessionAuthentication: CloudAccountAuthentication {
         restoreCount += 1
         if noSession { throw AppleSignInServiceError.notSignedIn }
         if offline { throw URLError(.notConnectedToInternet) }
+        if restorePaused {
+            restorePaused = false
+            await withCheckedContinuation {
+                restoreContinuation = $0
+                restoreWaiter?.resume()
+                restoreWaiter = nil
+            }
+        }
         return id
     }
     func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID {
@@ -192,6 +226,12 @@ private actor SessionAuthentication: CloudAccountAuthentication {
     func failSignOut() { offlineSignOut = true }
     func removeSavedSession() { noSession = true }
     func pauseSignIn() { pause = true }
+    func pauseRestore() { restorePaused = true }
+    func waitForRestore() async {
+        if restoreContinuation != nil { return }
+        await withCheckedContinuation { restoreWaiter = $0 }
+    }
+    func resumeRestore() { restoreContinuation?.resume(); restoreContinuation = nil }
     func waitForSignIn() async {
         if signInContinuation != nil { return }
         await withCheckedContinuation { signInWaiter = $0 }

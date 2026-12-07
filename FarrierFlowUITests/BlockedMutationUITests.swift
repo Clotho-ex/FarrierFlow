@@ -3,13 +3,15 @@ import XCTest
 final class BlockedMutationUITests: XCTestCase {
     @MainActor
     func testHorseClientAndLocationEditThenDeleteWithoutInvalidatedRows() {
+        continueAfterFailure = false
         let store = "DeletionSnapshots-\(UUID().uuidString)"
         var app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = store
         app.launch()
         createClient("Safe Client", in: app)
         createBarn("Safe Barn", in: app)
-        app.navigationBars.buttons["Clients"].tap()
+        app.openBusinessRoot()
+        app.selectFarrierFlowTab("Clients")
         app.buttons["client-row-Safe Client"].tap()
         createHorse("Safe Horse", barnName: "Safe Barn", in: app)
         app.buttons["horse-row-Safe Horse"].tap()
@@ -20,7 +22,7 @@ final class BlockedMutationUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Safe Horse Edited"].waitForExistence(timeout: 3))
         app.buttons["Delete"].tap()
-        app.buttons["Delete Horse"].tap()
+        app.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["No horses yet"].waitForExistence(timeout: 3))
 
@@ -51,7 +53,7 @@ final class BlockedMutationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Safe Barn Edited"].waitForExistence(timeout: 3))
         app.buttons["Actions"].tap()
         app.buttons["Delete"].tap()
-        app.buttons["Delete Service Location"].tap()
+        app.buttons.matching(identifier: "barn-delete-confirmation").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No Service Locations"].waitForExistence(timeout: 3))
         app.terminate()
         app = XCUIApplication()
@@ -66,7 +68,8 @@ final class BlockedMutationUITests: XCTestCase {
     }
 
     @MainActor
-    func testReferencedRecordsAreBlockedUntilAppointmentIsDeleted() throws {
+    func testCancelledDeletionKeepsReferencedRecordsUntilAppointmentIsDeleted() throws {
+        continueAfterFailure = false
         let clientName = "Blocked Client"
         let firstBarn = "Blocked Barn"
         let secondBarn = "Open Barn"
@@ -75,17 +78,22 @@ final class BlockedMutationUITests: XCTestCase {
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "BlockedMutation-\(UUID().uuidString)"
         app.launch()
+        defer { app.terminate() }
 
         createClient(clientName, in: app)
         createBarn(firstBarn, in: app)
         createBarn(secondBarn, in: app)
-        app.navigationBars.buttons["Clients"].tap()
+        app.openBusinessRoot()
+        app.selectFarrierFlowTab("Clients")
         app.buttons["client-row-\(clientName)"].tap()
         createHorse(horseName, barnName: firstBarn, in: app)
         scheduleAppointment(horseName: horseName, barnName: firstBarn, in: app)
 
-        app.tabBars.buttons["Clients"].tap()
+        app.selectFarrierFlowTab("Clients")
         let horseRow = app.buttons["horse-row-\(horseName)"]
+        if !horseRow.waitForExistence(timeout: 3) {
+            app.buttons["client-row-\(clientName)"].tap()
+        }
         XCTAssertTrue(
             horseRow.waitForExistence(timeout: 3)
         )
@@ -109,9 +117,12 @@ final class BlockedMutationUITests: XCTestCase {
         )
 
         app.buttons["Delete"].tap()
-        app.buttons["Delete Horse"].tap()
-        XCTAssertTrue(app.alerts["Can’t Delete Horse"].waitForExistence(timeout: 3))
-        app.alerts.buttons["OK"].tap()
+        let horseDeletion = app.alerts["Delete Horse?"]
+        XCTAssertTrue(horseDeletion.waitForExistence(timeout: 3))
+        XCTAssertTrue(horseDeletion.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.isHittable)
+        XCTAssertTrue(horseDeletion.buttons["Cancel"].isHittable)
+        horseDeletion.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars[horseName].exists)
 
         guard tapUntilDestinationAppears(
             app.navigationBars.buttons["Client"],
@@ -119,9 +130,12 @@ final class BlockedMutationUITests: XCTestCase {
         ) else { return }
         app.buttons["Actions"].tap()
         app.buttons["Delete"].tap()
-        app.buttons["Delete Client"].tap()
-        XCTAssertTrue(app.alerts["Can’t Delete Client"].waitForExistence(timeout: 3))
-        app.alerts.buttons["OK"].tap()
+        let clientDeletion = app.alerts["Delete Client?"]
+        XCTAssertTrue(clientDeletion.waitForExistence(timeout: 3))
+        XCTAssertTrue(clientDeletion.buttons.matching(identifier: "client-delete-confirmation").firstMatch.isHittable)
+        XCTAssertTrue(clientDeletion.buttons["Cancel"].isHittable)
+        clientDeletion.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["horse-row-\(horseName)"].exists)
 
         app.openBusinessRoot()
         guard tapUntilDestinationAppears(
@@ -134,12 +148,14 @@ final class BlockedMutationUITests: XCTestCase {
         ) else { return }
         app.buttons["Actions"].tap()
         app.buttons["Delete"].tap()
-        app.buttons["Delete Service Location"].tap()
-        XCTAssertTrue(
-            app.alerts["Can’t Delete Service Location"].waitForExistence(timeout: 3)
-        )
-        app.alerts.buttons["OK"].tap()
+        let locationDeletion = app.alerts["Delete Service Location?"]
+        XCTAssertTrue(locationDeletion.waitForExistence(timeout: 3))
+        XCTAssertTrue(locationDeletion.buttons.matching(identifier: "barn-delete-confirmation").firstMatch.isHittable)
+        XCTAssertTrue(locationDeletion.buttons["Cancel"].isHittable)
+        locationDeletion.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts[firstBarn].exists)
 
+        app.openBusinessRoot()
         guard tapUntilDestinationAppears(
             app.tabBars.buttons["Schedule"],
             destination: app.navigationBars["Schedule"]
@@ -158,7 +174,7 @@ final class BlockedMutationUITests: XCTestCase {
             app.staticTexts["No upcoming appointments"].waitForExistence(timeout: 3)
         )
         XCTAssertTrue(
-            app.staticTexts["Tap + to schedule an appointment."].exists
+            app.staticTexts["Use + to schedule work."].exists
         )
         XCTAssertEqual(
             app.buttons.matching(identifier: "Schedule Appointment").count,
@@ -286,7 +302,8 @@ final class BlockedMutationUITests: XCTestCase {
         barnName: String,
         in app: XCUIApplication
     ) {
-        app.tabBars.buttons["Today"].tap()
+        app.openBusinessRoot()
+        app.selectFarrierFlowTab("Today")
         let addAppointment = app.buttons["Schedule Appointment"].firstMatch
         XCTAssertTrue(addAppointment.waitForExistence(timeout: 5))
         addAppointment.tap()

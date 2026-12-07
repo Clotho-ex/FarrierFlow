@@ -13,7 +13,7 @@ final class BusinessSupportUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Loading FarrierFlow…"].exists)
         app.selectFarrierFlowTab("Clients")
         XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["Add Client"].exists)
+        XCTAssertTrue(app.buttons["Add Client"].exists)
         verifySupport(in: app)
         app.selectFarrierFlowTab("Today")
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))

@@ -5,7 +5,8 @@ nonisolated enum SubscriptionAccess: Equatable, Sendable {
     case unavailable
 
     var allowsMutations: Bool {
-        self == .pro
+        // Pro is optional support. Billing and verification never restrict business work.
+        true
     }
 }
 

@@ -15,6 +15,7 @@ final class CloudDeletionController {
     private let stopped: @MainActor () -> Void
     @ObservationIgnored private var challenge: AppleSignInChallenge?
     @ObservationIgnored private var epoch = UUID()
+    @ObservationIgnored private var workspaceEpoch = UUID()
     private var retainedFence = false
     private(set) var intent: CloudDeletionIntent?
     private(set) var receiptUnavailable = false
@@ -44,6 +45,30 @@ final class CloudDeletionController {
         stopped()
         return challenge
     }
+
+    func cancelWorkspacePreparation() { workspaceEpoch = UUID() }
+
+    func prepareWorkspace(accountID: UUID, deviceID: UUID? = nil) async throws {
+        guard !isBusy else { throw CloudDeletionError.invalidPhase }
+        if let journal = try store.journal() {
+            try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
+            return
+        }
+        guard !retainedFence, !receiptUnavailable else { throw CloudDeletionError.invalidPhase }
+        if let intent, intent.accountID != accountID { throw SyncJournalError.accountMismatch }
+        isChecking = true
+        defer { isChecking = false }
+        let generation = epoch
+        let workspaceGeneration = workspaceEpoch
+        let device = try deviceID ?? SyncDeviceIdentity.loadOrCreate()
+        let context = try await transport.workspace(deviceID: device)
+        try check(generation)
+        guard workspaceEpoch == workspaceGeneration else { throw CancellationError() }
+        guard context.accountID == accountID else { throw SyncJournalError.accountMismatch }
+        if let intent, intent.workspaceID != context.workspaceID { throw SyncJournalError.accountMismatch }
+        // Bind for deletion only. No local records are staged or uploaded.
+        try store.bind(accountID: accountID, workspaceID: context.workspaceID, deviceID: device)
+    }
     func cancelPrepared() throws {
         guard let intent else { return }
         try receipts.cancelPrepared(intent)
@@ -63,15 +88,26 @@ final class CloudDeletionController {
         }
     }
     func submit(identityToken: Data, authorizationCode: Data) async {
-        guard state == .awaitingApple, let intent, let challenge else { return }
+        guard let challenge else { return }
+        await send { [transport] intent in
+            try await transport.request(intent, identityToken: identityToken,
+                authorizationCode: authorizationCode, challenge: challenge)
+        }
+    }
+
+    func submitWithoutApple() async {
+        await send { [transport] intent in try await transport.requestWithoutApple(intent) }
+    }
+
+    private func send(_ request: (CloudDeletionIntent) async throws -> CloudDeletionStatus) async {
+        guard state == .awaitingApple, let intent else { return }
         let generation = epoch
         self.challenge = nil
         state = .submitting
         do {
             try receipts.advance(intent, to: .sent)
             self.intent = try receipts.load()
-            let status = try await transport.request(intent, identityToken: identityToken,
-                authorizationCode: authorizationCode, challenge: challenge)
+            let status = try await request(intent)
             try check(generation)
             try accept(status, for: intent)
         } catch {

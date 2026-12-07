@@ -18,6 +18,7 @@ final class BackupSyncModel {
     @ObservationIgnored private var preferences: UserDefaults?
     @ObservationIgnored private var challenge: AppleSignInChallenge?
     @ObservationIgnored private var deletionPrompt = false
+    @ObservationIgnored private var deletionPreparationID: UUID?
     private(set) var isRequestingApple = false
     private(set) var hasCheckedStoredSession = false
     var alert: FeatureAlert?
@@ -60,6 +61,34 @@ final class BackupSyncModel {
         } catch { cloudDeletionFailed(); return nil }
     }
 
+    func beginCloudDeletion() async -> Bool {
+        guard deletionAvailable, !isBusy, let deletion,
+              let account = deletion.intent?.accountID ?? session?.accountID,
+              accountState == .connected || deletion.intent != nil, ensureComponents() else { return false }
+        isRequestingApple = true
+        let preparationID = UUID()
+        deletionPreparationID = preparationID
+        defer {
+            if deletionPreparationID == preparationID {
+                deletionPreparationID = nil
+                isRequestingApple = false
+            }
+        }
+        do {
+            try await deletion.prepareWorkspace(accountID: account)
+            guard deletionPreparationID == preparationID else { return false }
+            return true
+        } catch {
+            guard deletionPreparationID == preparationID else { return false }
+            if session?.accountID == account, accountState == .connected, !deletion.isFenced {
+                do { try runtime?.connect(accountID: account) }
+                catch { cloudDeletionFailed(); return false }
+            }
+            if !(error is CancellationError) { cloudDeletionFailed() }
+            return false
+        }
+    }
+
     func completeCloudDeletion(identityToken: Data, authorizationCode: Data) async {
         guard deletionPrompt, isRequestingApple, let deletion, let challenge,
               let intent = deletion.intent, let session else { cloudDeletionFailed(); return }
@@ -89,6 +118,18 @@ final class BackupSyncModel {
         } catch { cloudDeletionFailed() }
     }
 
+    func completeCloudDeletionWithoutApple() async {
+        guard deletionAvailable, !isBusy, let deletion,
+              let account = deletion.intent?.accountID ?? session?.accountID,
+              accountState == .connected || deletion.intent != nil, ensureComponents() else { return }
+        cancelAppleSignIn()
+        do {
+            _ = try deletion.prepare(accountID: account)
+            await deletion.submitWithoutApple()
+            if deletion.state == .pending || deletion.state == .complete { await signOut() }
+        } catch { cloudDeletionFailed() }
+    }
+
     func cloudDeletionFailed() {
         deletionPrompt = false
         challenge = nil
@@ -114,7 +155,7 @@ final class BackupSyncModel {
             let deletionTransport = SupabaseCloudDeletionTransport(authenticated: { [weak model] in
                 try await MainActor.run {
                     guard let client = model?.client else { throw AppleSignInServiceError.notSignedIn }
-                    return client.functions
+                    return client
                 }
             }, confirmation: confirmation)
             model.deletion = CloudDeletionController(container: container, receipts: CloudDeletionReceiptStore(),
@@ -169,7 +210,17 @@ final class BackupSyncModel {
         await session.signIn(identityToken: identityToken, challenge: challenge)
     }
 
-    func cancelAppleSignIn() { challenge = nil; isRequestingApple = false; deletionPrompt = false }
+    func cancelAppleSignIn() {
+        let needsRevalidation = session?.needsCredentialRevalidation == true
+        deletionPreparationID = nil
+        deletion?.cancelWorkspacePreparation()
+        challenge = nil
+        isRequestingApple = false
+        deletionPrompt = false
+        if needsRevalidation {
+            Task { [weak self] in await self?.restore() }
+        }
+    }
 
     func nativeSignInFailed() {
         cancelAppleSignIn()
@@ -219,11 +270,23 @@ final class BackupSyncModel {
         else if accountState == .waitingForConnection { await restore() }
     }
 
+    func sessionWasInvalidated() {
+        cancelAppleSignIn()
+        session?.sessionWasInvalidated()
+    }
+
+    func appleCredentialStateDidChange() async {
+        // Confirm the credential state before discarding the saved session.
+        // Failed verification pauses sync but leaves credentials available to retry.
+        session?.requireCredentialRevalidation()
+        await restore()
+    }
+
     func observeAuthentication() async {
         guard let client else { return }
         for await (event, value) in client.auth.authStateChanges {
             guard !Task.isCancelled else { return }
-            if event == .signedOut { session?.sessionWasInvalidated() }
+            if event == .signedOut { sessionWasInvalidated() }
             else if let expected = session?.accountID, let value, expected != value.user.id {
                 await signOut()
             }

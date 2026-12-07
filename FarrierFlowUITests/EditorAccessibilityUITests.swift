@@ -245,19 +245,41 @@ final class EditorAccessibilityUITests: XCTestCase {
         for _ in 0..<8 {
             let top = app.navigationBars.allElementsBoundByIndex
                 .filter(\.isHittable).map { $0.frame.maxY }.max() ?? app.frame.minY + 100
+            var bottom = app.frame.maxY - 20
+            let saveProgress = app.buttons["visit-save-progress"]
+            if saveProgress.exists, saveProgress.isHittable {
+                bottom = min(bottom, saveProgress.frame.minY - 8)
+            }
+            if app.keyboards.firstMatch.exists {
+                bottom = min(bottom, app.keyboards.firstMatch.frame.minY - 8)
+            }
             let frame = element.exists ? element.frame : .zero
-            if element.exists, frame.width > 0,
-               frame.midY > top + 8, frame.midY < app.frame.maxY - 20 {
+            if element.exists, element.isHittable, frame.width > 0,
+               frame.midY > top + 8, frame.midY < bottom {
                 return true
             }
             let surface = app.collectionViews.allElementsBoundByIndex.last(where: \.isHittable) ?? app
             let down = towardTop || (element.exists && frame.midY <= top + 8)
-            // Use the form gutter so an embedded notes editor cannot consume the drag.
-            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.2 : 0.8))
-            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.8 : 0.2))
-            start.press(forDuration: 0.01, thenDragTo: end)
+            let visible = surface.frame.intersection(CGRect(
+                x: app.frame.minX, y: top + 8, width: app.frame.width,
+                height: max(0, bottom - top - 8)
+            ))
+            guard !visible.isEmpty else {
+                XCTFail("Expected visible form space above the keyboard and pinned action")
+                return false
+            }
+            // Keep the gutter gesture inside the form, above pinned actions.
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let x = visible.minX - app.frame.minX + 8
+            let start = origin.withOffset(CGVector(
+                dx: x, dy: visible.minY - app.frame.minY + visible.height * (down ? 0.2 : 0.8)
+            ))
+            let end = origin.withOffset(CGVector(
+                dx: x, dy: visible.minY - app.frame.minY + visible.height * (down ? 0.8 : 0.2)
+            ))
+            start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTFail("Expected to reveal \(element.identifier)")
+        XCTFail("Expected to reveal the editor control: \(app.debugDescription)")
         return false
     }
 

@@ -110,6 +110,57 @@ final class UserControlledDeletionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoDeletionRequiresVisibleCancelAndPersistsOnlyAfterConfirmation() {
+        let app = launch()
+        defer { app.terminate() }
+        openMiloPhotos(in: app)
+        let photo = app.buttons["Photo 1 of 1"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 3))
+        app.buttons["Delete"].tap()
+        let alert = app.alerts["Delete Photo?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts["You can’t recover this photo after deleting it."].exists)
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(alert.buttons["Delete Photo"].isHittable)
+        capture(app, "Native photo deletion confirmation")
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(photo.exists)
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
+        app.launch()
+        openMiloPhotos(in: app)
+        XCTAssertTrue(photo.waitForExistence(timeout: 3))
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Delete Photo"].tap()
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+        XCTAssertFalse(photo.exists)
+
+        app.terminate()
+        app.launch()
+        openMiloPhotos(in: app)
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+        XCTAssertFalse(photo.exists)
+    }
+
+    @MainActor
+    private func openMiloPhotos(in app: XCUIApplication) {
+        openClient(in: app)
+        app.buttons["horse-row-Milo"].tap()
+        let visit = app.buttons["horse-history-visit-Milo"].firstMatch
+        reveal(visit, in: app)
+        visit.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
+        let photos = app.buttons["visit-result-photographs-Milo"]
+        reveal(photos, in: app)
+        photos.tap()
+        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
     private func capture(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

@@ -23,6 +23,7 @@ final class CloudAccountSession {
     private nonisolated let request = Mutex<Task<UUID, Error>?>(nil)
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var isSigningOut = false
+    @ObservationIgnored private(set) var needsCredentialRevalidation = false
     private static let localOnlyPreference = "backupSync.explicitlySignedOut"
 
     static func prefersLocalOnly(in preferences: UserDefaults) -> Bool {
@@ -49,11 +50,13 @@ final class CloudAccountSession {
     func restore() async {
         guard !isBusy else { return }
         guard !preferences.bool(forKey: Self.localOnlyPreference) else {
+            needsCredentialRevalidation = false
             accountID = nil
             stopped()
             state = .localOnly
             return
         }
+        needsCredentialRevalidation = false
         let generation = begin()
         let authentication = authentication
         let task = Task { try await authentication.currentAccountID() }
@@ -96,6 +99,7 @@ final class CloudAccountSession {
     }
 
     func signOut() async {
+        needsCredentialRevalidation = false
         let pending = request.withLock { value in
             let old = value
             value = nil
@@ -124,6 +128,7 @@ final class CloudAccountSession {
     }
 
     func sessionWasInvalidated() {
+        needsCredentialRevalidation = false
         accountID = nil
         stopped()
         // SDK sign-out notifications do not replace the explicit operation's
@@ -133,6 +138,13 @@ final class CloudAccountSession {
         request.withLock { $0?.cancel(); $0 = nil }
         preferences.set(true, forKey: Self.localOnlyPreference)
         state = .localOnly
+    }
+
+    func requireCredentialRevalidation() {
+        guard !isSigningOut else { return }
+        needsCredentialRevalidation = true
+        accountID = nil
+        stopped()
     }
 
     private func begin() -> UUID {
@@ -148,13 +160,26 @@ final class CloudAccountSession {
             if epoch == generation { request.withLock { $0 = nil } }
         }
         do {
-            let id = try await task.value
-            guard epoch == generation else { return }
-            try Task.checkCancellation()
-            try connected(id)
-            accountID = id
-            preferences.set(false, forKey: Self.localOnlyPreference)
-            state = .connected
+            var current = task
+            while true {
+                let id = try await current.value
+                guard epoch == generation else { return }
+                try Task.checkCancellation()
+                if needsCredentialRevalidation {
+                    // A change received during authentication makes that result stale.
+                    // Consume before awaiting so another change schedules another check.
+                    needsCredentialRevalidation = false
+                    let authentication = authentication
+                    current = Task { try await authentication.currentAccountID() }
+                    request.withLock { $0 = current }
+                    continue
+                }
+                try connected(id)
+                accountID = id
+                preferences.set(false, forKey: Self.localOnlyPreference)
+                state = .connected
+                return
+            }
         } catch {
             guard epoch == generation else { return }
             accountID = nil

@@ -12,6 +12,7 @@ struct TodayView: View {
     @State private var model = TodayModel()
     @State private var scheduleNow: Date?
     @State private var presentedSheet: TodaySheet?
+    @State private var showsProUpgrade = false
     @State private var pendingCompletedVisitID: PersistentIdentifier?
 
     var body: some View {
@@ -58,13 +59,29 @@ struct TodayView: View {
                 case .visit(let id):
                     VisitEditorView(
                         visitID: id,
-                        container: context.container
-                    ) { completedVisitID in
-                        pendingCompletedVisitID = completedVisitID
-                    }
+                        container: context.container,
+                        onCompleted: { completedVisitID in
+                            pendingCompletedVisitID = completedVisitID
+                        }
+                    )
                 case .nextAppointment(let visitID):
                     NextAppointmentAssistantView(visitID: visitID)
                 }
+            }
+            .sheet(isPresented: $showsProUpgrade) {
+                NavigationStack {
+                    SubscriptionView(presentation: .upgrade)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showsProUpgrade = false }
+                                    .accessibilityIdentifier("subscription-dismiss")
+                            }
+                        }
+                }
+                .dynamicTypeSize(dynamicTypeSize)
+            }
+            .onChange(of: subscription.access) { _, access in
+                if access == .pro { showsProUpgrade = false }
             }
             .onAppear(perform: reload)
             .task(id: scheduledStartDates) {
@@ -88,17 +105,25 @@ struct TodayView: View {
         }
     }
 
+    private var showsProInvitation: Bool {
+        if case .resumeVisit = model.primaryAction { return false }
+        return onboarding.shouldInviteToPro(
+            access: subscription.access,
+            hasCompletedWork: model.hasCompletedWork
+        )
+    }
+
+    private var proInvitation: some View {
+        SubscriptionUpgradeInvitation {
+            onboarding.dismissProInvitation()
+            showsProUpgrade = true
+        } onDismiss: {
+            onboarding.dismissProInvitation()
+        }
+    }
+
     private var runSheet: some View {
         List {
-            if !subscription.allowsMutations, subscription.access != .loading {
-                Section {
-                    SubscriptionReadOnlyNotice(access: subscription.access) {
-                        path.append(SubscriptionRoute.store)
-                    }
-                }
-                .listRowBackground(ColorTokens.surface)
-            }
-
             identityContent
             if model.dayIsComplete, model.emptyState == nil {
                 Section {
@@ -123,6 +148,10 @@ struct TodayView: View {
                 model.remainingStops.filter { $0.id.state == .completed },
                 title: "Completed Today"
             )
+            if showsProInvitation {
+                Section { proInvitation }
+                    .listRowBackground(ColorTokens.surface)
+            }
         }
         .listSectionSpacing(.custom(20))
         .environment(\.defaultMinListRowHeight, 0)
@@ -152,15 +181,12 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     dateText
-                    if !subscription.allowsMutations, subscription.access != .loading {
-                        SubscriptionReadOnlyNotice(access: subscription.access) {
-                            path.append(SubscriptionRoute.store)
-                        }
-                        .padding(.top, SpacingTokens.section)
-                    }
                     Spacer(minLength: SpacingTokens.section)
                     emptyStateContent(state)
                         .frame(maxWidth: .infinity)
+                    if showsProInvitation {
+                        proInvitation.padding(.top, SpacingTokens.section)
+                    }
                     Spacer(minLength: SpacingTokens.section)
                 }
                 .padding(.horizontal, SpacingTokens.standard)

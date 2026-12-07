@@ -570,13 +570,18 @@ final class InvoiceFlowUITests: XCTestCase {
         let history = app.descendants(matching: .any)["horse-history-visit-Milo"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 3))
         history.tap()
-        XCTAssertTrue(
-            app.staticTexts["This visit has invoiced work. Corrections do not change saved invoices."]
-                .waitForExistence(timeout: 3)
-        )
+        let invoiceWarning = app.descendants(matching: .any)["visit-invoice-warning"].firstMatch
+        for _ in 0..<8 where !invoiceWarning.isHittable { app.swipeDown() }
+        XCTAssertTrue(invoiceWarning.isHittable)
+        let warningText = accessibilityText(of: invoiceWarning)
+        XCTAssertTrue(warningText.contains("This visit has invoiced work."), warningText)
+        XCTAssertTrue(warningText.contains("Corrections do not change saved invoices."), warningText)
         XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
-        XCTAssertTrue(app.buttons["visit-invoice-0001"].waitForExistence(timeout: 3))
-        app.buttons["visit-invoice-0001"].tap()
+        let visitInvoice = app.buttons["visit-invoice-0001"]
+        for _ in 0..<8 where !visitInvoice.isHittable { app.swipeUp() }
+        XCTAssertTrue(visitInvoice.isHittable)
+        guard visitInvoice.isHittable else { return }
+        visitInvoice.tap()
         let paidMoreActions = app.buttons["invoice-more-actions"]
         XCTAssertTrue(paidMoreActions.waitForExistence(timeout: 3))
         paidMoreActions.tap()

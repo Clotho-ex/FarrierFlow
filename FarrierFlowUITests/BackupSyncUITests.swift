@@ -47,9 +47,12 @@ final class BackupSyncUITests: XCTestCase {
         signOut.tap()
         XCTAssertTrue(app.staticTexts["Stop syncing this iPhone?"].waitForExistence(timeout: 3))
         attachHistoryScreenshot(app, name: "Sign out confirmation")
-        let cancel = app.buttons["Cancel"]
-        if cancel.exists && cancel.isHittable { cancel.tap() }
-        else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.10)).tap() }
+        let alert = app.alerts["Stop syncing this iPhone?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertTrue(signOut.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
     }
@@ -70,7 +73,8 @@ final class BackupSyncUITests: XCTestCase {
         let retry = app.buttons["backup-sync-retry"]
         for _ in 0..<8 where !retry.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable)
-        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        // Native accessibility frames can differ from 44 by floating-point rounding.
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44 - 0.001)
         XCTAssertTrue(app.staticTexts["backup-sync-protection-explanation"].exists)
         attachHistoryScreenshot(app, name: "Backup settings \(dark ? "Dark XXXL" : "Light")")
 
@@ -79,22 +83,28 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["backup-sync-account-heading"].exists)
         XCTAssertTrue(signOut.isHittable)
         guard signOut.exists else { return }
-        XCTAssertGreaterThanOrEqual(signOut.frame.height, 44)
-        XCTAssertLessThan(retry.frame.midY, signOut.frame.midY,
-            "Manual sync should remain in the backup group above the lower-priority sign-out row.")
+        XCTAssertGreaterThanOrEqual(signOut.frame.height, 44 - 0.001)
+        // At XXXL, scrolling to Account removes offscreen Backup rows from
+        // the native accessibility tree. Compare frames only when both exist.
+        if retry.exists {
+            XCTAssertLessThan(retry.frame.midY, signOut.frame.midY,
+                "Manual sync should remain in the backup group above the lower-priority sign-out row.")
+        }
 
         let delete = app.buttons["backup-sync-delete"]
         for _ in 0..<10 where !delete.isHittable { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["backup-sync-danger-heading"].exists)
-        XCTAssertTrue(app.staticTexts["backup-sync-delete-hint"].exists)
         XCTAssertTrue(delete.isHittable)
         guard delete.exists else { return }
-        XCTAssertGreaterThanOrEqual(delete.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(delete.frame.height, 44 - 0.001)
+        let deletionHint = app.staticTexts["backup-sync-delete-hint"]
+        for _ in 0..<8 where !deletionHint.isHittable { app.swipeUp() }
+        XCTAssertTrue(deletionHint.isHittable)
         attachHistoryScreenshot(app, name: "Account and danger zones \(dark ? "Dark XXXL" : "Light")")
     }
 
     @MainActor
-    func testReadOnlyBusinessStillScrollsToDefaults() {
+    func testFreeBusinessStillAllowsEditingDefaults() {
         let app = openCloudFixture(state: "connected", dark: true, accessibility: true)
         defer { app.terminate() }
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -105,13 +115,13 @@ final class BackupSyncUITests: XCTestCase {
         let multiline = app.textViews["business-profile-default-invoice-note-field"]
         for _ in 0..<8 where !note.isHittable && !multiline.isHittable { app.swipeUp() }
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "My Business read-only Dark XXXL"
+        shot.name = "My Business free editing Dark XXXL"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(note.isHittable || multiline.isHittable, "Read-only business details must remain scrollable.")
-        XCTAssertFalse(app.buttons["business-profile-save-action"].exists)
-        if note.exists { XCTAssertFalse(note.isEnabled) }
-        if multiline.exists { XCTAssertFalse(multiline.isEnabled) }
+        XCTAssertTrue(note.isHittable || multiline.isHittable, "Free business details must remain editable and scrollable.")
+        XCTAssertTrue(app.buttons["business-profile-save-action"].exists)
+        if note.exists { XCTAssertTrue(note.isEnabled) }
+        if multiline.exists { XCTAssertTrue(multiline.isEnabled) }
     }
 
     @MainActor
@@ -140,6 +150,7 @@ final class BackupSyncUITests: XCTestCase {
         retry.tap()
         XCTAssertTrue(retry.wait(for: \.isEnabled, toEqual: false, timeout: 2))
         XCTAssertEqual(retry.frame.midY, before, accuracy: 2, "Retry must not move the action while status changes.")
+        attachHistoryScreenshot(app, name: "Offline retry in progress \(accessibility ? "XXXL" : "default")")
         XCTAssertTrue(retry.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         XCTAssertEqual(retry.frame.midY, before, accuracy: 2)
     }
@@ -190,17 +201,18 @@ final class BackupSyncUITests: XCTestCase {
         for _ in 0..<10 where !save.isHittable || save.frame.maxY > app.frame.maxY - 44 { app.swipeUp() }
         XCTAssertTrue(save.isEnabled)
         save.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-            "Original invoices stay on this iPhone only.")).firstMatch.waitForExistence(timeout: 3))
-        // iOS 26 adapts confirmationDialog to a native popover on this phone;
-        // cancellation is an outside tap, not a rendered Cancel row.
-        let cancel = app.buttons["Cancel"]
-        if cancel.exists && cancel.isHittable { cancel.tap() }
-        else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.10)).tap() }
-        XCTAssertTrue(save.exists)
+        let alert = app.alerts["Keep History & Continue"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+            "Invoices stay on this iPhone only, with unchanged numbers and payments.")).firstMatch.exists)
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Review Invoice History"].exists)
+        XCTAssertTrue(save.isEnabled)
         save.tap()
-        let confirm = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@",
-            "Keep History & Continue", "invoice-recovery-continue")).firstMatch
+        let confirm = alert.buttons["Keep History & Continue"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
@@ -218,9 +230,18 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(delete.exists)
         guard delete.exists else { return }
         delete.tap()
-        let confirm = app.buttons.matching(NSPredicate(
-            format: "label == %@ AND identifier != %@", "Delete Cloud Account", "backup-sync-delete"
-        )).firstMatch
+        let alert = app.alerts["Delete Cloud Account?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Delete Cloud Account"].exists)
+        XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+        XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+        XCTAssertTrue(delete.isEnabled)
+        delete.tap()
+        let confirm = alert.buttons["Delete Cloud Account"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Delete Cloud Account"].waitForExistence(timeout: 3))
@@ -240,12 +261,67 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(progress.exists)
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
         let check = app.buttons["backup-sync-deletion-check"]
+        // The worker may finish before this screen opens. Both timing paths
+        // must show confirmed completion without exposing ordinary sign-in.
+        if app.staticTexts["Cloud account deletion is complete. Your records and photos on this iPhone have been kept."].exists {
+            XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+            return
+        }
         for _ in 0..<4 where !check.isHittable { app.swipeUp() }
         XCTAssertTrue(check.isHittable)
         guard check.isHittable else { return }
         check.tap()
         XCTAssertTrue(app.staticTexts["Cloud account deletion is complete. Your records and photos on this iPhone have been kept."].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+    }
+
+    @MainActor
+    func testManualDeletionHasBillingGuidanceAndRequiresItsOwnConfirmation() {
+        for largeText in [false, true] {
+            let app = openCloudFixture(state: "connected", dark: largeText, accessibility: largeText)
+            let delete = app.buttons["backup-sync-delete"]
+            // iOS 18 can report a partially visible large-text row as hittable
+            // while its center lies beneath the bottom safe area.
+            for _ in 0..<10 where !delete.isHittable || delete.frame.maxY > app.frame.maxY - 60 { app.swipeUp() }
+            XCTAssertTrue(delete.isHittable)
+            guard delete.isHittable else { app.terminate(); return }
+            delete.tap()
+            let confirmation = app.alerts["Delete Cloud Account?"]
+            let confirm = confirmation.buttons["Delete Cloud Account"]
+            XCTAssertTrue(confirmation.buttons["Cancel"].waitForExistence(timeout: 3))
+            XCTAssertTrue(confirmation.buttons["Cancel"].isHittable)
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+            guard confirm.exists else { app.terminate(); return }
+            confirm.tap()
+            let manage = app.buttons["backup-sync-deletion-subscriptions"]
+            XCTAssertTrue(manage.waitForExistence(timeout: 3))
+            let manual = app.buttons["backup-sync-deletion-session"]
+            for _ in 0..<12 where !manual.isHittable { app.swipeUp() }
+            XCTAssertTrue(manual.isHittable)
+            guard manual.isHittable else { app.terminate(); return }
+            attachHistoryScreenshot(app, name: "Deletion fallback \(largeText ? "AX dark" : "light")")
+            manual.tap()
+            let fallbackAlert = app.alerts["Delete Cloud Account?"]
+            let final = fallbackAlert.buttons.matching(
+                identifier: "backup-sync-deletion-session-confirm"
+            ).firstMatch
+            XCTAssertTrue(final.waitForExistence(timeout: 3))
+            let cancel = fallbackAlert.buttons["Cancel"]
+            XCTAssertTrue(cancel.isHittable)
+            XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+            guard final.exists && cancel.isHittable else { app.terminate(); return }
+            cancel.tap()
+            XCTAssertTrue(fallbackAlert.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(app.navigationBars["Delete Cloud Account"].exists)
+            XCTAssertTrue(manual.isEnabled)
+            XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+            manual.tap()
+            XCTAssertTrue(final.waitForExistence(timeout: 3))
+            final.tap()
+            XCTAssertTrue(app.staticTexts["backup-sync-deletion-state"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+            app.terminate()
+        }
     }
 
     @MainActor
@@ -279,8 +355,13 @@ final class BackupSyncUITests: XCTestCase {
     private func openInvoiceListHistory(_ app: XCUIApplication) {
         XCTAssertTrue(app.tabBars.buttons["Business"].waitForExistence(timeout: 3))
         app.openBusinessRoot()
-        XCTAssertTrue(app.buttons["Invoices"].waitForExistence(timeout: 3))
-        app.buttons["Invoices"].press(forDuration: 0.15)
+        let invoices = app.buttons["Invoices"]
+        // Returning from Backup & Sync preserves the Business list's scroll.
+        for _ in 0..<8 where !invoices.isHittable { app.swipeDown() }
+        for _ in 0..<8 where !invoices.isHittable { app.swipeUp() }
+        XCTAssertTrue(invoices.isHittable)
+        guard invoices.isHittable else { return }
+        invoices.press(forDuration: 0.15)
         XCTAssertTrue(app.navigationBars["Invoices"].waitForExistence(timeout: 3))
         let history = app.buttons["Invoice History"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 3))
@@ -443,7 +524,12 @@ final class BackupSyncUITests: XCTestCase {
         app.tabBars.buttons["Clients"].tap()
         app.openBusinessRoot()
         let backup = app.buttons["backup-sync-open"]
+        for _ in 0..<12 where !backup.isHittable || backup.frame.maxY > app.frame.maxY - 60 {
+            app.swipeUp()
+        }
         XCTAssertTrue(backup.waitForExistence(timeout: 3))
+        XCTAssertTrue(backup.isHittable)
+        guard backup.isHittable else { return }
         backup.tap()
         XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["backup-sync-benefits"].exists)

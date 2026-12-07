@@ -172,7 +172,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         let phone = contactAction("client-phone-information", in: app)
         let email = contactAction("client-email-information", in: app)
         XCTAssertTrue(phone.waitForExistence(timeout: 3))
-        XCTAssertTrue(phone.label.contains("+13625849"))
+        XCTAssertTrue(phone.label.filter(\.isNumber).contains("13625849"), phone.label)
         XCTAssertNotEqual(phone.elementType, .link)
         XCTAssertNotEqual(phone.elementType, .button)
         for _ in 0..<8 where !email.exists {

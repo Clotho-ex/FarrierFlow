@@ -265,19 +265,143 @@ struct CloudDeletionControllerTests {
         return (container, account, receipts, store, transport, controller,
                 try SyncGraphCodec.capture(in: ModelContext(container)))
     }
+
+    @Test
+    func manualDeletionUsesTheExistingSessionAndRetainsLocalBusiness() async throws {
+        let f = try fixture()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let authentication = DeletionSurfaceAuthentication(account: f.account)
+        let session = CloudAccountSession(authentication: authentication, preferences: preferences, connected: { _ in }, stopped: {})
+        let model = BackupSyncModel(session: session, deletion: f.controller, deletionAvailable: true)
+        await model.restore()
+        await model.completeCloudDeletionWithoutApple()
+        #expect(f.controller.state == .pending && f.controller.isFenced)
+        #expect(await authentication.signInCount == 0)
+        #expect(await authentication.signOutCount == 1)
+        #expect(try f.receipts.load()?.phase == .queued)
+        #expect(try SyncGraphCodec.capture(in: ModelContext(f.container)) == f.graph)
+    }
+
+    @Test
+    func deletionBeforeFirstSyncBindsOnlyTheVerifiedOwnerAndRetainsLocalRecords() async throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        container.mainContext.insert(Client(name: "Never Uploaded"))
+        try container.mainContext.save()
+        let graph = try SyncGraphCodec.capture(in: ModelContext(container))
+        let account = UUID(), workspace = UUID()
+        let transport = DeletionControllerTransport()
+        await transport.setWorkspace(accountID: account, workspaceID: workspace)
+        let receipts = CloudDeletionReceiptStore(storage: SyncTestAuthStorage())
+        var stops = 0
+        let controller = CloudDeletionController(container: container, receipts: receipts, transport: transport, stopped: { stops += 1 })
+        try await controller.prepareWorkspace(accountID: account, deviceID: UUID())
+        #expect(stops == 0)
+        let store = SyncJournalStore(container: container)
+        #expect(try store.journal()?.workspaceID == workspace)
+        #expect(try store.journal()?.baseline.isEmpty == true)
+        #expect(await transport.requestCount == 0)
+        _ = try controller.prepare(accountID: account)
+        #expect(stops == 1)
+        await controller.submitWithoutApple()
+        #expect(controller.state == .pending && controller.isFenced)
+        #expect(try SyncGraphCodec.capture(in: ModelContext(container)) == graph)
+    }
+
+    @Test
+    func foreignDeletionContextCannotBindAnEmptyLocalStore() async throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let transport = DeletionControllerTransport()
+        await transport.setWorkspace(accountID: UUID(), workspaceID: UUID())
+        let controller = CloudDeletionController(container: container,
+            receipts: CloudDeletionReceiptStore(storage: SyncTestAuthStorage()), transport: transport, stopped: {})
+        await #expect(throws: SyncJournalError.accountMismatch) {
+            try await controller.prepareWorkspace(accountID: UUID(), deviceID: UUID())
+        }
+        #expect(try SyncJournalStore(container: container).journal() == nil)
+        #expect(controller.intent == nil)
+    }
+
+    @Test
+    func anAmbiguousReceiptCanRetryOnANewStoreWithoutReplacingItsOperation() async throws {
+        let f = try fixture()
+        let workspace = try #require(try f.store.journal()?.workspaceID)
+        let original = try f.receipts.prepare(accountID: f.account, workspaceID: workspace)
+        try f.receipts.advance(original, to: .sent)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let fresh = try ModelContainerFactory.inMemoryTest()
+        let controller = CloudDeletionController(container: fresh, receipts: f.receipts, transport: f.transport, stopped: {})
+        await controller.resume()
+        try await controller.prepareWorkspace(accountID: f.account, deviceID: UUID())
+        _ = try controller.prepare(accountID: f.account)
+        await controller.submitWithoutApple()
+        #expect(controller.state == .pending)
+        #expect(try f.receipts.load()?.operationID == original.operationID)
+    }
+
+    @Test
+    func cancellingWorkspacePreparationRejectsItsLateResponseBeforeLocalBinding() async throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let transport = DeletionControllerTransport()
+        let account = UUID()
+        await transport.setWorkspace(accountID: account, workspaceID: UUID())
+        let controller = CloudDeletionController(container: container,
+            receipts: CloudDeletionReceiptStore(storage: SyncTestAuthStorage()), transport: transport, stopped: {})
+        await transport.whenWorkspaceResolved { controller.cancelWorkspacePreparation() }
+        await #expect(throws: CancellationError.self) {
+            try await controller.prepareWorkspace(accountID: account, deviceID: UUID())
+        }
+        #expect(try SyncJournalStore(container: container).journal() == nil)
+    }
+
+    @Test
+    func observedSignOutCancelsDeletionLookupWithoutBindingOrPresentingAStaleError() async throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let transport = DeletionControllerTransport()
+        let account = UUID()
+        await transport.setWorkspace(accountID: account, workspaceID: UUID())
+        let controller = CloudDeletionController(container: container,
+            receipts: CloudDeletionReceiptStore(storage: SyncTestAuthStorage()), transport: transport, stopped: {})
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let session = CloudAccountSession(authentication: DeletionSurfaceAuthentication(account: account),
+            preferences: preferences, connected: { _ in }, stopped: {})
+        let model = BackupSyncModel(session: session, deletion: controller, deletionAvailable: true)
+        await model.restore()
+        await transport.whenWorkspaceResolved { model.sessionWasInvalidated() }
+        #expect(await model.beginCloudDeletion() == false)
+        #expect(model.accountState == .localOnly && !model.isBusy)
+        #expect(model.alert == nil)
+        #expect(try SyncJournalStore(container: container).journal() == nil)
+    }
 }
 
 private actor DeletionSurfaceAuthentication: CloudAccountAuthentication {
     let account: UUID
     private(set) var restoreCount = 0
     private(set) var signOutCount = 0
+    private(set) var signInCount = 0
     init(account: UUID) { self.account = account }
     func currentAccountID() async throws -> UUID { restoreCount += 1; return account }
-    func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID { account }
+    func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID { signInCount += 1; return account }
     func signOut() async throws { signOutCount += 1 }
 }
 
 private actor DeletionControllerTransport: CloudDeletionTransport {
+    private var context: CloudDeletionWorkspace?
+    private var contextResolved: (@MainActor @Sendable () -> Void)?
+    func whenWorkspaceResolved(_ action: @escaping @MainActor @Sendable () -> Void) { contextResolved = action }
+    func setWorkspace(accountID: UUID, workspaceID: UUID) { context = .init(accountID: accountID, workspaceID: workspaceID) }
+    func workspace(deviceID: UUID) async throws -> CloudDeletionWorkspace {
+        guard let context else { throw CloudDeletionError.unavailable }
+        await contextResolved?()
+        return context
+    }
+    func requestWithoutApple(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus {
+        try await request(intent, identityToken: Data(), authorizationCode: Data(), challenge: AppleSignInChallenge())
+    }
     private var offline = false
     private var complete = false
     private var forged = false

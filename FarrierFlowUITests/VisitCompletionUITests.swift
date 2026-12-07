@@ -62,6 +62,8 @@ final class VisitCompletionUITests: XCTestCase {
         assertOutcome(.notServiced, for: graph.notServicedHorseName, in: app)
         assertWorkNotes("Front shoes", for: graph.servicedHorseName, in: app)
 
+        if keyboard.exists { app.buttons["visit-dismiss-keyboard"].tap() }
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
         app.buttons["visit-complete"].tap()
         assertNextAppointmentAppearsAfterVisitDismisses(in: app)
         app.buttons["Not Now"].tap()
@@ -130,8 +132,9 @@ final class VisitCompletionUITests: XCTestCase {
             app.navigationBars.buttons["Stop Details"].tap()
             app.buttons["stop-details-close"].tap()
         } else {
-            app.navigationBars.buttons["Today"].tap()
+            app.navigationBars["Appointment"].buttons.firstMatch.tap()
         }
+        app.selectFarrierFlowTab("Today")
 
         let activeVisit = app.buttons["today-run-sheet-active"]
         XCTAssertTrue(activeVisit.waitForExistence(timeout: 3))
@@ -142,7 +145,14 @@ final class VisitCompletionUITests: XCTestCase {
         app.buttons["Not Now"].tap()
         XCTAssertTrue(app.buttons["today-create-invoice-action"].waitForExistence(timeout: 3))
 
-        app.tabBars.buttons["Schedule"].tap()
+        app.selectFarrierFlowTab("Schedule")
+        if app.navigationBars["Appointment"].exists {
+            app.navigationBars["Appointment"].buttons["Schedule"].tap()
+        }
+        let status = app.segmentedControls["schedule-status-tabs"]
+        status.buttons["Scheduled"].tap()
+        XCTAssertFalse(app.buttons["appointment-row-\(graph.primaryBarnName)"].exists)
+        status.buttons["Completed"].tap()
         XCTAssertEqual(
             app.buttons
                 .matching(identifier: "appointment-row-\(graph.primaryBarnName)")
@@ -165,10 +175,8 @@ final class VisitCompletionUITests: XCTestCase {
         openAppointment(at: graph.primaryBarnName, in: app)
         app.buttons["visit-start-action"].tap()
 
-        assertCompletionRequirement(
-            "Choose an outcome for every horse.",
-            in: app
-        )
+        XCTAssertFalse(app.buttons["visit-complete"].exists)
+        XCTAssertFalse(app.staticTexts["visit-completion-requirement"].exists)
 
         select(
             .notServiced,
@@ -209,6 +217,7 @@ final class VisitCompletionUITests: XCTestCase {
 
     @MainActor
     func testVisitEditorManagesWorkItemsAndRequiresExplicitRemovalAfterOutcomeChange() throws {
+        continueAfterFailure = false
         let graph = makeGraph(prefix: "Work Items")
         let trimServiceName = "Work Items Trim"
         let shoeServiceName = "Work Items Shoes"
@@ -268,8 +277,10 @@ final class VisitCompletionUITests: XCTestCase {
         ]
         shoeRow.tap()
         app.buttons["visit-remove-service"].tap()
-        XCTAssertTrue(app.staticTexts["Remove Service?"].waitForExistence(timeout: 3))
-        app.buttons["Remove Service"].firstMatch.tap()
+        let shoeRemoval = app.alerts["Remove Service?"]
+        XCTAssertTrue(shoeRemoval.waitForExistence(timeout: 3))
+        shoeRemoval.buttons["Remove Service"].tap()
+        XCTAssertTrue(shoeRemoval.waitForNonExistence(timeout: 3))
         XCTAssertTrue(shoeRow.waitForNonExistence(timeout: 3))
 
         select(
@@ -294,7 +305,7 @@ final class VisitCompletionUITests: XCTestCase {
     }
 
     @MainActor
-    func testVisitEditorCreatesFirstServiceAndAddsSoleServiceDirectly() throws {
+    func testVisitEditorCreatesFirstServiceAndSelectsItForAnotherHorse() throws {
         let graph = makeGraph(prefix: "Candidate Aware")
         let serviceName = "Candidate Aware Trim"
         let app = launch(storeName: "VisitCandidateAware-\(UUID().uuidString)")
@@ -307,6 +318,7 @@ final class VisitCompletionUITests: XCTestCase {
         openAppointment(at: graph.primaryBarnName, in: app)
         app.buttons["visit-start-action"].tap()
 
+        expandHorse(graph.servicedHorseName, in: app)
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(graph.servicedHorseName)"],
             in: app
@@ -335,10 +347,15 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(firstWorkItem.waitForExistence(timeout: 3))
         XCTAssertEqual(accessibilityText(of: firstWorkItem).filter(\.isNumber), "6450")
 
+        expandHorse(graph.notServicedHorseName, in: app)
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(graph.notServicedHorseName)"],
             in: app
         )
+        XCTAssertTrue(app.navigationBars["Add Service"].waitForExistence(timeout: 3))
+        let existingService = app.buttons["visit-service-option-\(serviceName)"]
+        XCTAssertTrue(existingService.waitForExistence(timeout: 3))
+        existingService.tap()
         let secondWorkItem = app.buttons[
             "visit-work-item-\(graph.notServicedHorseName)-\(serviceName)"
         ]
@@ -358,12 +375,15 @@ final class VisitCompletionUITests: XCTestCase {
             openAppointment(at: graph.primaryBarnName, in: app)
             app.buttons["visit-resume-action"].tap()
         }
+        expandHorse(graph.servicedHorseName, in: app)
         XCTAssertTrue(firstWorkItem.waitForExistence(timeout: 3))
+        expandHorse(graph.notServicedHorseName, in: app)
         XCTAssertTrue(secondWorkItem.waitForExistence(timeout: 3))
     }
 
     @MainActor
     func testApplyWorkToHorsesCopiesOneSourceToTwoUntouchedTargetsAndPersists() throws {
+        continueAfterFailure = false
         let graph = makeGraph(prefix: "Batch Work")
         let thirdHorseName = "Batch Work Third"
         let serviceName = "Batch Work Trim"
@@ -386,7 +406,9 @@ final class VisitCompletionUITests: XCTestCase {
             scrollForm(in: app, upward: false)
         }
         app.buttons["visit-actions-menu"].tap()
-        tapAfterBringingIntoView(applyWork, in: app)
+        XCTAssertTrue(applyWork.waitForExistence(timeout: 3))
+        XCTAssertTrue(applyWork.isHittable)
+        applyWork.tap()
         let applyWorkNavigationBar = app.navigationBars["Apply Work to Horses"]
         XCTAssertTrue(applyWorkNavigationBar.waitForExistence(timeout: 3))
         XCTAssertTrue(
@@ -403,7 +425,9 @@ final class VisitCompletionUITests: XCTestCase {
             scrollForm(in: app, upward: false)
         }
         app.buttons["visit-actions-menu"].tap()
-        tapAfterBringingIntoView(applyWork, in: app)
+        XCTAssertTrue(applyWork.waitForExistence(timeout: 3))
+        XCTAssertTrue(applyWork.isHittable)
+        applyWork.tap()
         let secondTarget = app.descendants(matching: .any)[
             "visit-batch-target-\(graph.notServicedHorseName)"
         ]
@@ -455,7 +479,7 @@ final class VisitCompletionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPendingAndConflictingWorkBlockCompletionAndDirtyCancelKeepsEditor() throws {
+    func testPendingAndMissingServicesBlockCompletionAndDirtyCancelKeepsEditor() throws {
         let graph = makeGraph(prefix: "Draft")
         let app = launch(
             storeName: "VisitDraftRules-\(UUID().uuidString)",
@@ -468,7 +492,8 @@ final class VisitCompletionUITests: XCTestCase {
         let complete = app.buttons["visit-complete"]
         XCTAssertFalse(complete.exists)
 
-        app.buttons["visit-photographs-\(graph.servicedHorseName)"].tap()
+        expandHorse(graph.servicedHorseName, in: app)
+        tapAfterBringingIntoView(app.buttons["visit-photographs-\(graph.servicedHorseName)"], in: app)
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
         app.buttons["photograph-add-menu"].tap()
         app.buttons["Camera"].tap()
@@ -488,10 +513,11 @@ final class VisitCompletionUITests: XCTestCase {
 
         select(.notServiced, for: graph.servicedHorseName, in: app)
         select(.notServiced, for: graph.notServicedHorseName, in: app)
-        XCTAssertFalse(complete.exists)
+        XCTAssertTrue(complete.isEnabled)
         XCTAssertFalse(app.navigationBars["Schedule Next Visit"].exists)
 
         select(.serviced, for: graph.servicedHorseName, in: app)
+        XCTAssertFalse(complete.exists)
         XCTAssertTrue(app.staticTexts["visit-unsaved-state"].waitForExistence(timeout: 3))
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.staticTexts["Discard Unsaved Changes?"].waitForExistence(timeout: 3))
@@ -505,40 +531,71 @@ final class VisitCompletionUITests: XCTestCase {
     }
 
     @MainActor
-    func testInProgressDiscardPreservesAppointmentAndBlocksAppointmentDeletion() throws {
-        let graph = makeGraph(prefix: "Discard")
-        let app = launch(storeName: "VisitDiscard-\(UUID().uuidString)")
-        createConnectedGraph(graph, in: app, includesSecondaryBarn: false)
-
-        openAppointment(at: graph.primaryBarnName, in: app)
-        app.buttons["visit-start-action"].tap()
-        app.buttons["visit-close"].tap()
-
+    func testInProgressVisitDeletionCancelsAndKeepsRecordedWork() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitDeletion-\(UUID())"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "schedule-rows"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+        app.selectFarrierFlowTab("Schedule")
+        let appointment = app.buttons["appointment-row-East Barn"]
+        XCTAssertTrue(bringIntoView(appointment, in: app))
+        appointment.tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
         app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
-        let deleteAppointment = app.buttons["appointment-delete-confirmation"].firstMatch
-        XCTAssertTrue(deleteAppointment.waitForExistence(timeout: 3))
-        deleteAppointment.tap()
-        XCTAssertTrue(app.alerts["Can’t Delete Appointment"].waitForExistence(timeout: 3))
-        app.alerts.buttons["OK"].tap()
+        let appointmentConfirmation = app.alerts["Delete Appointment?"]
+        XCTAssertTrue(appointmentConfirmation.waitForExistence(timeout: 3))
+        XCTAssertTrue(appointmentConfirmation.buttons["Cancel"].isHittable)
+        appointmentConfirmation.buttons["Cancel"].tap()
 
         app.buttons["visit-resume-action"].tap()
+        let record = app.buttons["visit-record-planned-Horse 4-1"]
+        XCTAssertTrue(bringIntoView(record, in: app))
+        record.tap()
+        let work = app.buttons["visit-work-item-Horse 4-1-Trim"]
+        XCTAssertTrue(work.waitForExistence(timeout: 3))
         app.buttons["visit-actions-menu"].tap()
-        app.buttons["Discard Visit"].tap()
-        XCTAssertTrue(app.staticTexts["Discard Visit?"].waitForExistence(timeout: 3))
-        app.buttons["Discard Visit"].tap()
+        app.buttons["Delete Visit"].tap()
+        let visitConfirmation = app.alerts["Delete Visit?"]
+        XCTAssertTrue(visitConfirmation.waitForExistence(timeout: 3))
+        XCTAssertTrue(visitConfirmation.staticTexts[
+            "Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost."
+        ].exists)
+        XCTAssertTrue(visitConfirmation.buttons["Cancel"].isHittable)
+        visitConfirmation.buttons["Cancel"].tap()
+        XCTAssertTrue(visitConfirmation.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(work.exists)
+        saveProgress(in: app)
+        app.buttons["visit-actions-menu"].tap()
+        app.buttons["Delete Visit"].tap()
+        XCTAssertTrue(visitConfirmation.waitForExistence(timeout: 3))
+        visitConfirmation.buttons.matching(identifier: "visit-delete-confirmation").firstMatch.tap()
+        let schedule = app.navigationBars["Schedule"]
+        XCTAssertTrue(schedule.waitForExistence(timeout: 5), app.debugDescription)
+        guard schedule.exists else { return }
+        XCTAssertTrue(appointment.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Appointment Unavailable"].exists)
 
-        XCTAssertTrue(app.buttons["visit-start-action"].waitForExistence(timeout: 3))
-        if app.navigationBars.buttons["Stop Details"].exists {
-            app.navigationBars.buttons["Stop Details"].tap()
-            app.buttons["stop-details-close"].tap()
-        } else {
-            app.navigationBars.buttons["Today"].tap()
-        }
-        XCTAssertTrue(
-            app.buttons["appointment-row-\(graph.primaryBarnName)"].exists
-                || app.buttons["today-run-sheet-scheduled"].waitForExistence(timeout: 3)
-        )
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
+        app.launch()
+        app.openBusinessRoot()
+        let recordedWork = app.buttons["business-recorded-work"]
+        XCTAssertTrue(bringIntoView(recordedWork, in: app))
+        recordedWork.tap()
+        let kept = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "business-completed-visit-", "East Barn"
+        )).firstMatch
+        XCTAssertTrue(bringIntoView(kept, in: app))
+        kept.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
+        let keptWork = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "visit-detail-work-item-", "Trim"
+        )).firstMatch
+        XCTAssertTrue(bringIntoView(keptWork, in: app))
     }
 
     @MainActor
@@ -558,14 +615,11 @@ final class VisitCompletionUITests: XCTestCase {
 
     @MainActor
     private func keepEditing(in app: XCUIApplication) {
-        let keepEditing = app.buttons["Keep Editing"]
-        if keepEditing.waitForExistence(timeout: 2) {
-            keepEditing.tap()
-            return
-        }
-        let confirmation = app.sheets.firstMatch
+        let confirmation = app.alerts["Discard Unsaved Changes?"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        let cancel = confirmation.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 3))
     }
 
@@ -959,6 +1013,14 @@ final class VisitCompletionUITests: XCTestCase {
         if appointment.waitForExistence(timeout: 3) {
             guard tapUntilAppointmentDetailAppears(appointment, in: app) else { return }
             return
+        }
+        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+        if completed.exists {
+            completed.tap()
+            if appointment.waitForExistence(timeout: 3) {
+                _ = tapUntilAppointmentDetailAppears(appointment, in: app)
+                return
+            }
         }
         let scheduleRow = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", barnName)

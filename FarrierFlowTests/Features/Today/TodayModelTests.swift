@@ -7,6 +7,34 @@ import Testing
 @MainActor
 struct TodayModelTests {
     @Test
+    func completedWorkRequiresASavedCompletedVisitAcrossDays() throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let context = container.mainContext
+        _ = ModelFixtures.makeBusinessProfile(in: context)
+        let client = Client(name: "Alex")
+        let barn = Barn(name: "North Field")
+        context.insert(client)
+        context.insert(barn)
+        let horse = ModelFixtures.makeHorse(client: client, barn: barn)
+        context.insert(horse)
+        client.horses.append(horse)
+        barn.horses.append(horse)
+        let now = Date.now
+        let appointment = ModelFixtures.makeAppointment(startDate: now, barn: barn, horses: [horse], in: context)
+        let visit = ModelFixtures.makeVisit(startedAt: now, appointment: appointment, in: context)
+        try DomainGraphValidator.save(context)
+        let model = TodayModel()
+        model.load(in: context, now: now, calendar: .current)
+        #expect(!model.hasCompletedWork)
+        visit.visitHorses[0].outcomeRawValue = VisitOutcome.notServiced.rawValue
+        visit.visitHorses[0].workNotes = "Horse unavailable"
+        visit.completedAt = now.addingTimeInterval(60)
+        try DomainGraphValidator.save(context)
+        model.load(in: context, now: now.addingTimeInterval(86_400), calendar: .current)
+        #expect(model.hasCompletedWork)
+    }
+
+    @Test
     func remainingLabelTracksStartTimeWithoutRemovingOrChangingUnfinishedAppointments() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext

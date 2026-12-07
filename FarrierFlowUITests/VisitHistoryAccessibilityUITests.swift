@@ -185,7 +185,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
     }
 
     @MainActor
-    func testReadOnlyCompletedVisitHidesEmptyPhotosAndKeepsExistingPhotos() {
+    func testFreeCompletedVisitAllowsPhotosAndKeepsExistingPhotos() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "ReadOnlyVisitPhotos-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "payment-pending"
@@ -204,9 +204,9 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertTrue(bringIntoView(scout, in: app))
         let total = app.descendants(matching: .any)["visit-detail-total"].firstMatch
         XCTAssertTrue(bringIntoView(total, in: app))
-        XCTAssertFalse(app.buttons["visit-result-photographs-Scout"].exists)
-        XCTAssertFalse(app.buttons["visit-detail-actions"].exists)
-        capture("Read-only Visit omits empty Photos", in: app)
+        XCTAssertTrue(app.buttons["visit-result-photographs-Scout"].exists)
+        XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
+        capture("Free Visit allows adding Photos", in: app)
     }
 
     @MainActor

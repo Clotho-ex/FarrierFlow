@@ -112,8 +112,9 @@ struct SyncConflictReviewView: View {
         .navigationTitle(BackupSyncCopy.reviewTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task { reload() }
-        .confirmationDialog(BackupSyncCopy.applyChoices, isPresented: $confirmsChoices, titleVisibility: .visible) {
+        .alert(BackupSyncCopy.applyChoices, isPresented: $confirmsChoices) {
             Button(BackupSyncCopy.applyChoices, role: .destructive, action: apply)
+            Button("Cancel", role: .cancel) {}
         } message: { Text(BackupSyncCopy.reviewConfirmation) }
         .alert(item: $alert) { Alert(title: Text($0.title), message: Text($0.message)) }
     }

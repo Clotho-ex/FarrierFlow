@@ -12,7 +12,7 @@ final class AppointmentSetupUITests: XCTestCase {
     }
 
     @MainActor
-    func testInitialServicesDoNotBypassSubscription() {
+    func testInitialServicesRemainAvailableWithoutSubscription() {
         verifyInitialServices(largestText: false, readOnly: true)
     }
 
@@ -116,7 +116,7 @@ final class AppointmentSetupUITests: XCTestCase {
     @MainActor
     func testLongAppointmentNotesRemainSelectableAndUntruncated() {
         let notes = "Gate code: 1428. " + String(repeating:
-            "Use the north entrance, keep the gate closed, and call before unloading. ", count: 7
+            "Use the north entrance, keep the gate closed, and call before unloading. ", count: 5
         ) + "Final instruction: leave the barn door latched."
         verifyDetailHierarchy(largestText: false, noteText: notes, verifySelection: true)
     }
@@ -195,13 +195,17 @@ final class AppointmentSetupUITests: XCTestCase {
         XCTAssertEqual(noteField.value as? String, notes)
         if largestText {
             reveal(duration, in: app, towardTop: true)
-            let longDuration = "9223372036854775807"
+            let longDuration = "9999"
             type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + longDuration,
                  into: duration, atTrailingEdge: true)
             dismissKeyboard(in: app)
             XCTAssertEqual(duration.value as? String, longDuration)
             XCTAssertLessThanOrEqual(duration.frame.maxX, app.frame.maxX - 16)
             capture("Long duration remains bounded beside unit AX dark", in: app)
+            type("9", into: duration, atTrailingEdge: true)
+            dismissKeyboard(in: app)
+            XCTAssertEqual(duration.value as? String, longDuration,
+                           "Duration input should reject a fifth digit")
         }
         app.navigationBars["Edit Appointment"].buttons["Cancel"].tap()
     }
@@ -351,11 +355,6 @@ final class AppointmentSetupUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         self.add(screenshot)
         app.buttons["business-profile-save-action"].tap()
-        if readOnly {
-            XCTAssertTrue(app.navigationBars["FarrierFlow Pro"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.navigationBars["Today"].exists)
-            return
-        }
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")

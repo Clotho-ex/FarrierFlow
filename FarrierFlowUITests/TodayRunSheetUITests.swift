@@ -185,7 +185,7 @@ final class TodayRunSheetUITests: XCTestCase {
     }
 
     @MainActor
-    func testInvoiceActionIsImmediatelyReachableAtAccessibilityXXXL() {
+    func testInvoiceActionIsReachableAtAccessibilityXXXL() {
         let app = launch(
             storeName: "TodayAccessibilityXXXL-\(UUID().uuidString)",
             preferredContentSizeCategory:
@@ -196,7 +196,11 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         let action = app.buttons["today-create-invoice-action"]
         XCTAssertTrue(action.waitForExistence(timeout: 3))
+        let bottom = app.tabBars.firstMatch.frame.minY - 8
+        for _ in 0..<8 where !action.isHittable || action.frame.maxY > bottom { app.swipeUp() }
         XCTAssertTrue(action.isHittable)
+        action.tap()
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 3))
     }
 
     @MainActor

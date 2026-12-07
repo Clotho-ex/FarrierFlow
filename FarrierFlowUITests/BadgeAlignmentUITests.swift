@@ -63,7 +63,11 @@ final class BadgeAlignmentUITests: XCTestCase {
         defer { app.terminate() }
         openTab("Clients", in: app)
         app.openBusinessRoot()
-        app.buttons["Invoices"].tap()
+        let invoices = app.buttons["Invoices"]
+        for _ in 0..<8 where !invoices.isHittable { app.swipeUp() }
+        XCTAssertTrue(invoices.isHittable)
+        guard invoices.isHittable else { return }
+        invoices.tap()
         let invoice = app.buttons["invoice-row-0001"]
         XCTAssertTrue(invoice.waitForExistence(timeout: 5))
         XCTAssertTrue(accessibilityText(of: invoice).contains("Unpaid"))
@@ -102,7 +106,8 @@ final class BadgeAlignmentUITests: XCTestCase {
         let appointment = app.buttons["appointment-row-Invoice Service Location"].firstMatch
         XCTAssertTrue(appointment.waitForExistence(timeout: 5))
         XCTAssertTrue(accessibilityText(of: appointment).contains("Completed"))
-        XCTAssertTrue(appointment.label.contains("Milo"))
+        XCTAssertTrue(accessibilityText(of: appointment).contains("2 horses"),
+                      accessibilityText(of: appointment))
         XCTAssertGreaterThanOrEqual(appointment.frame.minX, 16)
         XCTAssertLessThanOrEqual(appointment.frame.maxX, app.frame.maxX - 16)
         XCTAssertLessThan(appointment.frame.height, app.frame.height,

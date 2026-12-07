@@ -39,8 +39,7 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertEqual(notes.value as? String, "Gate code 1428; rear shoe checked.")
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.staticTexts["Discard Unsaved Changes?"].waitForExistence(timeout: 3))
-        if app.buttons["Keep Editing"].exists { app.buttons["Keep Editing"].tap() }
-        else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() }
+        app.alerts["Discard Unsaved Changes?"].buttons["Cancel"].tap()
         expand("Scout", in: app)
         XCTAssertFalse(notes.exists)
         select("Not Serviced", horse: "Scout", in: app)
@@ -276,6 +275,7 @@ final class VisitExecutionUITests: XCTestCase {
         let app = launch(largestText: true, scenario: "payment-pending")
         defer { app.terminate() }
         app.selectFarrierFlowTab("Schedule")
+        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
         let appointment = app.buttons["appointment-row-Invoice Service Location"].firstMatch
         reveal(appointment, in: app)
         appointment.tap()
@@ -289,14 +289,15 @@ final class VisitExecutionUITests: XCTestCase {
         let photos = app.buttons["visit-result-photographs-Milo"]
         reveal(photos, in: app)
         XCTAssertTrue(photos.label.contains("Photos"))
-        XCTAssertTrue(photos.label.contains("0 photos"))
+        XCTAssertTrue(photos.label.contains("1 photo"), photos.label)
         capture("Completed visit Photos at largest text", in: app)
         photos.tap()
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Photo 1 of 1"].waitForExistence(timeout: 3))
     }
 
     @MainActor
-    func testNativeDeleteVisitKeepsExistingLinkedRecordConfirmation() {
+    func testNativeDeleteVisitReturnsToScheduleAndKeepsOtherAppointments() {
         let app = launch()
         defer { app.terminate() }
         openPendingVisit(in: app)
@@ -305,9 +306,13 @@ final class VisitExecutionUITests: XCTestCase {
         app.buttons["Delete Visit"].tap()
         let alert = app.alerts["Delete Visit?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "its appointment")).firstMatch.exists)
+        XCTAssertTrue(alert.staticTexts[
+            "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay."
+        ].exists)
+        XCTAssertTrue(alert.buttons["Cancel"].isHittable)
         alert.buttons["Delete Visit"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Appointment Unavailable"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Appointment Unavailable"].exists)
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()

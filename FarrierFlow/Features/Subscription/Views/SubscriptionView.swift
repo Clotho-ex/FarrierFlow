@@ -13,7 +13,7 @@ private enum SubscriptionLayout {
 struct SubscriptionView: View {
     enum Presentation: Equatable {
         case standard(showsManageSubscriptionButton: Bool)
-        case onboarding
+        case upgrade
     }
 
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -36,7 +36,7 @@ struct SubscriptionView: View {
             case .standard:
                 standardSubscriptionList
                     .navigationTitle("Subscription")
-            case .onboarding:
+            case .upgrade:
                 onboardingSubscriptionList
             }
         }
@@ -71,10 +71,10 @@ struct SubscriptionView: View {
                         Text("FarrierFlow Pro")
                             .font(.headline)
                         Text(
-                            "Run appointments, horse history, work, photos, invoices, and follow-up in one field-ready workflow."
+                            "Choose Pro to support ongoing development. Every app feature remains free to use."
                         )
                     }
-                    Text("Your records stay on this iPhone. Cancel anytime; existing records remain available read only.")
+                    Text("No subscription is required. Cancel Pro anytime and keep using the full app.")
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
@@ -316,11 +316,11 @@ struct SubscriptionView: View {
                 VStack(spacing: 6) {
                     OnboardingHeroTitle(title: "FarrierFlow Pro")
 
-                    Text("Keep the work moving.")
+                    Text("Support FarrierFlow.")
                         .font(.title2.weight(.semibold))
                         .multilineTextAlignment(.center)
 
-                    Text("Create and edit your business records.")
+                    Text("The full app is free. Pro is an optional way to support ongoing development.")
                         .foregroundStyle(ColorTokens.textSecondary)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier(
@@ -345,12 +345,16 @@ struct SubscriptionView: View {
                 }
 
                 VStack(spacing: 14) {
-                    Button("Restore Purchases") {
+                    Button {
                         Task {
                             await subscription.restorePurchases(
                                 analyticsClient: analyticsClient
                             )
                         }
+                    } label: {
+                        Text("Restore Purchases")
+                            .frame(minHeight: SpacingTokens.minimumTouchTarget)
+                            .contentShape(.rect)
                     }
                     .disabled(subscription.operation != .idle)
                     .accessibilityIdentifier("subscription-restore")
@@ -360,7 +364,14 @@ struct SubscriptionView: View {
                         if let termsURL = URL(
                             string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
                         ) {
-                            Link("Terms", destination: termsURL)
+                            Link(destination: termsURL) {
+                                Text("Terms")
+                                    .frame(
+                                        minWidth: SpacingTokens.minimumTouchTarget,
+                                        minHeight: SpacingTokens.minimumTouchTarget
+                                    )
+                                    .contentShape(.rect)
+                            }
                         }
                         Text(verbatim: "·")
                             .foregroundStyle(.tertiary)
@@ -368,7 +379,14 @@ struct SubscriptionView: View {
                         if let privacyURL = URL(
                             string: "https://farrierflow.vercel.app/privacy/"
                         ) {
-                            Link("Privacy", destination: privacyURL)
+                            Link(destination: privacyURL) {
+                                Text("Privacy")
+                                    .frame(
+                                        minWidth: SpacingTokens.minimumTouchTarget,
+                                        minHeight: SpacingTokens.minimumTouchTarget
+                                    )
+                                    .contentShape(.rect)
+                            }
                         }
                     }
                     .font(.footnote)
@@ -584,7 +602,7 @@ struct SubscriptionView: View {
     }
 
     private var displayedPlans: [SubscriptionPlan] {
-        guard presentation == .onboarding else {
+        guard presentation == .upgrade else {
             return subscription.plans
         }
         return subscription.plans.sorted {
@@ -597,7 +615,7 @@ struct SubscriptionView: View {
     }
 
     private func reconcileSelectedPlan(with plans: [SubscriptionPlan]) {
-        guard presentation == .onboarding else { return }
+        guard presentation == .upgrade else { return }
         planSelection.reconcile(with: plans)
     }
 
@@ -787,7 +805,7 @@ private struct OnboardingPlanDetailPanel: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Pro includes")
+                Text("Free with or without Pro")
                     .font(.headline)
 
                 OnboardingBenefitRow(
@@ -854,7 +872,7 @@ private struct OnboardingPlanDetailPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Flexible monthly billing")
                     .font(.headline)
-                Text("Full Pro access, billed one month at a time.")
+                Text("Optional support, billed one month at a time.")
                     .font(.subheadline)
                     .foregroundStyle(ColorTokens.textSecondary)
             }

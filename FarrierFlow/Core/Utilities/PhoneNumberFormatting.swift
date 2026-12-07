@@ -15,6 +15,10 @@ enum PhoneNumberFormatting {
     static func formattedInput(_ raw: String, region: String) -> String {
         guard let (number, postDial) = parsed(raw, region: region) else { return raw }
         let formatted = utility.format(number, toType: .international) + postDial
+        let canonical = utility.format(number, toType: .e164) + postDial
+        // Some metadata has no international format for a partial number.
+        // Keep the entered text rather than accepting a format that drops digits.
+        guard formatted.filter(\.isNumber) == canonical.filter(\.isNumber) else { return raw }
         return formatted.count <= InputLimits.phone ? formatted : raw
     }
 

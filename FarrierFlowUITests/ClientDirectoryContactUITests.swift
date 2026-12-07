@@ -45,7 +45,7 @@ final class ClientDirectoryContactUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Profile"].exists)
         XCTAssertEqual(app.staticTexts["client-identity-name"].label, "Jeremy Clarkson")
         let phone = element("client-phone-information", in: app)
-        XCTAssertTrue(phone.label.contains("+1 (928) 555-0124"))
+        XCTAssertTrue(phone.label.contains("+1 928-555-0124"), phone.label)
         XCTAssertGreaterThanOrEqual(phone.frame.height, 43.99)
         XCTAssertEqual(phone.images.count, 0)
         phone.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
@@ -83,7 +83,8 @@ final class ClientDirectoryContactUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
             XCTAssertTrue(app.staticTexts["Contact"].exists)
             XCTAssertEqual(app.staticTexts["client-identity-name"].label, "Jeremy Clarkson")
-            XCTAssertTrue(element("client-phone-information", in: app).label.contains("+1 (928) 555-0124"))
+            let phone = element("client-phone-information", in: app)
+            XCTAssertTrue(phone.label.contains("+1 928-555-0124"), phone.label)
             XCTAssertTrue(element("client-email-information", in: app).label.contains("jeremy@example.com"))
             XCTAssertTrue(element("client-notes", in: app).label.contains("Likes beer."))
             capture(app, "Client — \(dark ? "Dark" : "Light"), standard text")
@@ -189,7 +190,7 @@ final class ClientDirectoryContactUITests: XCTestCase {
     }
 
     @MainActor
-    func testClientContactRemainsUsableWithReadOnlySubscription() {
+    func testClientContactAndHorseCreationRemainUsableWithoutSubscription() {
         let app = launch(readOnly: true)
         defer { app.terminate() }
         app.buttons["client-call-Jeremy Clarkson"].tap()
@@ -200,7 +201,7 @@ final class ClientDirectoryContactUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
         element("client-email-information", in: app).tap()
         assertDispatch("mailto:jeremy@example.com", count: 2, in: app)
-        XCTAssertFalse(app.buttons["Add Horse"].exists)
+        XCTAssertTrue(app.buttons["Add Horse"].exists)
     }
 
     @MainActor

@@ -21,4 +21,11 @@ struct PhoneNumberFormattingTests {
     func existingLocalOrInvalidTextIsNotReinterpreted(_ value: String) {
         #expect(PhoneNumberFormatting.display(value) == value)
     }
+
+    @Test(arguments: ["+13625849", "+13625849;123"])
+    func unsupportedInternationalFormattingPreservesEnteredText(_ value: String) {
+        #expect(PhoneNumberFormatting.formattedInput(value, region: "US") == value)
+        #expect(PhoneNumberFormatting.display(value) == value)
+        #expect(PhoneNumberFormatting.normalized(value, region: "US") == value)
+    }
 }

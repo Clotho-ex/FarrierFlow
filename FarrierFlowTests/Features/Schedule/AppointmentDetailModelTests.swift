@@ -85,7 +85,7 @@ struct AppointmentDetailModelTests {
     }
 
     @Test
-    func deletionIncludesAssociatedVisit() throws {
+    func deletionPreservesAssociatedVisitAndDetachesItFromTheAppointment() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
         let client = Client(name: "Alex")
@@ -97,8 +97,9 @@ struct AppointmentDetailModelTests {
         client.horses.append(horse)
         barn.horses.append(horse)
         let appointment = ModelFixtures.makeAppointment(barn: barn, horses: [horse], in: context)
-        _ = ModelFixtures.makeVisit(appointment: appointment, in: context)
+        let visit = ModelFixtures.makeVisit(appointment: appointment, in: context)
         try DomainGraphValidator.save(context)
+        let visitID = visit.persistentModelID
 
         let model = AppointmentDetailModel()
         model.load(id: appointment.persistentModelID, in: context)
@@ -106,11 +107,15 @@ struct AppointmentDetailModelTests {
         #expect(model.delete(in: context))
         #expect(model.alert == nil)
         #expect(try context.fetchCount(FetchDescriptor<Appointment>()) == 0)
-        #expect(try context.fetchCount(FetchDescriptor<Visit>()) == 0)
+        let retained = try #require(context.fetch(FetchDescriptor<Visit>()).first)
+        #expect(try context.fetchCount(FetchDescriptor<Visit>()) == 1)
+        #expect(retained.persistentModelID == visitID)
+        #expect(retained.appointment == nil)
+        #expect(retained.visitHorses.count == 1)
     }
 
     @Test
-    func freshDeletionContextFindsVisitCreatedAfterTheDisplayContextLoaded() throws {
+    func freshDeletionContextPreservesVisitCreatedAfterTheDisplayContextLoaded() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let setupContext = container.mainContext
         let client = Client(name: "Alex")
@@ -132,7 +137,7 @@ struct AppointmentDetailModelTests {
         let model = AppointmentDetailModel()
         model.load(id: appointment.persistentModelID, in: displayContext)
 
-        _ = try VisitStartUseCase.start(
+        let visitID = try VisitStartUseCase.start(
             appointmentID: appointment.persistentModelID,
             now: Date(timeIntervalSinceReferenceDate: 100),
             in: container
@@ -143,7 +148,11 @@ struct AppointmentDetailModelTests {
         #expect(model.alert == nil)
         let verificationContext = ModelContext(container)
         #expect(try verificationContext.fetchCount(FetchDescriptor<Appointment>()) == 0)
-        #expect(try verificationContext.fetchCount(FetchDescriptor<Visit>()) == 0)
+        let retained = try #require(verificationContext.fetch(FetchDescriptor<Visit>()).first)
+        #expect(try verificationContext.fetchCount(FetchDescriptor<Visit>()) == 1)
+        #expect(retained.persistentModelID == visitID)
+        #expect(retained.appointment == nil)
+        #expect(retained.visitHorses.count == 1)
         try DomainGraphValidator.validateAll(in: verificationContext)
     }
 }

@@ -74,6 +74,40 @@ struct CloudDeletionTransportTests {
             headers: ["apikey": "sb_publishable_test_only"], fetch: { try await session.data(for: $0) })
         return SupabaseCloudDeletionTransport(client: client, confirmation: publicFunctions)
     }
+
+    @Test
+    func manualRequestUsesTheAuthenticatedClientWithoutInventingAppleProof() async throws {
+        let intent = try CloudDeletionIntent(accountID: UUID(), workspaceID: UUID())
+        SyncHTTPStub.configure { request in
+            #expect(request.url?.path == "/functions/v1/delete-cloud-account/request-manual")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-session-token")
+            let body = try #require(JSONSerialization.jsonObject(with: SyncHTTPStub.body(of: request)) as? [String: String])
+            #expect(Set(body.keys) == ["workspaceID", "operationID", "receiptToken"])
+            #expect(body["receiptToken"] == intent.receiptToken)
+            return (202, Data("{\"state\":\"pending\",\"jobID\":\"\(intent.operationID)\"}".utf8))
+        }
+        defer { SyncHTTPStub.configure(nil) }
+        #expect(try await makeTransport().requestWithoutApple(intent) == .pending(intent.operationID))
+    }
+
+    @Test
+    func deletionContextUsesTheOwnersSessionAndRejectsMalformedWorkspaceIdentifiers() async throws {
+        let account = UUID(), workspace = UUID(), device = UUID()
+        SyncHTTPStub.configure { request in
+            #expect(request.url?.path == "/rest/v1/rpc/ff_deletion_context")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-session-token")
+            let body = try #require(JSONSerialization.jsonObject(with: SyncHTTPStub.body(of: request)) as? [String: String])
+            #expect(Set(body.keys) == ["p_device"])
+            #expect(body["p_device"] == device.uuidString)
+            return (200, Data("{\"accountID\":\"\(account)\",\"workspaceID\":\"\(workspace)\"}".utf8))
+        }
+        defer { SyncHTTPStub.configure(nil) }
+        let transport = try makeTransport()
+        let context = try await transport.workspace(deviceID: device)
+        #expect(context.accountID == account && context.workspaceID == workspace)
+        SyncHTTPStub.configure { _ in (200, Data("{\"accountID\":\"\(account)\",\"workspaceID\":\"invalid\"}".utf8)) }
+        await #expect(throws: DecodingError.self) { try await transport.workspace(deviceID: device) }
+    }
     private struct RequestBody: Decodable {
         let workspaceID: UUID; let operationID: UUID; let receiptToken: String
         let nonce: String; let identityToken: String; let authorizationCode: String

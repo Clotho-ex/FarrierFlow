@@ -25,17 +25,17 @@ struct RecordDeletionImpact: Equatable {
     var warning: LocalizedStringResource {
         switch target {
         case .client:
-            "This also deletes their horses, recorded work and photos, and any empty appointments or visits. Saved invoices will stay."
+            "Deletes their horses, work and photos, including empty appointments and visits. Saved invoices stay."
         case .horse:
-            "This horse’s work and photos will also be deleted. Empty appointments and visits will be removed. Saved invoices will stay."
+            "Deletes this horse’s work and photos, including empty appointments and visits. Saved invoices stay."
         case .barn:
-            "This also deletes the horses here, their appointments, visits, work and photos. Saved invoices will stay."
+            "Deletes horses here and their appointments, visits, work and photos. Saved invoices stay."
         case .service:
-            "Horse defaults and appointment plans will no longer use this service. Recorded work, invoices and photos will stay."
+            "Removes this service from horse defaults and appointment plans. Recorded work, invoices and photos stay."
         case .appointment:
-            "You can’t undo this."
+            "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
         case .scheduledVisit:
-            "This visit will leave Today and Schedule. You’ll still find its work and photos in Recorded Work. Saved invoices will stay."
+            "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay."
         case .visit:
             "You can’t recover this work or its photos. The appointment and saved invoices will stay."
         case .invoice:

@@ -23,7 +23,9 @@ final class NativeEditingRefinementUITests: XCTestCase {
         app.buttons["appointment-delete-action"].tap()
         let alert = app.alerts["Delete Appointment?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        XCTAssertTrue(alert.staticTexts["You can’t undo this."].exists)
+        XCTAssertTrue(alert.staticTexts[
+            "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
+        ].exists)
         XCTAssertFalse(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "clients")).firstMatch.exists)
         XCTAssertTrue(alert.buttons["Cancel"].isHittable)
         capture("Concise native deletion colors dark", in: app)

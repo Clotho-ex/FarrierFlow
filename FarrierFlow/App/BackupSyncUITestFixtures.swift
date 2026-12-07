@@ -143,6 +143,9 @@ private actor RecoveryUITestPhotos: SyncPhotoTransport {
 }
 
 private actor DeletionUITestTransport: CloudDeletionTransport {
+    func requestWithoutApple(_ intent: CloudDeletionIntent) async throws -> CloudDeletionStatus {
+        .pending(intent.operationID)
+    }
     let completes: Bool
     private var checks = 0
     init(completes: Bool) { self.completes = completes }

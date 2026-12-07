@@ -71,6 +71,7 @@ create table ff_private.deletion_jobs (
   photos_removed boolean not null default false,
   records_removed boolean not null default false,
   apple_revoked boolean not null default false,
+  manual_apple_revocation boolean not null default false,
   lease_id uuid,
   lease_until timestamptz,
   check ((lease_id is null) = (lease_until is null))

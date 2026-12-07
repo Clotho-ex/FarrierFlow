@@ -103,6 +103,64 @@ struct BackupSyncModelTests {
     }
 
     @Test
+    func credentialChangeCannotDiscardAnOpenNativeChallenge() async throws {
+        let auth = SurfaceAuthentication()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let session = CloudAccountSession(authentication: auth, preferences: preferences,
+                                          connected: { _ in }, stopped: {})
+        let model = BackupSyncModel(session: session, preferences: preferences)
+        let challenge = try #require(model.prepareAppleSignIn())
+
+        await model.appleCredentialStateDidChange()
+
+        #expect(model.isRequestingApple)
+        #expect(!CloudAccountSession.prefersLocalOnly(in: preferences))
+        await model.completeAppleSignIn(identityToken: Data("native-token".utf8))
+        #expect(model.accountState == .connected)
+        #expect(await auth.nonce == challenge.rawNonce)
+        #expect(await auth.restoreCount == 1)
+        #expect(model.alert == nil)
+    }
+
+    @Test
+    func cancellingNativePromptRevalidatesAPendingCredentialChange() async throws {
+        let auth = SurfaceAuthentication()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let (activations, continuation) = AsyncStream<UUID>.makeStream()
+        defer { continuation.finish() }
+        let session = CloudAccountSession(authentication: auth, preferences: preferences,
+                                          connected: { continuation.yield($0) }, stopped: {})
+        let model = BackupSyncModel(session: session, preferences: preferences)
+        _ = try #require(model.prepareAppleSignIn())
+        await model.appleCredentialStateDidChange()
+
+        model.cancelAppleSignIn()
+
+        let activated = await withTaskGroup(of: UUID?.self) { group in
+            group.addTask {
+                var iterator = activations.makeAsyncIterator()
+                return await iterator.next()
+            }
+            group.addTask {
+                do { try await Task.sleep(for: .seconds(3)) }
+                catch { return nil }
+                return nil
+            }
+            let first = await group.next()
+            group.cancelAll()
+            return first ?? nil
+        }
+        #expect(activated == auth.id)
+        #expect(model.accountState == .connected)
+        #expect(!CloudAccountSession.prefersLocalOnly(in: preferences))
+        #expect(await auth.exchangeCount == 0)
+    }
+
+    @Test
     func decliningInvitationIsRememberedAndDoesNotConstructCloudServices() async throws {
         let name = UUID().uuidString
         let preferences = try #require(UserDefaults(suiteName: name))

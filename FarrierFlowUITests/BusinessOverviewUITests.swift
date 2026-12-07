@@ -53,7 +53,7 @@ final class BusinessOverviewUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompletedVisitDetailsAndDeletionRefreshCountWithoutChangingInvoiceSnapshots() {
+    func testDeletingScheduledVisitPreservesCompletedWorkAndInvoiceSnapshots() {
         let app = launch()
         defer { app.terminate() }
         let completed = app.buttons["business-completed-visits"]
@@ -68,25 +68,40 @@ final class BusinessOverviewUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         app.buttons["visit-detail-actions"].tap()
         app.buttons["visit-delete-action"].tap()
+        let deletion = app.alerts["Delete Visit?"]
+        XCTAssertTrue(deletion.waitForExistence(timeout: 3))
+        XCTAssertTrue(deletion.buttons["Cancel"].isHittable)
+        deletion.buttons["Cancel"].tap()
+        XCTAssertTrue(deletion.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Visit"].exists)
+        app.buttons["visit-detail-actions"].tap()
+        app.buttons["visit-delete-action"].tap()
         let confirm = app.buttons["visit-delete-confirmation"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Completed Visits"].waitForExistence(timeout: 5))
-        XCTAssertEqual(visitRows(in: app).count, 1)
+        XCTAssertEqual(visitRows(in: app).count, 2)
         app.openBusinessRoot()
         reveal(completed, in: app)
-        XCTAssertTrue(completed.label.contains("1"), completed.label)
+        XCTAssertTrue(completed.label.contains("2"), completed.label)
         verifyOutstanding("£150.00", count: "2 unpaid invoices", in: app)
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()
         app.openBusinessRoot()
         reveal(completed, in: app)
-        XCTAssertTrue(completed.label.contains("1"), completed.label)
+        XCTAssertTrue(completed.label.contains("2"), completed.label)
+        app.selectFarrierFlowTab("Schedule")
+        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        let appointments = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "appointment-row-"
+        ))
+        XCTAssertTrue(appointments.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertEqual(appointments.count, 1)
     }
 
     @MainActor
-    func testOverviewAtLargestTextInDarkModePreservesReadOnlyRecordAccess() {
+    func testOverviewAtLargestTextInDarkModePreservesFreeRecordAccess() {
         let app = launch(readOnly: true, largestText: true)
         defer { app.terminate() }
         verifyOutstanding("£150.00", count: "2 unpaid invoices", in: app)
@@ -101,9 +116,11 @@ final class BusinessOverviewUITests: XCTestCase {
         visitRows(in: app).firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["visit-detail-work-dates"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["visit-edit-action"].exists)
-        XCTAssertFalse(app.buttons["visit-delete-action"].exists)
-        capture(app, "Existing read-only Visit detail")
+        XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
+        app.buttons["visit-detail-actions"].tap()
+        XCTAssertTrue(app.buttons["visit-edit-action"].exists)
+        XCTAssertTrue(app.buttons["visit-delete-action"].exists)
+        capture(app, "Existing free Visit actions")
     }
 
     @MainActor

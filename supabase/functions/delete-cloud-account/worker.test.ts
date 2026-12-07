@@ -66,6 +66,25 @@ test('A foreign-workspace Storage path is never deleted', async () => {
   assert.equal(f.backend.authExists, true);
 });
 
+test('Explicit manual revocation completes cloud cleanup without falsely recording Apple revocation', async () => {
+  const f = await fixture();
+  f.backend.job.manualAppleRevocation = true;
+  f.backend.job.encryptedAppleToken = null;
+  const options = { ...f.options, request: (async () => { throw new Error('Apple must not be called'); }) as typeof fetch };
+  assert.equal(await runDeletionJob(f.backend.job, f.backend, options), true);
+  assert.equal(f.backend.authExists, false);
+  assert.equal(f.backend.complete, true);
+  assert.equal(f.backend.job.appleRevoked, false);
+});
+
+test('A missing token without explicit manual revocation cannot remove Auth', async () => {
+  const f = await fixture();
+  f.backend.job.encryptedAppleToken = null;
+  assert.equal(await runDeletionJob(f.backend.job, f.backend, f.options), false);
+  assert.equal(f.backend.authExists, true);
+  assert.equal(f.backend.complete, false);
+});
+
 test('A residual photo is drained even when the durable photo phase is already complete', async () => {
   const f = await fixture();
   f.backend.job.photosRemoved = true;
@@ -132,7 +151,7 @@ class MemoryDeletionBackend implements DeletionBackend {
   }
   async deleteAuth(job: DeletionJob) {
     this.require(job); assert.equal(this.objects.size, 0); assert.equal(this.recordsExist, false);
-    assert.equal(this.job.appleRevoked, true); this.authExists = false;
+    assert.equal(this.job.appleRevoked || this.job.manualAppleRevocation === true, true); this.authExists = false;
   }
   async finish(job: DeletionJob) {
     this.require(job); assert.equal(this.authExists, false); this.complete = true;

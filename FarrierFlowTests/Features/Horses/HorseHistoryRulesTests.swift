@@ -386,6 +386,12 @@ struct HorseHistoryRulesTests {
         let saveContext = ModelContext(fixture.container)
         var draft = try VisitSaveUseCase.loadDraft(visitID: visitID, in: saveContext)
         draft.horses[0].outcome = .serviced
+        draft.horses[0].workItems.append(WorkItemDraft(
+            serviceID: defaultService.persistentModelID,
+            serviceNameSnapshot: defaultService.name,
+            amountMinorUnits: defaultService.defaultAmountMinorUnits,
+            currencyCode: defaultService.currencyCode
+        ))
         _ = try VisitSaveUseCase.complete(
             draft: draft,
             completedAt: Date(timeIntervalSinceReferenceDate: 200),
