@@ -7,12 +7,16 @@ struct ScheduleView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path = NavigationPath()
     @State private var model = ScheduleModel()
     @State private var showsEditor = false
     @State private var scope = ScheduleScope.scheduled
     @State private var scheduledServiceID: PersistentIdentifier?
     @State private var completedServiceID: PersistentIdentifier?
+    @State private var nextDay: Date?
+    @State private var reviewExpansionOverride: Bool?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -40,16 +44,33 @@ struct ScheduleView: View {
                     }
                 } else {
                     List {
-                        ForEach(model.sections) { section in
+                        if !model.reviewSections.isEmpty {
+                            Section {
+                                DisclosureGroup(isExpanded: reviewIsExpanded) {
+                                    ForEach(model.reviewSections) { section in
+                                        ForEach(section.appointments) { appointment in
+                                            appointmentLink(appointment, showsDate: true)
+                                        }
+                                    }
+                                } label: {
+                                    Text("Past appointments to review · \(model.reviewCount)")
+                                        .font(Typography.sectionHeading)
+                                        .monospacedDigit()
+                                        .foregroundStyle(ColorTokens.textSecondary)
+                                        .accessibilityIdentifier("schedule-review-toggle")
+                                }
+                                .tint(ColorTokens.textSecondary)
+                            } footer: {
+                                if reviewIsExpanded.wrappedValue {
+                                    Text("Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically.")
+                                }
+                            }
+                            .listRowBackground(ColorTokens.surface)
+                        }
+                        ForEach(model.currentSections) { section in
                             RecordSection(Text(section.dayStart.formatted(date: .complete, time: .omitted))) {
                                 ForEach(section.appointments) { appointment in
-                                    RecordNavigationLink(
-                                        value: ScheduleRoute.detail(
-                                            appointment.id
-                                        )
-                                    ) {
-                                        AppointmentRow(startDate: appointment.startDate, summary: appointment.summary)
-                                    }
+                                    appointmentLink(appointment)
                                 }
                             }
                             .listRowBackground(ColorTokens.surface)
@@ -91,6 +112,10 @@ struct ScheduleView: View {
                 switch route {
                 case .detail(let id):
                     AppointmentDetailView(appointmentID: id)
+                case .recordWork(let id):
+                    AppointmentDetailView(appointmentID: id, initialAction: .recordWork)
+                case .reschedule(let id):
+                    AppointmentDetailView(appointmentID: id, initialAction: .reschedule)
                 }
             }
             .sheet(isPresented: $showsEditor, onDismiss: reload) {
@@ -100,6 +125,20 @@ struct ScheduleView: View {
                 }
             }
             .onAppear(perform: reload)
+            .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+            .onChange(of: calendar) { _, _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                reload()
+            }
+            .task(id: nextDay) {
+                guard let nextDay else { return }
+                let delay = nextDay.timeIntervalSince(appClock.now())
+                guard delay > 0 else { reload(); return }
+                do { try await Task.sleep(for: .seconds(delay)) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                reload()
+            }
             .onChange(of: scope) { _, _ in reload() }
             .onReceive(
                 ModelSaveChanges.publisher(in: context.container, entities: [
@@ -112,6 +151,39 @@ struct ScheduleView: View {
                 Alert(title: Text($0.title), message: Text($0.message))
             }
         }
+    }
+
+    private func appointmentLink(_ appointment: ScheduleAppointment, showsDate: Bool = false) -> some View {
+        RecordNavigationLink(value: ScheduleRoute.detail(appointment.id)) {
+            AppointmentRow(startDate: appointment.startDate, summary: appointment.summary, showsDate: showsDate)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if showsDate, subscription.allowsMutations {
+                Button {
+                    path.append(ScheduleRoute.recordWork(appointment.id))
+                } label: {
+                    Label(appointment.summary.state == .inProgress ? "Resume Visit" : "Record Work", systemImage: "arrow.right")
+                }
+                .tint(ColorTokens.brandPrimary)
+                .accessibilityIdentifier("schedule-review-record-\(appointment.summary.barnName)")
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if showsDate, subscription.allowsMutations {
+                Button("Reschedule", systemImage: "calendar") {
+                    path.append(ScheduleRoute.reschedule(appointment.id))
+                }
+                .tint(ColorTokens.information)
+                .accessibilityIdentifier("schedule-review-reschedule-\(appointment.summary.barnName)")
+            }
+        }
+    }
+
+    private var reviewIsExpanded: Binding<Bool> {
+        Binding(
+            get: { reviewExpansionOverride ?? model.currentSections.isEmpty },
+            set: { reviewExpansionOverride = $0 }
+        )
     }
 
     private var usesLargeTitle: Bool {
@@ -140,13 +212,15 @@ struct ScheduleView: View {
     }
 
     private func reload() {
-        model.load(in: context, now: appClock.now(), calendar: .autoupdatingCurrent,
+        let now = appClock.now()
+        nextDay = CalendarRules.dayInterval(containing: now, calendar: calendar).end
+        model.load(in: context, now: now, calendar: calendar,
                    scope: scope, serviceID: selectedServiceID)
         if let selectedServiceID, model.alert == nil,
            !model.services.contains(where: { $0.id == selectedServiceID }) {
             if scope == .scheduled { scheduledServiceID = nil }
             else { completedServiceID = nil }
-            model.load(in: context, now: appClock.now(), calendar: .autoupdatingCurrent, scope: scope)
+            model.load(in: context, now: now, calendar: calendar, scope: scope)
         }
     }
 }

@@ -4,9 +4,15 @@ struct AppointmentRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let startDate: Date
     let summary: AppointmentRowSummary
+    var showsDate = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            if showsDate {
+                Text(startDate, format: .dateTime.weekday(.wide).month(.abbreviated).day().year())
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
             headerLayout {
                 Text(startDate, format: .dateTime.hour().minute())
                     .font(.title2.weight(.semibold))
@@ -62,7 +68,7 @@ struct AppointmentRow: View {
 
     private func statusColor(_ state: AppointmentRowSummary.State) -> Color {
         switch state {
-        case .scheduled: ColorTokens.textSecondary
+        case .scheduled, .needsReview: ColorTokens.textSecondary
         case .inProgress: ColorTokens.brandActionText
         case .completed: ColorTokens.success
         }

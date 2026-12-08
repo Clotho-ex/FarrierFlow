@@ -642,8 +642,23 @@ or explicitly supplied `Calendar` to calculate the local start and end of day,
 which keeps daylight-saving and test behavior deterministic.
 
 Schedule uses separate Scheduled and Completed projections. Scheduled includes
-uncompleted appointments at or after the current local day boundary, in time
-order; Completed includes completed appointments across dates, newest first.
+all appointments without a completed Visit. “Past appointments to review” shows
+those before the current local day boundary, oldest first, with original dates;
+upcoming sections retain their chronological day grouping. A native counted
+DisclosureGroup defaults collapsed when matching current/upcoming work exists
+and expanded for a past-only list; an explicit expansion choice stays local to
+the screen session. Needs review is a neutral display status for past records
+without a Visit; in-progress and completed work retain their saved truth.
+Past rows expose native record/resume and reschedule swipe actions with full
+swipe disabled. Their one-shot route intent rechecks fresh Visit truth inside
+Appointment Detail before opening the existing editor or completed history.
+Past detail reuses
+record/resume work and the ordinary rescheduling editor. Explicitly confirmed
+Cancel Appointment removes scheduling through the existing deletion transaction
+and preserves recorded Visit/work/photo/invoice history. No cancellation state,
+no-show inference, or time-based resolution is persisted. Foreground, significant
+time changes and a local-midnight task refresh the date partition. Completed
+includes completed appointments across dates, newest first.
 Each reload copies values from a fresh context so a cached inverse cannot hide a
 Visit completion. Each segment keeps its own service filter: appointment plans
 for Scheduled, actual WorkItems for Completed. Business also exposes all-time

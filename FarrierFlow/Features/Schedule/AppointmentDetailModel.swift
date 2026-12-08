@@ -116,6 +116,21 @@ final class AppointmentDetailModel {
         }
     }
 
+    func recordOrResumeVisit(
+        now: Date,
+        in container: ModelContainer,
+        analyticsClient: any AnalyticsClient = NoOpAnalyticsClient()
+    ) {
+        guard let appointmentID else { return }
+        load(id: appointmentID, in: ModelContext(container))
+        guard let detail else { return }
+        if let visit = detail.visit {
+            present(visitID: visit.id, completedAt: visit.completedAt)
+        } else {
+            startVisit(now: now, in: container, analyticsClient: analyticsClient)
+        }
+    }
+
     func startVisit(
         now: Date = .now,
         in container: ModelContainer,

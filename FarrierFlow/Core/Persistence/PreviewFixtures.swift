@@ -225,6 +225,8 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
+        case .scheduleReview:
+            try seedScheduleRows(in: container, now: now, calendar: calendar, includesPastAppointments: true)
         case .ownerSetup:
             break
         }
@@ -532,7 +534,8 @@ enum UITestFixtures {
     }
 
     private static func seedScheduleRows(
-        in container: ModelContainer, now: Date, calendar: Calendar
+        in container: ModelContainer, now: Date, calendar: Calendar,
+        includesPastAppointments: Bool = false
     ) throws {
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Appointment>()) == 0 else { return }
@@ -567,7 +570,9 @@ enum UITestFixtures {
                 barn.horses.append(horse)
                 horses.append(horse)
             }
-            let start = calendar.date(byAdding: .hour, value: 8 + index, to: day) ?? day
+            let appointmentDay = includesPastAppointments && index < 5
+                ? calendar.date(byAdding: .day, value: -1, to: day) ?? day : day
+            let start = calendar.date(byAdding: .hour, value: 8 + index, to: appointmentDay) ?? appointmentDay
             let appointment = makeAppointment(startDate: start, barn: barn, horses: horses, in: context)
             if index == 0 || index == 2 || index == 3 || index == 4 {
                 appointment.appointmentHorses.first?.plannedService = trim

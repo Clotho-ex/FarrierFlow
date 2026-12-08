@@ -19,6 +19,20 @@ final class ScheduleModel {
     private(set) var sections: [ScheduleSection] = []
     private(set) var services: [ServiceChoice] = []
     var alert: FeatureAlert?
+    private var boundary = Date.distantPast
+    private var scope = ScheduleScope.scheduled
+
+    var reviewSections: [ScheduleSection] {
+        scope == .scheduled ? sections.filter { $0.dayStart < boundary } : []
+    }
+
+    var currentSections: [ScheduleSection] {
+        scope == .completed ? sections : sections.filter { $0.dayStart >= boundary }
+    }
+
+    var reviewCount: Int {
+        reviewSections.reduce(0) { $0 + $1.appointments.count }
+    }
 
     func load(
         in context: ModelContext,
@@ -27,10 +41,11 @@ final class ScheduleModel {
         scope: ScheduleScope = .scheduled,
         serviceID: PersistentIdentifier? = nil
     ) {
-        let boundary = CalendarRules.scheduleBoundary(now: now, calendar: calendar)
+        boundary = CalendarRules.scheduleBoundary(now: now, calendar: calendar)
+        self.scope = scope
         let predicate: Predicate<Appointment> = scope == .completed
             ? #Predicate { $0.visit?.completedAt != nil }
-            : #Predicate { $0.startDate >= boundary && $0.visit?.completedAt == nil }
+            : #Predicate { $0.visit?.completedAt == nil }
         let descriptor = FetchDescriptor<Appointment>(
             predicate: predicate,
             sortBy: [SortDescriptor(\.startDate)]
@@ -56,7 +71,7 @@ final class ScheduleModel {
                 return ScheduleAppointment(
                     id: appointment.persistentModelID,
                     startDate: appointment.startDate,
-                    summary: AppointmentRowSummary(appointment: appointment),
+                    summary: AppointmentRowSummary(appointment: appointment, reviewBoundary: boundary),
                     serviceIDs: Set(referencedServices.map(\.persistentModelID))
                 )
             }

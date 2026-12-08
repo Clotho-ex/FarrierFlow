@@ -7,6 +7,287 @@ final class ScheduleRowUITests: XCTestCase {
     }
 
     @MainActor
+    func testReviewSummaryKeepsUpcomingWorkVisibleAndRemembersExpansion() {
+        let app = launch(scenario: "schedule-review")
+        defer { app.terminate() }
+        let toggle = app.buttons["schedule-review-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(toggle.label.contains("4"), toggle.label)
+        XCTAssertFalse(row("The Old Barn", in: app).exists)
+        XCTAssertTrue(row("South Barn", in: app).isHittable)
+        capture("Review summary leaves upcoming work visible", in: app)
+        app.buttons["schedule-service-filter"].tap()
+        app.buttons["Trim"].firstMatch.tap()
+        let past = row("The Old Barn", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 3), "A past-only filtered list expands automatically")
+        XCTAssertTrue(toggle.label.contains("3"), toggle.label)
+        app.buttons["schedule-service-filter"].tap()
+        app.buttons["All Services"].firstMatch.tap()
+        XCTAssertTrue(past.waitForNonExistence(timeout: 3), "Matching upcoming work restores the compact default")
+        toggle.tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        XCTAssertTrue(past.label.contains("Needs review"), past.label)
+        XCTAssertFalse(past.label.contains("Scheduled"), past.label)
+        toggle.tap()
+        XCTAssertTrue(past.waitForNonExistence(timeout: 3))
+        selectScope("Completed", in: app)
+        selectScope("Scheduled", in: app)
+        XCTAssertFalse(past.exists)
+        app.buttons["schedule-service-filter"].tap()
+        app.buttons["Trim"].firstMatch.tap()
+        XCTAssertTrue(toggle.label.contains("3"), toggle.label)
+        XCTAssertFalse(past.exists, "An explicit collapse is retained when a filter removes upcoming work")
+        toggle.tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        app.buttons["schedule-service-filter"].tap()
+        app.buttons["All Services"].firstMatch.tap()
+        XCTAssertTrue(toggle.label.contains("4"), toggle.label)
+        XCTAssertTrue(past.exists, "An explicit expansion is retained when upcoming work returns")
+        capture("Expanded counted review queue", in: app)
+    }
+
+    @MainActor
+    func testReviewSwipeRecordsResumesAndKeepsCompletionHandoff() {
+        let app = launchPastAppointments()
+        defer { app.terminate() }
+        let past = row("The Old Barn", in: app)
+        XCTAssertTrue(past.label.contains("Needs review"), past.label)
+        past.swipeRight()
+        XCTAssertFalse(app.navigationBars["Visit"].exists, "A full swipe alone must not start work")
+        let record = app.buttons["schedule-review-record-The Old Barn"]
+        XCTAssertTrue(record.waitForExistence(timeout: 3))
+        record.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        app.buttons["visit-close"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Visit"].waitForNonExistence(timeout: 3))
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 5))
+        XCTAssertTrue(past.label.contains("In Progress"), past.label)
+        past.swipeRight()
+        XCTAssertTrue(record.waitForExistence(timeout: 3))
+        XCTAssertTrue(record.label.contains("Resume Visit"), record.label)
+        record.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        let performed = app.buttons["visit-record-planned-Peanut"]
+        reveal(performed, in: app)
+        performed.tap()
+        let outcome = app.descendants(matching: .any)["visit-outcome-Peanut"].firstMatch
+        if !outcome.exists { app.buttons["visit-horse-toggle-Peanut"].tap() }
+        reveal(outcome, in: app)
+        outcome.tap()
+        app.buttons["Serviced"].firstMatch.tap()
+        let complete = app.buttons["visit-complete"]
+        XCTAssertTrue(complete.isEnabled)
+        complete.tap()
+        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        app.buttons["next-appointment-not-now"].tap()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertTrue(app.buttons["visit-view-action"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Visit"].exists, "Returning must not replay the swipe intent")
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+        XCTAssertTrue(past.waitForNonExistence(timeout: 3))
+        app.terminate()
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertFalse(past.exists)
+        selectScope("Completed", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        XCTAssertTrue(past.label.contains("Completed"), past.label)
+        capture("Swipe completion persists without duplicate work", in: app)
+    }
+
+    @MainActor
+    func testReviewSwipeReschedulesAndCollapsesRemainingBacklogAfterRelaunch() {
+        let app = launchPastAppointments()
+        defer { app.terminate() }
+        let past = row("The Old Barn", in: app)
+        past.swipeLeft()
+        let reschedule = app.buttons["schedule-review-reschedule-The Old Barn"]
+        XCTAssertTrue(reschedule.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Edit Appointment"].exists)
+        reschedule.tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 5))
+        app.navigationBars["Edit Appointment"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForNonExistence(timeout: 3))
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        XCTAssertTrue(past.label.contains("Needs review"))
+        past.swipeLeft()
+        XCTAssertTrue(reschedule.waitForExistence(timeout: 3))
+        reschedule.tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 5))
+        app.buttons["Oct 22, 2026"].firstMatch.tap()
+        let futureDay = app.buttons["Saturday, October 24"]
+        XCTAssertTrue(futureDay.waitForExistence(timeout: 3))
+        futureDay.tap()
+        app.navigationBars["Edit Appointment"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.navigationBars["Edit Appointment"].buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appointment-review-reschedule"].waitForNonExistence(timeout: 3))
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        XCTAssertTrue(past.label.contains("Scheduled"), past.label)
+        XCTAssertFalse(past.label.contains("Needs review"))
+        let toggle = app.buttons["schedule-review-toggle"]
+        XCTAssertTrue(toggle.label.contains("8"), toggle.label)
+        XCTAssertFalse(row("North Field", in: app).exists)
+        app.terminate()
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertTrue(past.waitForExistence(timeout: 3))
+        XCTAssertTrue(past.label.contains("Scheduled"), past.label)
+        XCTAssertFalse(row("North Field", in: app).exists)
+        capture("Rescheduled work stays above a compact past backlog", in: app)
+    }
+
+    @MainActor
+    func testCountedReviewAndSwipeAtLargestTextInDarkMode() {
+        let app = launch(largestText: true, scenario: "schedule-review")
+        defer { app.terminate() }
+        let toggle = app.buttons["schedule-review-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44)
+        XCTAssertTrue(toggle.label.contains("4"), toggle.label)
+        XCTAssertTrue(row("South Barn", in: app).exists)
+        capture("Counted review summary AX dark", in: app)
+        toggle.tap()
+        let past = row("The Old Barn", in: app)
+        reveal(past, in: app)
+        XCTAssertTrue(past.label.contains("Needs review"), past.label)
+        past.swipeLeft()
+        let reschedule = app.buttons["schedule-review-reschedule-The Old Barn"]
+        XCTAssertTrue(reschedule.waitForExistence(timeout: 3))
+        capture("Native review swipe AX dark", in: app)
+        reschedule.tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 5))
+        app.navigationBars["Edit Appointment"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testPastAppointmentsRemainReviewableAndCancellationPersists() {
+        let app = launchPastAppointments()
+        defer { app.terminate() }
+        let past = row("The Old Barn", in: app)
+        XCTAssertTrue(app.buttons["schedule-review-toggle"].exists)
+        XCTAssertTrue(past.label.contains("2026"), past.label)
+        XCTAssertFalse(app.staticTexts["No upcoming appointments"].exists)
+        XCTAssertFalse(row("Oak Barn", in: app).exists)
+        capture("Past appointments to review light", in: app)
+        openAppointment(past, in: app)
+        XCTAssertTrue(app.buttons["visit-start-action"].label.contains("Record Work"))
+        let reschedule = app.buttons["appointment-review-reschedule"]
+        reveal(reschedule, in: app)
+        reschedule.tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 3))
+        app.navigationBars["Edit Appointment"].buttons["Cancel"].tap()
+        let cancel = app.buttons["appointment-review-cancel"]
+        reveal(cancel, in: app)
+        cancel.tap()
+        let confirmation = app.alerts["Cancel Appointment?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
+        XCTAssertTrue(confirmation.staticTexts[
+            "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
+        ].exists)
+        confirmation.buttons["Cancel"].tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Appointment"].exists)
+        cancel.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
+        confirmation.buttons.matching(identifier: "appointment-cancel-confirmation").firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        XCTAssertTrue(past.waitForNonExistence(timeout: 3))
+        app.terminate()
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertFalse(past.exists)
+        XCTAssertTrue(app.buttons["schedule-review-toggle"].exists)
+    }
+
+    @MainActor
+    func testPastAppointmentRecordWorkResumesAfterRelaunchAndRemovalKeepsWork() {
+        let app = launchPastAppointments()
+        defer { app.terminate() }
+        openAppointment(row("The Old Barn", in: app), in: app)
+        app.buttons["visit-start-action"].tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        app.buttons["visit-close"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        let resume = app.buttons["appointment-review-resume"]
+        reveal(resume, in: app)
+        XCTAssertTrue(resume.isHittable)
+        XCTAssertFalse(app.buttons["visit-start-action"].exists)
+        app.terminate()
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        let past = row("The Old Barn", in: app)
+        reveal(past, in: app)
+        XCTAssertTrue(past.label.contains("In Progress"), past.label)
+        openAppointment(past, in: app)
+        reveal(resume, in: app)
+        resume.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        app.buttons["visit-close"].tap()
+        let cancel = app.buttons["appointment-review-cancel"]
+        reveal(cancel, in: app)
+        cancel.tap()
+        let confirmation = app.alerts["Cancel Appointment?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
+        confirmation.buttons.matching(identifier: "appointment-cancel-confirmation").firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        app.openBusinessRoot()
+        let recordedWork = app.buttons["business-recorded-work"]
+        reveal(recordedWork, in: app)
+        recordedWork.tap()
+        XCTAssertTrue(app.navigationBars["Recorded Work"].waitForExistence(timeout: 5))
+        let kept = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "business-completed-visit-", "The Old Barn"
+        )).firstMatch
+        reveal(kept, in: app)
+        XCTAssertTrue(kept.label.contains("In Progress"), kept.label)
+        capture("Cancelled appointment keeps recorded work", in: app)
+        kept.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testPastReviewAtLargestTextInDarkModeKeepsRecoveryActionsReachable() {
+        let app = launchPastAppointments(largestText: true)
+        defer { app.terminate() }
+        let past = row("The Old Barn", in: app)
+        reveal(past, in: app)
+        XCTAssertTrue(past.label.contains("2026"), past.label)
+        capture("Past review AX dark", in: app)
+        openAppointment(past, in: app)
+        let record = app.buttons["visit-start-action"]
+        reveal(record, in: app)
+        XCTAssertGreaterThanOrEqual(record.frame.height, 44)
+        let reschedule = app.buttons["appointment-review-reschedule"]
+        reveal(reschedule, in: app)
+        XCTAssertGreaterThanOrEqual(reschedule.frame.height, 44)
+        let cancel = app.buttons["appointment-review-cancel"]
+        reveal(cancel, in: app)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44)
+        capture("Past appointment recovery actions AX dark", in: app)
+    }
+
+    @MainActor
+    private func launchPastAppointments(largestText: Bool = false) -> XCUIApplication {
+        let app = launch(largestText: largestText)
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-23T18:00:00Z"
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    @MainActor
     func testCreatingFromCompletedShowsScheduledAndClearsOnlyItsFilter() {
         let app = launch()
         defer { app.terminate() }
@@ -17,7 +298,7 @@ final class ScheduleRowUITests: XCTestCase {
         let filterOption = app.buttons["Full Set"].firstMatch
         filterOption.tap()
         XCTAssertTrue(filterOption.waitForNonExistence(timeout: 3))
-        tabs.buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         XCTAssertTrue(row("Oak Barn", in: app).waitForExistence(timeout: 3))
         app.buttons["Schedule Appointment"].tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 3))
@@ -98,7 +379,7 @@ final class ScheduleRowUITests: XCTestCase {
     func testDeletingCompletedAppointmentKeepsRecordedWork() {
         let app = launch()
         defer { app.terminate() }
-        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         let completed = row("Oak Barn", in: app)
         reveal(completed, in: app)
         openAppointment(completed, in: app)
@@ -192,7 +473,6 @@ final class ScheduleRowUITests: XCTestCase {
     func testServiceFiltersRemainIndependentAcrossStatusTabs() {
         let app = launch()
         defer { app.terminate() }
-        let tabs = app.segmentedControls["schedule-status-tabs"]
         app.buttons["schedule-service-filter"].tap()
         app.buttons["Full Set"].firstMatch.tap()
         XCTAssertFalse(row("The Old Barn", in: app).exists)
@@ -200,7 +480,7 @@ final class ScheduleRowUITests: XCTestCase {
         reveal(planned, in: app)
         XCTAssertTrue(planned.exists)
         capture("Scheduled service filter", in: app)
-        tabs.buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         let completed = row("Oak Barn", in: app)
         reveal(completed, in: app)
         XCTAssertTrue(completed.label.contains("Completed"))
@@ -208,7 +488,7 @@ final class ScheduleRowUITests: XCTestCase {
         app.buttons["Trim"].firstMatch.tap()
         XCTAssertTrue(completed.waitForExistence(timeout: 3))
         capture("Completed actual-service filter", in: app)
-        tabs.buttons["Scheduled"].tap()
+        selectScope("Scheduled", in: app)
         XCTAssertFalse(row("The Old Barn", in: app).exists)
         reveal(planned, in: app)
         XCTAssertTrue(planned.exists)
@@ -252,7 +532,7 @@ final class ScheduleRowUITests: XCTestCase {
         app.navigationBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         XCTAssertTrue(active.waitForNonExistence(timeout: 3))
-        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         reveal(active, in: app)
         XCTAssertTrue(active.label.contains("Completed"), active.label)
         capture("Live completion moves Schedule row to Completed", in: app)
@@ -262,7 +542,7 @@ final class ScheduleRowUITests: XCTestCase {
     private func verifyCompletedOriginalPlan(largestText: Bool) {
         let app = launch(largestText: largestText)
         defer { app.terminate() }
-        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         let completed = row("Oak Barn", in: app)
         reveal(completed, in: app)
         XCTAssertTrue(completed.label.contains("Completed"))
@@ -286,7 +566,7 @@ final class ScheduleRowUITests: XCTestCase {
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()
         app.selectFarrierFlowTab("Schedule")
-        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         let saved = row("Oak Barn", in: app)
         reveal(saved, in: app)
         XCTAssertFalse(saved.label.contains("Planned Services"))
@@ -295,6 +575,21 @@ final class ScheduleRowUITests: XCTestCase {
         original.tap()
         XCTAssertTrue(plan.waitForExistence(timeout: 3))
         XCTAssertTrue(plan.label.contains("Trim"))
+    }
+
+    @MainActor
+    private func selectScope(_ title: String, in app: XCUIApplication) {
+        let segment = app.segmentedControls["schedule-status-tabs"].buttons[title]
+        XCTAssertTrue(segment.waitForExistence(timeout: 3))
+        for _ in 0..<2 {
+            if segment.isSelected { return }
+            segment.press(forDuration: 0.1)
+            let selected = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "selected == true"), object: segment
+            )
+            if XCTWaiter.wait(for: [selected], timeout: 2) == .completed { return }
+        }
+        XCTAssertTrue(segment.isSelected, app.debugDescription)
     }
 
     @MainActor
@@ -324,13 +619,13 @@ final class ScheduleRowUITests: XCTestCase {
         let active = row("East Barn", in: app)
         reveal(active, in: app)
         XCTAssertTrue(active.label.contains("In Progress"), active.label)
-        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        selectScope("Completed", in: app)
         let completed = row("Oak Barn", in: app)
         reveal(completed, in: app)
         XCTAssertTrue(completed.label.contains("Completed"), completed.label)
         XCTAssertFalse(completed.label.contains("Planned Services"), completed.label)
         capture("Schedule active and completed work", in: app)
-        app.segmentedControls["schedule-status-tabs"].buttons["Scheduled"].tap()
+        selectScope("Scheduled", in: app)
         if allRows {
             for name in ["South Barn", "Meadow Barn", "The Long Meadow Equestrian Service Location", "Hill Barn", "West Barn"] {
                 let appointment = row(name, in: app)
@@ -342,11 +637,11 @@ final class ScheduleRowUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false) -> XCUIApplication {
+    private func launch(largestText: Bool = false, scenario: String = "schedule-rows") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "ScheduleRows-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "schedule-rows"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-22T18:00:00Z"
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

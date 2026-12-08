@@ -5,6 +5,8 @@ struct AppointmentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(\.analyticsClient) private var analyticsClient
@@ -16,16 +18,22 @@ struct AppointmentDetailView: View {
     @State private var didDeleteScheduledVisit = false
     @State private var pendingCompletedVisitID: PersistentIdentifier?
     @State private var nextAppointmentVisitID: PersistentIdentifier?
+    // Day changes must refresh actions even when the saved appointment is unchanged.
+    @State private var reviewBoundary = Date.distantPast
+    @State private var didPerformInitialAction = false
 
     let appointmentID: PersistentIdentifier
     private let onVisitCompleted: (() -> Void)?
+    private let initialAction: AppointmentDetailAction?
 
     init(
         appointmentID: PersistentIdentifier,
+        initialAction: AppointmentDetailAction? = nil,
         onVisitCompleted: (() -> Void)? = nil
     ) {
         self.appointmentID = appointmentID
         self.onVisitCompleted = onVisitCompleted
+        self.initialAction = initialAction
     }
 
     var body: some View {
@@ -37,7 +45,7 @@ struct AppointmentDetailView: View {
                             startDate: detail.startDate,
                             serviceLocation: detail.barnName
                                 ?? String(localized: "Unavailable", locale: locale),
-                            status: AppointmentDisplayStatus(visit: detail.visit)
+                            status: AppointmentDisplayStatus(visit: detail.visit, requiresReview: requiresReview(detail))
                         )
                     }
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -73,7 +81,7 @@ struct AppointmentDetailView: View {
                                 )
                             } label: {
                                 AppointmentActionLabel(
-                                    title: "Start Visit",
+                                    title: requiresReview(detail) ? "Record Work" : "Start Visit",
                                     systemImage: "arrow.right"
                                 )
                             }
@@ -91,6 +99,32 @@ struct AppointmentDetailView: View {
                         )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                    }
+
+                    if requiresReview(detail), subscription.allowsMutations {
+                        Section {
+                            if let visit = detail.visit {
+                                Button("Resume Visit") {
+                                    guard subscription.allowsMutations else { return }
+                                    model.present(visitID: visit.id, completedAt: visit.completedAt)
+                                }
+                                .accessibilityIdentifier("appointment-review-resume")
+                            }
+                            Button("Reschedule") {
+                                showsEditor = true
+                            }
+                            .accessibilityIdentifier("appointment-review-reschedule")
+                            Button("Cancel Appointment", role: .destructive) {
+                                showsDeleteConfirmation = true
+                            }
+                            .foregroundStyle(ColorTokens.destructive)
+                            .accessibilityIdentifier("appointment-review-cancel")
+                        } header: {
+                            Text("Review Appointment").recordSectionHeading()
+                        } footer: {
+                            Text("This appointment is from a previous day and has no completed visit. Choose what to do next.")
+                        }
+                        .listRowBackground(ColorTokens.recordSurface)
                     }
 
                     if hasSupplementalDetails(detail) {
@@ -211,7 +245,7 @@ struct AppointmentDetailView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        if let visit = detail.visit, visit.completedAt == nil {
+                        if let visit = detail.visit, visit.completedAt == nil, !requiresReview(detail) {
                             Button(subscription.allowsMutations ? "Resume Visit" : "View Visit") {
                                 if !subscription.allowsMutations {
                                     model.visitPresentation = .detail(visit.id)
@@ -236,7 +270,7 @@ struct AppointmentDetailView: View {
                                 Divider()
 
                                 Button(
-                                    "Delete Appointment",
+                                    requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
                                     systemImage: "trash",
                                     role: .destructive
                                 ) {
@@ -260,8 +294,9 @@ struct AppointmentDetailView: View {
                 }
                 .recordDeletionConfirmation(
                     .appointment(appointmentID), isPresented: $showsDeleteConfirmation,
-                    title: "Delete Appointment?", confirmationTitle: "Delete Appointment",
-                    accessibilityPrefix: "appointment-delete", alert: $model.alert
+                    title: requiresReview(detail) ? "Cancel Appointment?" : "Delete Appointment?",
+                    confirmationTitle: requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
+                    accessibilityPrefix: requiresReview(detail) ? "appointment-cancel" : "appointment-delete", alert: $model.alert
                 ) { dismiss() }
             } else {
                 ContentUnavailableView(
@@ -271,6 +306,23 @@ struct AppointmentDetailView: View {
             }
         }
         .onAppear(perform: reload)
+        .task {
+            guard !didPerformInitialAction, let initialAction else { return }
+            didPerformInitialAction = true
+            reload()
+            guard subscription.allowsMutations, let detail = model.detail else { return }
+            switch initialAction {
+            case .recordWork:
+                model.recordOrResumeVisit(now: appClock.now(), in: context.container, analyticsClient: analyticsClient)
+            case .reschedule:
+                if detail.visit?.completedAt == nil { showsEditor = true }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+        .onChange(of: calendar) { _, _ in reload() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            reload()
+        }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in reload() }
         .sheet(item: editorPresentation, onDismiss: handleVisitEditorDismissal) { presentation in
             if case let .editor(visitID) = presentation {
@@ -305,7 +357,13 @@ struct AppointmentDetailView: View {
             Alert(title: Text($0.title), message: Text($0.message))
         }
     }
+
+    private func requiresReview(_ detail: AppointmentDetail) -> Bool {
+        detail.visit?.completedAt == nil && detail.startDate < reviewBoundary
+    }
+
     private func reload() {
+        reviewBoundary = CalendarRules.scheduleBoundary(now: appClock.now(), calendar: calendar)
         // Editor saves can publish before its deletion callback. Refresh or
         // leave this detail after the editor closes.
         guard !didDeleteScheduledVisit, model.editorPresentation == nil else { return }
@@ -442,12 +500,13 @@ private struct AppointmentSummaryHeader: View {
 
 private enum AppointmentDisplayStatus {
     case scheduled
+    case needsReview
     case inProgress
     case completed
 
-    init(visit: AppointmentDetail.Visit?) {
+    init(visit: AppointmentDetail.Visit?, requiresReview: Bool) {
         guard let visit else {
-            self = .scheduled
+            self = requiresReview ? .needsReview : .scheduled
             return
         }
         self = visit.completedAt == nil ? .inProgress : .completed
@@ -456,6 +515,7 @@ private enum AppointmentDisplayStatus {
     var title: LocalizedStringResource {
         switch self {
         case .scheduled: "Scheduled"
+        case .needsReview: "Needs review"
         case .inProgress: "In Progress"
         case .completed: "Completed"
         }
@@ -463,7 +523,7 @@ private enum AppointmentDisplayStatus {
 
     var tone: StatusTone {
         switch self {
-        case .scheduled: .neutral
+        case .scheduled, .needsReview: .neutral
         case .inProgress: .active
         case .completed: .success
         }

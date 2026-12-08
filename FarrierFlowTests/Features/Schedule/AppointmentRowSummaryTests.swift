@@ -62,6 +62,21 @@ struct AppointmentRowSummaryTests {
     }
 
     @Test
+    func reviewDisplayUsesTheLocalBoundaryWithoutOverridingSavedVisitState() throws {
+        let fixture = try makeFixture(horseCount: 1)
+        let boundary = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        fixture.appointment.startDate = boundary.addingTimeInterval(-1)
+        #expect(AppointmentRowSummary(appointment: fixture.appointment, reviewBoundary: boundary).state == .needsReview)
+        fixture.appointment.startDate = boundary
+        #expect(AppointmentRowSummary(appointment: fixture.appointment, reviewBoundary: boundary).state == .scheduled)
+        fixture.appointment.startDate = boundary.addingTimeInterval(-1)
+        let visit = ModelFixtures.makeVisit(appointment: fixture.appointment, in: fixture.context)
+        #expect(AppointmentRowSummary(appointment: fixture.appointment, reviewBoundary: boundary).state == .inProgress)
+        visit.completedAt = .now
+        #expect(AppointmentRowSummary(appointment: fixture.appointment, reviewBoundary: boundary).state == .completed)
+    }
+
+    @Test
     func completedSummaryHidesPlanWithoutChangingPlanDefaultsOrActualWorkDates() throws {
         let fixture = try makeFixture(horseCount: 1)
         let usual = ModelFixtures.makeService(name: "Usual Shoeing", in: fixture.context)

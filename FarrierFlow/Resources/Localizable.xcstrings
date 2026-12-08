@@ -562,6 +562,33 @@
     "Annual" : {
 
     },
+    "Cancel Appointment" : {
+      "comment" : "Explicitly removes the appointment from Schedule; recorded history is preserved."
+    },
+    "Cancel Appointment?" : {
+      "comment" : "Confirmation before explicitly removing a past unresolved appointment."
+    },
+    "Needs review" : {
+      "comment" : "Neutral display status for a past appointment without a saved visit; does not infer a no-show."
+    },
+    "Past appointments to review" : {
+      "comment" : "Schedule section for appointments dated before today without a completed visit."
+    },
+    "Past appointments to review · %lld" : {
+      "comment" : "Counted disclosure label for the appointments in the current filtered past-review list."
+    },
+    "Record Work" : {
+      "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
+    },
+    "Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically." : {
+      "comment" : "Explains the manually resolved past-appointment review section."
+    },
+    "Reschedule" : {
+      "comment" : "Opens the existing appointment editor so the farrier can choose a new date and time."
+    },
+    "Review Appointment" : {
+      "comment" : "Heading for recovery actions on a past unresolved appointment."
+    },
     "another Service Location" : {
       "comment" : "Fallback current location used in a next-Appointment moved-Horse explanation."
     },
@@ -5107,6 +5134,9 @@
           }
         }
       }
+    },
+    "This appointment is from a previous day and has no completed visit. Choose what to do next." : {
+      "comment" : "Neutral explanation that does not infer a no-show or completion."
     },
     "This clears the recorded payment and marks the invoice as unpaid." : {
       "localizations" : {

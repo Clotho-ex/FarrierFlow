@@ -4,12 +4,14 @@ import SwiftData
 struct AppointmentRowSummary {
     enum State: Equatable {
         case scheduled
+        case needsReview
         case inProgress
         case completed
 
         var title: LocalizedStringResource {
             switch self {
             case .scheduled: "Scheduled"
+            case .needsReview: "Needs review"
             case .inProgress: "In Progress"
             case .completed: "Completed"
             }
@@ -21,11 +23,11 @@ struct AppointmentRowSummary {
     let plannedServices: String?
     let state: State
 
-    init(appointment: Appointment) {
+    init(appointment: Appointment, reviewBoundary: Date? = nil) {
         barnName = appointment.barn?.name ?? String(localized: "Service location unavailable")
         state = appointment.visit.map {
             $0.completedAt == nil ? .inProgress : .completed
-        } ?? .scheduled
+        } ?? (reviewBoundary.map { appointment.startDate < $0 } == true ? .needsReview : .scheduled)
 
         let memberships = appointment.appointmentHorses
         let horses = memberships.compactMap(\.horse)
