@@ -346,7 +346,11 @@ the existing subscription boundary.
   through their owning features.
 - Schedule owns appointment lists, appointment detail, appointment creation,
   appointment editing, next-appointment suggestion rules, current-graph
-  projection, the transient assistant, and its immutable editor seed.
+  projection, the transient assistant, and its immutable editor seed. Its unbooked
+  follow-up projection derives overdue and next-seven-day suggestions from each
+  horse’s latest completed serviced work and current interval, excluding unfinished
+  bookings/work. The optional seed reference is rechecked against fresh persisted
+  work and bookings before the ordinary editor saves; no reminder state is stored.
 - Visits owns Visit start, in-progress editing, progress saving, completion,
   correction, detail presentation, and Visit-specific validation.
 - Photographs owns camera and picker ingestion, normalization, file storage,

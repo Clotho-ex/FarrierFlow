@@ -11,6 +11,7 @@ struct ScheduleView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var path = NavigationPath()
     @State private var model = ScheduleModel()
+    @State private var followUps = UnbookedFollowUpsModel()
     @State private var showsEditor = false
     @State private var scope = ScheduleScope.scheduled
     @State private var scheduledServiceID: PersistentIdentifier?
@@ -29,7 +30,7 @@ struct ScheduleView: View {
                 .padding(.horizontal, SpacingTokens.standard)
                 .padding(.vertical, SpacingTokens.compact)
                 .accessibilityIdentifier("schedule-status-tabs")
-                if model.sections.isEmpty {
+                if model.sections.isEmpty && !showsFollowUps {
                     ContentUnavailableView {
                         Label {
                             if selectedServiceID != nil { Text("No Matching Appointments") }
@@ -44,6 +45,32 @@ struct ScheduleView: View {
                     }
                 } else {
                     List {
+                        if showsFollowUps {
+                            Section {
+                                NavigationLink(value: ScheduleRoute.unbookedFollowUps) {
+                                    if followUps.hasLoadFailure {
+                                        Text("Follow-ups Unavailable")
+                                    } else {
+                                        Text("Due soon / not booked · \(followUps.rows.count)")
+                                            .monospacedDigit()
+                                    }
+                                }
+                                .accessibilityIdentifier("schedule-unbooked-follow-ups")
+                            }
+                            .listRowBackground(ColorTokens.surface)
+                        }
+                        if model.sections.isEmpty {
+                            Section {
+                                if selectedServiceID == nil {
+                                    Text("No upcoming appointments. Use + to schedule work, or review unbooked follow-ups.")
+                                        .foregroundStyle(ColorTokens.textSecondary)
+                                } else {
+                                    Text("No Matching Appointments")
+                                        .foregroundStyle(ColorTokens.textSecondary)
+                                }
+                            }
+                            .listRowBackground(ColorTokens.surface)
+                        }
                         if !model.reviewSections.isEmpty {
                             Section {
                                 DisclosureGroup(isExpanded: reviewIsExpanded) {
@@ -110,6 +137,8 @@ struct ScheduleView: View {
             }
             .navigationDestination(for: ScheduleRoute.self) { route in
                 switch route {
+                case .unbookedFollowUps:
+                    UnbookedFollowUpsView()
                 case .detail(let id):
                     AppointmentDetailView(appointmentID: id)
                 case .recordWork(let id):
@@ -179,6 +208,10 @@ struct ScheduleView: View {
         }
     }
 
+    private var showsFollowUps: Bool {
+        scope == .scheduled && (followUps.hasLoadFailure || !followUps.rows.isEmpty)
+    }
+
     private var reviewIsExpanded: Binding<Bool> {
         Binding(
             get: { reviewExpansionOverride ?? model.currentSections.isEmpty },
@@ -213,6 +246,7 @@ struct ScheduleView: View {
 
     private func reload() {
         let now = appClock.now()
+        if scope == .scheduled { followUps.load(in: context, now: now, calendar: calendar) }
         nextDay = CalendarRules.dayInterval(containing: now, calendar: calendar).end
         model.load(in: context, now: now, calendar: calendar,
                    scope: scope, serviceID: selectedServiceID)

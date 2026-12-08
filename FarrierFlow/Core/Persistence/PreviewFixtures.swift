@@ -225,6 +225,8 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
+        case .unbookedFollowUps:
+            try seedUnbookedFollowUps(in: container, now: now, calendar: calendar)
         case .scheduleReview:
             try seedScheduleRows(in: container, now: now, calendar: calendar, includesPastAppointments: true)
         case .ownerSetup:
@@ -593,6 +595,39 @@ enum UITestFixtures {
             startedAt: appointments[4].startDate,
             in: container
         )
+    }
+
+    private static func seedUnbookedFollowUps(
+        in container: ModelContainer, now: Date, calendar: Calendar
+    ) throws {
+        let context = container.mainContext
+        guard try context.fetchCount(FetchDescriptor<Client>()) == 0 else { return }
+        try seedOwnerIdentity(in: container)
+        let client = Client(name: "Casey Morgan")
+        let barn = Barn(name: "North Field")
+        let service = Service(name: "Trim", defaultAmountMinorUnits: 5_000)
+        context.insert(client)
+        context.insert(barn)
+        context.insert(service)
+        for (name, dueInDays) in [("Peanut", -5), ("Thunder", 3), ("Willow", 7), ("Later", 8), ("Booked", 1)] {
+            let horse = Horse(name: name, client: client, currentBarn: barn)
+            context.insert(horse)
+            let start = calendar.date(byAdding: .day, value: dueInDays - 42, to: now) ?? now
+            let appointment = makeAppointment(startDate: start, barn: barn, horses: [horse], in: context)
+            let visit = Visit(startedAt: start, completedAt: start.addingTimeInterval(3_600),
+                serviceLocationNameSnapshot: barn.name, appointment: appointment, barn: barn)
+            context.insert(visit)
+            appointment.visit = visit
+            let member = VisitHorse(outcomeRawValue: VisitOutcome.serviced.rawValue, visit: visit, horse: horse)
+            context.insert(member)
+            let item = WorkItem(serviceNameSnapshot: service.name, amountMinorUnits: service.defaultAmountMinorUnits,
+                currencyCode: service.currencyCode, service: service, visitHorse: member)
+            context.insert(item)
+            if name == "Booked" {
+                _ = makeAppointment(startDate: now, barn: barn, horses: [horse], in: context)
+            }
+        }
+        try DomainGraphValidator.save(context)
     }
 
     private static func seedNextAppointment(

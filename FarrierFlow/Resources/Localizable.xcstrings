@@ -562,20 +562,110 @@
     "Annual" : {
 
     },
+    "Based on completed services and saved intervals. Horses with unfinished appointments or visits are excluded." : {
+      "comment" : "Explains follow-up eligibility; no automatic booking."
+    },
     "Cancel Appointment" : {
       "comment" : "Explicitly removes the appointment from Schedule; recorded history is preserved."
     },
     "Cancel Appointment?" : {
       "comment" : "Confirmation before explicitly removing a past unresolved appointment."
     },
+    "Due in %lld days" : {
+      "comment" : "Calendar days until the suggested unbooked follow-up date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Due in %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Due in %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Due soon / not booked" : {
+      "comment" : "Title for unbooked horse follow-ups suggested by completed work and saved intervals."
+    },
+    "Due soon / not booked · %lld" : {
+      "comment" : "Schedule entry; argument is the count of unbooked horse follow-ups."
+    },
+    "Due within seven days" : {
+      "comment" : "Follow-up section for today through seven calendar days ahead."
+    },
+    "Every %lld weeks" : {
+      "comment" : "Horse’s current saved appointment interval in weeks."
+    },
+    "Follow-up Unavailable" : {
+      "comment" : "Selected horse is no longer eligible for this follow-up."
+    },
+    "Follow-ups Unavailable" : {
+      "comment" : "Follow-up discovery failed to verify current work and bookings."
+    },
+    "Last serviced %@ · every %lld weeks" : {
+      "comment" : "Compact follow-up context: localized last service date, then the saved interval in weeks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last serviced %1$@ · every %2$lld week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last serviced %1$@ · every %2$lld weeks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Last serviced: %@" : {
+      "comment" : "Date of the latest completed serviced visit, localized by SwiftUI."
+    },
     "Needs review" : {
       "comment" : "Neutral display status for a past appointment without a saved visit; does not infer a no-show."
+    },
+    "No Unbooked Follow-ups" : {
+      "comment" : "Empty follow-up list title."
+    },
+    "No horses with completed service history have an unbooked follow-up suggested through the next seven days." : {
+      "comment" : "Empty follow-up list explanation; includes past dates and today through seven days ahead."
+    },
+    "No upcoming appointments. Use + to schedule work, or review unbooked follow-ups." : {
+      "comment" : "Schedule empty state when unbooked follow-ups are available."
+    },
+    "Opens an editable appointment draft. Nothing is booked until you save." : {
+      "comment" : "Accessibility hint for a follow-up booking row."
+    },
+    "Original suggestion: %@" : {
+      "comment" : "Original suggested date and time, retained when a past suggestion opens a draft with a new proposed start."
     },
     "Past appointments to review" : {
       "comment" : "Schedule section for appointments dated before today without a completed visit."
     },
     "Past appointments to review · %lld" : {
       "comment" : "Counted disclosure label for the appointments in the current filtered past-review list."
+    },
+    "Past suggested dates" : {
+      "comment" : "Follow-up section for dates before today."
     },
     "Record Work" : {
       "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
@@ -588,6 +678,51 @@
     },
     "Review Appointment" : {
       "comment" : "Heading for recovery actions on a past unresolved appointment."
+    },
+    "Review This Follow-up" : {
+      "comment" : "Follow-up draft failed its fresh eligibility check at save."
+    },
+    "Suggested %lld days ago" : {
+      "comment" : "Calendar days before today for an unbooked follow-up. Keep the exact suggestion date beside this label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Suggested %lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Suggested %lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Suggested today" : {
+      "comment" : "The suggested follow-up falls on today in the current calendar, even if its clock time has passed."
+    },
+    "Suggested: %@" : {
+      "comment" : "Suggested follow-up date, localized by SwiftUI."
+    },
+    "The current work and bookings couldn’t be verified." : {
+      "comment" : "Follow-up load failure; Retry is available."
+    },
+    "The original suggestion has passed. Review the new appointment start above before saving." : {
+      "comment" : "Explains the proposed replacement start for a past follow-up. The original date remains visible and the farrier can edit the new start."
+    },
+    "This horse’s work or booking has changed. Review the updated follow-ups before scheduling." : {
+      "comment" : "Follow-up selection was refreshed before opening an editor."
+    },
+    "This horse’s work, interval, location or booking has changed. Your draft is still here. Close it and review the updated follow-ups before scheduling." : {
+      "comment" : "Save-time follow-up conflict; draft retained."
     },
     "another Service Location" : {
       "comment" : "Fallback current location used in a next-Appointment moved-Horse explanation."

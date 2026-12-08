@@ -60,7 +60,15 @@ struct AppointmentEditorView: View {
                         selection: $model.draft.startDate,
                         displayedComponents: [.date, .hourAndMinute]
                     )
-                    if model.hasFollowUpSuggestion {
+                    if let original = model.originalFollowUpSuggestion {
+                        Text("Original suggestion: \(original, format: .dateTime.day().month().year().hour().minute())")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .accessibilityIdentifier("appointment-original-follow-up-date")
+                        Text("The original suggestion has passed. Review the new appointment start above before saving.")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                    } else if model.hasFollowUpSuggestion {
                         Text(
                             "Suggested start based on the horses’ appointment intervals. You can change it."
                         )

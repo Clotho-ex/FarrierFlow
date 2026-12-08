@@ -92,7 +92,16 @@ final class AppointmentEditorModel {
     let appointmentID: PersistentIdentifier?
     let hasFollowUpSuggestion: Bool
     private let isNextAppointmentAssisted: Bool
+    private let unbookedFollowUp: UnbookedFollowUpReference?
+    private let originalSuggestedStart: Date?
     var alert: FeatureAlert?
+
+    var originalFollowUpSuggestion: Date? {
+        guard let unbookedFollowUp,
+              draft.selectedHorseIDs.contains(unbookedFollowUp.horseID),
+              draft.barnID == unbookedFollowUp.barnID else { return nil }
+        return originalSuggestedStart
+    }
 
     var canSave: Bool {
         loadState == .loaded && saveRequirement == nil
@@ -137,6 +146,8 @@ final class AppointmentEditorModel {
         appointmentID = appointment?.persistentModelID
         hasFollowUpSuggestion = seed?.hasFollowUpSuggestion ?? false
         isNextAppointmentAssisted = seed != nil
+        unbookedFollowUp = seed?.unbookedFollowUp
+        originalSuggestedStart = seed?.originalSuggestedStart
         draft = AppointmentDraft(
             barnID: appointment?.barn?.persistentModelID ?? seed?.barnID,
             startDate: appointment?.startDate
@@ -266,6 +277,19 @@ final class AppointmentEditorModel {
         in context: ModelContext,
         analyticsClient: any AnalyticsClient = NoOpAnalyticsClient()
     ) -> PersistentIdentifier? {
+        if appointmentID == nil, let unbookedFollowUp,
+           draft.selectedHorseIDs.contains(unbookedFollowUp.horseID) {
+            do {
+                guard try UnbookedFollowUpRules.isCurrent(unbookedFollowUp,
+                    in: context.container, calendar: calendar) else {
+                    throw DraftSaveError.changedSinceEditing
+                }
+            } catch {
+                alert = FeatureAlert(title: "Review This Follow-up",
+                    message: "This horse’s work, interval, location or booking has changed. Your draft is still here. Close it and review the updated follow-ups before scheduling.")
+                return nil
+            }
+        }
         if let originalDraft, let appointmentID {
             do {
                 guard let current = try ModelContext(context.container).existingModel(Appointment.self, for: appointmentID) else {
