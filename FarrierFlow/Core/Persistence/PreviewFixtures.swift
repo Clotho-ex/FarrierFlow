@@ -225,6 +225,8 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
+        case .appointmentMessages:
+            try seedAppointmentMessages(in: container, now: now)
         case .unbookedFollowUps:
             try seedUnbookedFollowUps(in: container, now: now, calendar: calendar)
         case .scheduleReview:
@@ -595,6 +597,26 @@ enum UITestFixtures {
             startedAt: appointments[4].startDate,
             in: container
         )
+    }
+
+    private static func seedAppointmentMessages(in container: ModelContainer, now: Date) throws {
+        let context = container.mainContext
+        guard try context.fetchCount(FetchDescriptor<Client>()) == 0 else { return }
+        try seedOwnerIdentity(in: container)
+        let alex = Client(name: "Alex Carter", phone: "+15550101001", email: "alex@example.test", notes: "CLIENT_SECRET")
+        let casey = Client(name: "Casey Morgan", phone: "+15550101002")
+        let barn = Barn(name: "North Field", address: "100 Test Lane", contactNotes: "ARRIVAL_NOTE")
+        context.insert(alex)
+        context.insert(casey)
+        context.insert(barn)
+        let horses = [("Milo", alex), ("Peanut", alex), ("Willow", casey)].map {
+            let horse = Horse(name: $0.0, safetyNotes: "SAFETY_SECRET", client: $0.1, currentBarn: barn)
+            context.insert(horse)
+            return horse
+        }
+        let appointment = makeAppointment(startDate: now.addingTimeInterval(1800), barn: barn, horses: horses, in: context)
+        appointment.notes = "APPOINTMENT_NOTE"
+        try DomainGraphValidator.save(context)
     }
 
     private static func seedUnbookedFollowUps(

@@ -351,6 +351,11 @@ the existing subscription boundary.
   horse’s latest completed serviced work and current interval, excluding unfinished
   bookings/work. The optional seed reference is rechecked against fresh persisted
   work and bookings before the ordinary editor saves; no reminder state is stored.
+  Schedule also owns transient appointment-message drafts, recipient/horse scoping,
+  optional note inclusion and a pushed message-preparation screen with manual
+  text/email/share handoff. A scoped native-back guard protects edited text. Native email uses
+  escaped HTML; the default-email-app fallback uses an encoded plain-text mailto. Fresh reads
+  prevent handing off an outdated draft; no delivery status or message history is stored.
 - Visits owns Visit start, in-progress editing, progress saving, completion,
   correction, detail presentation, and Visit-specific validation.
 - Photographs owns camera and picker ingestion, normalization, file storage,

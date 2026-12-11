@@ -191,6 +191,7 @@ enum UITestScenario: String {
     case scheduleRows = "schedule-rows"
     case scheduleReview = "schedule-review"
     case unbookedFollowUps = "unbooked-follow-ups"
+    case appointmentMessages = "appointment-messages"
     case ownerSetup = "owner-setup"
 }
 

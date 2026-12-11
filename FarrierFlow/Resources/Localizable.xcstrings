@@ -1,6 +1,270 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Back": {
+      "comment": "Appointment message action or delivery guidance.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "Set up an email app or use Other Apps. Your text is still here.": {
+      "comment": "Appointment message action or delivery guidance.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Set up an email app or use Other Apps. Your text is still here."
+          }
+        }
+      }
+    },
+    "Use Other Apps to choose another messaging app.": {
+      "comment": "Appointment message action or delivery guidance.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Use Other Apps to choose another messaging app."
+          }
+        }
+      }
+    },
+    "Create Message": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Create Message"
+          }
+        }
+      }
+    },
+    "Other Apps": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Other Apps"
+          }
+        }
+      }
+    },
+    "Template": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Template"
+          }
+        }
+      }
+    },
+    "To": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "To"
+          }
+        }
+      }
+    },
+    "Update Message": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Update Message"
+          }
+        }
+      }
+    },
+    "Written for": {
+      "comment": "Appointment message preparation screen control or retained-recipient context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Written for"
+          }
+        }
+      }
+    },
+    "Appointment confirmation — %@": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Appointment confirmation — %@"
+          }
+        }
+      }
+    },
+    "Appointment preparation — %@": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Appointment preparation — %@"
+          }
+        }
+      }
+    },
+    "Confirming our appointment.": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Confirming our appointment."
+          }
+        }
+      }
+    },
+    "Date:": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Date:"
+          }
+        }
+      }
+    },
+    "ETA:": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "ETA:"
+          }
+        }
+      }
+    },
+    "Email Not Sent": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Email Not Sent"
+          }
+        }
+      }
+    },
+    "Email Unavailable": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Email Unavailable"
+          }
+        }
+      }
+    },
+    "For our appointment, please have the horses ready.": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "For our appointment, please have the horses ready."
+          }
+        }
+      }
+    },
+    "Horses:": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Horses:"
+          }
+        }
+      }
+    },
+    "Location:": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Location:"
+          }
+        }
+      }
+    },
+    "Review the recipient before sending.": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Review the recipient before sending."
+          }
+        }
+      }
+    },
+    "Running late for our appointment.": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Running late for our appointment."
+          }
+        }
+      }
+    },
+    "Running late — %@": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Running late — %@"
+          }
+        }
+      }
+    },
+    "Set up an email app or use Share Draft. Your text is still here.": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Set up an email app or use Share Draft. Your text is still here."
+          }
+        }
+      }
+    },
+    "Text Message": {
+      "comment": "Appointment message delivery or formatted draft text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Text Message"
+          }
+        }
+      }
+    },
     "%@ · %@" : {
       "comment" : "Horse count followed by appointment status in a Today stop’s metadata.",
       "localizations" : {
@@ -200,6 +464,17 @@
         }
       }
     },
+    "%lld min" : {
+      "comment" : "Visible arrival shortcut below “Arrive in”. The number is 15, 30 or 60 minutes from the current time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld min"
+          }
+        }
+      }
+    },
     "%lld minutes" : {
 
     },
@@ -246,6 +521,17 @@
     "%lld photos" : {
       "comment" : "A label showing the number of photos. The argument is the number of photos.",
       "isCommentAutoGenerated" : true
+    },
+    "%lld selected" : {
+      "comment" : "Selected horse count in the collapsed appointment-message horse selector.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld selected"
+          }
+        }
+      }
     },
     "%lld service locations" : {
       "comment" : "A pluralized string describing the number of service locations. The argument is the number of service locations.",
@@ -522,6 +808,9 @@
     "Address" : {
 
     },
+    "Address: %@" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
     "All done for today" : {
       "comment" : "Today state when all appointments scheduled for the local day have completed visits."
     },
@@ -562,6 +851,51 @@
     "Annual" : {
 
     },
+    "Appointment Changed" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Appointment Message" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Appointment changed." : {
+      "comment" : "Short message editor notice above the explicit reload action.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Appointment changed."
+          }
+        }
+      }
+    },
+    "Appointment notes:\n%@" : {
+      "comment" : "Optional appointment notes, included only after the farrier opts in."
+    },
+    "Arrival notes:\n%@" : {
+      "comment" : "Optional arrival notes, included only after the farrier opts in."
+    },
+    "Arrive in" : {
+      "comment" : "Label above shortcuts that set an estimated arrival relative to the current time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Arrive in"
+          }
+        }
+      }
+    },
+    "Arrive in %lld minutes" : {
+      "comment" : "VoiceOver label for an arrival shortcut. The number is 15, 30 or 60 minutes from now.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Arrive in %lld minutes"
+          }
+        }
+      }
+    },
     "Based on completed services and saved intervals. Horses with unfinished appointments or visits are excluded." : {
       "comment" : "Explains follow-up eligibility; no automatic booking."
     },
@@ -570,6 +904,105 @@
     },
     "Cancel Appointment?" : {
       "comment" : "Confirmation before explicitly removing a past unresolved appointment."
+    },
+    "Choices changed. Update the draft." : {
+      "comment" : "Short warning beside retained draft text. Sharing remains blocked until the user updates it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choices changed. Update the draft."
+          }
+        }
+      }
+    },
+    "Choose Recipient" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Choose a recipient and select at least one horse." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Choose an arrival time later than now." : {
+      "comment" : "Inline guidance when an estimated arrival has expired. Also used in the handoff validation alert.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose an arrival time later than now."
+          }
+        }
+      }
+    },
+    "Choose an arrival time later than the scheduled start." : {
+      "comment" : "Inline guidance for an arrival that would not be late for the selected appointment.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose an arrival time later than the scheduled start."
+          }
+        }
+      }
+    },
+    "Choose an estimated arrival later than the scheduled start and the current time." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Choose the recipient in the sharing app." : {
+      "comment" : "Single footer beside manual appointment-message sharing actions.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose the recipient in the sharing app."
+          }
+        }
+      }
+    },
+    "Confirmation" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Confirming %@ at %@." : {
+      "comment" : "Brief appointment confirmation. Arguments: localized date/time with time zone, then barn name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Confirming %@ at %@."
+          }
+        }
+      }
+    },
+    "Create Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Create or update the draft using your current choices before sharing. The message must contain text." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Discard Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Discard Message Draft?" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Couldn’t Share Draft" : {
+      "comment" : "Native sharing returned an error. The editable app draft is retained."
+    },
+    "Draft" : {
+      "comment" : "Section title for the editable appointment message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Draft"
+          }
+        }
+      }
+    },
+    "Draft Text" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Draft for" : {
+      "comment" : "Selects whose horses and greeting the draft uses. Actual delivery recipient is reviewed in the native sending app."
     },
     "Due in %lld days" : {
       "comment" : "Calendar days until the suggested unbooked follow-up date.",
@@ -604,6 +1037,9 @@
     "Due within seven days" : {
       "comment" : "Follow-up section for today through seven calendar days ahead."
     },
+    "Estimated Arrival" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Every %lld weeks" : {
       "comment" : "Horse’s current saved appointment interval in weeks."
     },
@@ -612,6 +1048,61 @@
     },
     "Follow-ups Unavailable" : {
       "comment" : "Follow-up discovery failed to verify current work and bookings."
+    },
+    "For %@ at %@, please have the horses ready." : {
+      "comment" : "Brief preparation message. Arguments: localized date/time with time zone, then barn name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "For %@ at %@, please have the horses ready."
+          }
+        }
+      }
+    },
+    "For our appointment on %@ at %@, please have the horses ready. Let me know about any access arrangements." : {
+      "comment" : "Preparation draft. Arguments: localized appointment date/time including time zone, service location name."
+    },
+    "Hello %@," : {
+      "comment" : "Greeting to the explicitly selected client. Argument is the client’s name."
+    },
+    "Hello," : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Horses: %@." : {
+      "comment" : "Only the explicitly selected horses, formatted as a localized list of names."
+    },
+    "Include Address" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include Appointment Notes" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include Arrival Notes" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include in Message" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Included" : {
+      "comment" : "Note preview status: the user opted to include this note in the message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Included"
+          }
+        }
+      }
+    },
+    "Included Horses" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "I’m confirming our appointment for %@ at %@. Please let me know if anything changes." : {
+      "comment" : "Confirmation draft. Arguments: localized appointment date/time including time zone, service location name."
+    },
+    "I’m running late for our appointment on %@ at %@. My estimated arrival is %@." : {
+      "comment" : "Running-late draft. Arguments: scheduled date/time with zone, location name, estimated arrival date/time with zone."
     },
     "Last serviced %@ · every %lld weeks" : {
       "comment" : "Compact follow-up context: localized last service date, then the saved interval in weeks.",
@@ -640,6 +1131,35 @@
     "Last serviced: %@" : {
       "comment" : "Date of the latest completed serviced visit, localized by SwiftUI."
     },
+    "Loading Appointment…" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Location" : {
+      "comment" : "Barn/location label in the original generated appointment-message preview summary.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Location"
+          }
+        }
+      }
+    },
+    "Message" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Message Client" : {
+      "comment" : "Opens the editable appointment-message workflow; does not send a message."
+    },
+    "Message Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Message Not Sent" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Messages Unavailable" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Needs review" : {
       "comment" : "Neutral display status for a past appointment without a saved visit; does not infer a no-show."
     },
@@ -651,6 +1171,20 @@
     },
     "No upcoming appointments. Use + to schedule work, or review unbooked follow-ups." : {
       "comment" : "Schedule empty state when unbooked follow-ups are available."
+    },
+    "Not Included" : {
+      "comment" : "Note preview status: the note can be read without including it in the message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not Included"
+          }
+        }
+      }
+    },
+    "Open Messages" : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "Opens an editable appointment draft. Nothing is booked until you save." : {
       "comment" : "Accessibility hint for a follow-up booking row."
@@ -667,11 +1201,29 @@
     "Past suggested dates" : {
       "comment" : "Follow-up section for dates before today."
     },
+    "Preparation" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Preview and Edit" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Record Work" : {
       "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
     },
     "Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically." : {
       "comment" : "Explains the manually resolved past-appointment review section."
+    },
+    "Reload Appointment" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Replace Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Replace Edited Draft?" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Replacing the draft removes your text edits and uses the current choices." : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "Reschedule" : {
       "comment" : "Opens the existing appointment editor so the farrier can choose a new date and time."
@@ -679,8 +1231,48 @@
     "Review Appointment" : {
       "comment" : "Heading for recovery actions on a past unresolved appointment."
     },
+    "Review Arrival Time" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
     "Review This Follow-up" : {
       "comment" : "Follow-up draft failed its fresh eligibility check at save."
+    },
+    "Review the text and recipient before sending. Nothing is sent automatically." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Running Late" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Running late for %@ at %@. ETA: %@." : {
+      "comment" : "Brief running-late message. Arguments: appointment date/time, barn name, arrival time. Arrival includes its date if it is on a different local day.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Running late for %@ at %@. ETA: %@."
+          }
+        }
+      }
+    },
+    "Share Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Share Draft opens the sharing app, where you choose the recipient and send." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Share Message" : {
+      "comment" : "Section title grouping manual native delivery actions below the editable draft.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Share Message"
+          }
+        }
+      }
+    },
+    "Someone Else" : {
+      "comment" : "The farrier explicitly chooses horses and later chooses a recipient in the sending app."
     },
     "Suggested %lld days ago" : {
       "comment" : "Calendar days before today for an unbooked follow-up. Keep the exact suggestion date beside this label.",
@@ -712,6 +1304,21 @@
     "Suggested: %@" : {
       "comment" : "Suggested follow-up date, localized by SwiftUI."
     },
+    "Thank you." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Thanks,\n%@" : {
+      "comment" : "Draft signature; argument is the current business name."
+    },
+    "The appointment and its client details couldn’t be loaded." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "The appointment has changed. Reload and update the draft before sharing." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "The appointment or its client details have changed. Your text is still here. Reload the appointment and update the draft before sharing." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
     "The current work and bookings couldn’t be verified." : {
       "comment" : "Follow-up load failure; Retry is available."
     },
@@ -723,6 +1330,46 @@
     },
     "This horse’s work, interval, location or booking has changed. Your draft is still here. Close it and review the updated follow-ups before scheduling." : {
       "comment" : "Save-time follow-up conflict; draft retained."
+    },
+    "This preview uses earlier choices. Update the draft before sharing." : {
+      "comment" : "Warning beside retained draft text and its original recipient summary when current choices or relevant source details differ.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This preview uses earlier choices. Update the draft before sharing."
+          }
+        }
+      }
+    },
+    "Update Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Update the Draft" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Update the draft to use your current choices before sharing." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Use Share Draft to choose another app." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Write a message before sharing." : {
+      "comment" : "Inline guidance for an empty or whitespace-only editable appointment-message draft.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Write a message before sharing."
+          }
+        }
+      }
+    },
+    "Your draft is still here. You can edit it and try again." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Your text is retained. Reload the appointment before sharing." : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "another Service Location" : {
       "comment" : "Fallback current location used in a next-Appointment moved-Horse explanation."

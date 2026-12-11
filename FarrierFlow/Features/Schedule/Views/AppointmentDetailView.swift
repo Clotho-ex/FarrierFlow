@@ -1,6 +1,10 @@
 import SwiftData
 import SwiftUI
 
+private nonisolated struct AppointmentMessageRoute: Hashable {
+    let appointmentID: PersistentIdentifier
+}
+
 struct AppointmentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appClock) private var appClock
@@ -123,6 +127,16 @@ struct AppointmentDetailView: View {
                             Text("Review Appointment").recordSectionHeading()
                         } footer: {
                             Text("This appointment is from a previous day and has no completed visit. Choose what to do next.")
+                        }
+                        .listRowBackground(ColorTokens.recordSurface)
+                    }
+
+                    if detail.visit?.completedAt == nil {
+                        Section {
+                            NavigationLink(value: AppointmentMessageRoute(appointmentID: appointmentID)) {
+                                Label("Message Client", systemImage: "message")
+                            }
+                                .accessibilityIdentifier("appointment-message-action")
                         }
                         .listRowBackground(ColorTokens.recordSurface)
                     }
@@ -304,6 +318,9 @@ struct AppointmentDetailView: View {
                     systemImage: "exclamationmark.circle"
                 )
             }
+        }
+        .navigationDestination(for: AppointmentMessageRoute.self) { route in
+            AppointmentMessageView(appointmentID: route.appointmentID)
         }
         .onAppear(perform: reload)
         .task {
