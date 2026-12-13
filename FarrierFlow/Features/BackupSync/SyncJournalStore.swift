@@ -115,13 +115,13 @@ final class SyncJournalStore {
         try context.save()
     }
 
-    func retainedDeletion() throws -> (operationID: UUID, completed: Bool)? {
+    func retainedDeletion() throws -> (operationID: UUID, completed: Bool, accountID: UUID)? {
         let context = ModelContext(container)
         guard let state = try Self.state(in: context), state.cloudDeleted else { return nil }
         guard let data = state.journalData else { throw CloudDeletionError.invalidResponse }
         let journal = try JSONDecoder().decode(SyncJournal.self, from: data)
         guard let operationID = journal.deletionOperationID else { throw CloudDeletionError.invalidResponse }
-        return (operationID, journal.deletionCompleted == true)
+        return (operationID, journal.deletionCompleted == true, journal.accountID)
     }
 
     func isBound(to intent: CloudDeletionIntent) throws -> Bool {

@@ -10,6 +10,9 @@ nonisolated enum CloudDeletionRunState: Equatable, Sendable {
 @Observable
 final class CloudDeletionController {
     private let store: SyncJournalStore
+    private let usesBusinessJournal: Bool
+    private var preparedWorkspace: UUID?
+    private var preparedAccount: UUID?
     private let receipts: CloudDeletionReceiptStore
     private let transport: any CloudDeletionTransport
     private let stopped: @MainActor () -> Void
@@ -17,25 +20,49 @@ final class CloudDeletionController {
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var workspaceEpoch = UUID()
     private var retainedFence = false
+    private(set) var accountNeedingSessionCleanup: UUID?
     private(set) var intent: CloudDeletionIntent?
     private(set) var receiptUnavailable = false
     private(set) var isChecking = false
     private(set) var state: CloudDeletionRunState = .localOnly
-    var isFenced: Bool { receiptUnavailable || intent != nil || retainedFence }
+    var isFenced: Bool { receiptUnavailable || intent != nil || retainedFence || accountNeedingSessionCleanup != nil }
     var isBusy: Bool { state == .submitting || isChecking }
 
     init(container: ModelContainer, receipts: CloudDeletionReceiptStore,
-         transport: any CloudDeletionTransport, stopped: @escaping @MainActor () -> Void) {
+         transport: any CloudDeletionTransport, usesBusinessJournal: Bool = true, stopped: @escaping @MainActor () -> Void) {
         store = SyncJournalStore(container: container)
+        self.usesBusinessJournal = usesBusinessJournal
         self.receipts = receipts
         self.transport = transport
         self.stopped = stopped
     }
+    func finishSessionCleanup(accountID: UUID) throws {
+        guard accountNeedingSessionCleanup == accountID else { throw CloudDeletionError.invalidPhase }
+        try receipts.finishSessionCleanup(accountID: accountID)
+        accountNeedingSessionCleanup = try receipts.pendingSessionCleanup()
+    }
+
+    func resetClientCompletion() throws {
+        guard !usesBusinessJournal, state == .complete else { return }
+        guard !receiptUnavailable, accountNeedingSessionCleanup == nil, intent == nil, try receipts.load() == nil else { throw CloudDeletionError.invalidPhase }
+        preparedWorkspace = nil
+        preparedAccount = nil
+        challenge = nil
+        state = .localOnly
+    }
+
     func prepare(accountID: UUID) throws -> AppleSignInChallenge {
         guard !isBusy, state != .pending, state != .complete else { throw CloudDeletionError.invalidPhase }
-        guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
-        try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
-        let prepared = try receipts.prepare(accountID: accountID, workspaceID: journal.workspaceID)
+        let workspace: UUID
+        if usesBusinessJournal {
+            guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
+            try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
+            workspace = journal.workspaceID
+        } else {
+            guard preparedAccount == accountID || intent?.accountID == accountID, let context = preparedWorkspace ?? intent?.workspaceID else { throw CloudDeletionError.invalidPhase }
+            workspace = context
+        }
+        let prepared = try receipts.prepare(accountID: accountID, workspaceID: workspace)
         guard prepared.phase == .prepared || prepared.phase == .sent else { throw CloudDeletionError.invalidPhase }
         let challenge = try AppleSignInChallenge()
         epoch = UUID()
@@ -50,7 +77,7 @@ final class CloudDeletionController {
 
     func prepareWorkspace(accountID: UUID, deviceID: UUID? = nil) async throws {
         guard !isBusy else { throw CloudDeletionError.invalidPhase }
-        if let journal = try store.journal() {
+        if usesBusinessJournal, let journal = try store.journal() {
             try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
             return
         }
@@ -67,7 +94,8 @@ final class CloudDeletionController {
         guard context.accountID == accountID else { throw SyncJournalError.accountMismatch }
         if let intent, intent.workspaceID != context.workspaceID { throw SyncJournalError.accountMismatch }
         // Bind for deletion only. No local records are staged or uploaded.
-        try store.bind(accountID: accountID, workspaceID: context.workspaceID, deviceID: device)
+        if usesBusinessJournal { try store.bind(accountID: accountID, workspaceID: context.workspaceID, deviceID: device) }
+        else { preparedWorkspace = context.workspaceID; preparedAccount = accountID }
     }
     func cancelPrepared() throws {
         guard let intent else { return }
@@ -137,9 +165,14 @@ final class CloudDeletionController {
     func resume() async {
         guard !isBusy else { return }
         do {
-            let retained = try store.retainedDeletion()
+            let retained = usesBusinessJournal ? try store.retainedDeletion() : nil
             retainedFence = retained != nil
+            if let retained { try receipts.requireSessionCleanup(accountID: retained.accountID) }
             intent = try receipts.load()
+            if let intent, intent.phase == .queued || intent.phase == .complete {
+                try receipts.requireSessionCleanup(accountID: intent.accountID)
+            }
+            accountNeedingSessionCleanup = try receipts.pendingSessionCleanup()
             receiptUnavailable = false
             guard let intent else {
                 if let retained {
@@ -156,7 +189,7 @@ final class CloudDeletionController {
                     // Retire only confirmed completion, never an ambiguous send.
                     try receipts.retireCompleted(intent)
                     self.intent = nil
-                    state = retained?.completed == true ? .complete : (retained == nil ? .localOnly : .unconfirmed)
+                    state = !usesBusinessJournal || retained?.completed == true ? .complete : (retained == nil ? .localOnly : .unconfirmed)
                 }
             }
             else if intent.phase == .prepared { state = .awaitingApple }
@@ -174,6 +207,9 @@ final class CloudDeletionController {
             guard id == intent.operationID else { throw CloudDeletionError.invalidResponse }
         case .notFound: throw CloudDeletionError.invalidResponse
         }
+        // Persist the identity before a completed receipt can be retired; both role sessions must be cleared.
+        try receipts.requireSessionCleanup(accountID: intent.accountID)
+        accountNeedingSessionCleanup = try receipts.pendingSessionCleanup()
         if try store.isBound(to: intent) { try store.recordCloudDeletion(intent, status: status) }
         let phase: CloudDeletionPhase
         switch status {
@@ -184,14 +220,14 @@ final class CloudDeletionController {
         try receipts.advance(intent, to: phase)
         self.intent = try receipts.load()
         guard self.intent != nil else { throw CloudDeletionError.receiptNotStored }
-        let retained = try store.retainedDeletion()
+        let retained = usesBusinessJournal ? try store.retainedDeletion() : nil
         retainedFence = retained != nil
         if phase == .complete {
             try receipts.retireCompleted(intent)
             self.intent = nil
         }
         state = phase == .complete ?
-            (retained?.completed == true ? .complete : (retained == nil ? .localOnly : .unconfirmed)) : .pending
+            (!usesBusinessJournal || retained?.completed == true ? .complete : (retained == nil ? .localOnly : .unconfirmed)) : .pending
         stopped()
     }
     private func check(_ generation: UUID) throws {

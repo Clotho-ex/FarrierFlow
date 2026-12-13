@@ -1,269 +1,8 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Back": {
-      "comment": "Appointment message action or delivery guidance.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Back"
-          }
-        }
-      }
-    },
-    "Set up an email app or use Other Apps. Your text is still here.": {
-      "comment": "Appointment message action or delivery guidance.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Set up an email app or use Other Apps. Your text is still here."
-          }
-        }
-      }
-    },
-    "Use Other Apps to choose another messaging app.": {
-      "comment": "Appointment message action or delivery guidance.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Use Other Apps to choose another messaging app."
-          }
-        }
-      }
-    },
-    "Create Message": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Create Message"
-          }
-        }
-      }
-    },
-    "Other Apps": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Other Apps"
-          }
-        }
-      }
-    },
-    "Template": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Template"
-          }
-        }
-      }
-    },
-    "To": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "To"
-          }
-        }
-      }
-    },
-    "Update Message": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Update Message"
-          }
-        }
-      }
-    },
-    "Written for": {
-      "comment": "Appointment message preparation screen control or retained-recipient context.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Written for"
-          }
-        }
-      }
-    },
-    "Appointment confirmation — %@": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Appointment confirmation — %@"
-          }
-        }
-      }
-    },
-    "Appointment preparation — %@": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Appointment preparation — %@"
-          }
-        }
-      }
-    },
-    "Confirming our appointment.": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Confirming our appointment."
-          }
-        }
-      }
-    },
-    "Date:": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Date:"
-          }
-        }
-      }
-    },
-    "ETA:": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "ETA:"
-          }
-        }
-      }
-    },
-    "Email Not Sent": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Email Not Sent"
-          }
-        }
-      }
-    },
-    "Email Unavailable": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Email Unavailable"
-          }
-        }
-      }
-    },
-    "For our appointment, please have the horses ready.": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "For our appointment, please have the horses ready."
-          }
-        }
-      }
-    },
-    "Horses:": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Horses:"
-          }
-        }
-      }
-    },
-    "Location:": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Location:"
-          }
-        }
-      }
-    },
-    "Review the recipient before sending.": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Review the recipient before sending."
-          }
-        }
-      }
-    },
-    "Running late for our appointment.": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Running late for our appointment."
-          }
-        }
-      }
-    },
-    "Running late — %@": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Running late — %@"
-          }
-        }
-      }
-    },
-    "Set up an email app or use Share Draft. Your text is still here.": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Set up an email app or use Share Draft. Your text is still here."
-          }
-        }
-      }
-    },
-    "Text Message": {
-      "comment": "Appointment message delivery or formatted draft text.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Text Message"
-          }
-        }
-      }
+    "" : {
+
     },
     "%@ · %@" : {
       "comment" : "Horse count followed by appointment status in a Today stop’s metadata.",
@@ -505,8 +244,28 @@
     "%lld more" : {
       "comment" : "Remaining distinct planned services after the two visible service names."
     },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
     "%lld of %lld horses" : {
       "comment" : "Number of horses with an explicit planned service out of the scheduled horse count."
+    },
+    "%lld of %lld included" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld of %lld included"
+          }
+        }
+      }
     },
     "%lld of %lld selected" : {
       "localizations" : {
@@ -514,16 +273,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of %2$lld selected"
-          }
-        }
-      }
-    },
-    "1 photo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "1 photo"
           }
         }
       }
@@ -681,6 +430,16 @@
       "comment" : "A description of a barn with a single horse.",
       "isCommentAutoGenerated" : true
     },
+    "1 photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 photo"
+          }
+        }
+      }
+    },
     "1 service" : {
       "comment" : "A localized string describing a single service.",
       "isCommentAutoGenerated" : true
@@ -689,9 +448,71 @@
       "comment" : "A localized string that describes a singular service location.",
       "isCommentAutoGenerated" : true
     },
+    "A completed visit and its client details are needed to create a summary." : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A completed visit and its client details are needed to create a summary."
+          }
+        }
+      }
+    },
+    "A selected photo couldn’t be opened. Unlock your device or restore the photo, then try again." : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A selected photo couldn’t be opened. Unlock your device or restore the photo, then try again."
+          }
+        }
+      }
+    },
     "About FarrierFlow" : {
       "comment" : "Business support and installed app information.",
       "extractionState" : "manual"
+    },
+    "Access was removed. Unused photo cleanup will be retried." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Access was removed. Unused photo cleanup will be retried."
+          }
+        }
+      }
+    },
+    "Account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Account"
+          }
+        }
+      }
+    },
+    "Account Deletion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Account Deletion"
+          }
+        }
+      }
+    },
+    "Account deletion is not yet confirmed. Shared records stay hidden while this is resolved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Account deletion is not yet confirmed. Shared records stay hidden while this is resolved."
+          }
+        }
+      }
     },
     "Actions" : {
 
@@ -735,6 +556,16 @@
     "Add client name" : {
       "comment" : "A placeholder for the name of a client.",
       "isCommentAutoGenerated" : true
+    },
+    "Add client notes or turn off Include Notes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add client notes or turn off Include Notes."
+          }
+        }
+      }
     },
     "Add Contact Details" : {
       "comment" : "A button that adds contact details to a client.",
@@ -821,6 +652,16 @@
     "Address: %@" : {
       "comment" : "Appointment-message template or draft validation."
     },
+    "All cloud roles for this account will be deleted. This cannot be undone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All cloud roles for this account will be deleted. This cannot be undone."
+          }
+        }
+      }
+    },
     "All done for today" : {
       "comment" : "Today state when all appointments scheduled for the local day have completed visits."
     },
@@ -858,534 +699,18 @@
     "Amount Due" : {
       "comment" : "Invoice PDF label for the unpaid balance."
     },
+    "An account deletion request needs your attention. Open Account to continue or cancel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "An account deletion request needs your attention. Open Account to continue or cancel."
+          }
+        }
+      }
+    },
     "Annual" : {
 
-    },
-    "Appointment Changed" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Appointment Message" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Appointment changed." : {
-      "comment" : "Short message editor notice above the explicit reload action.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Appointment changed."
-          }
-        }
-      }
-    },
-    "Appointment notes:\n%@" : {
-      "comment" : "Optional appointment notes, included only after the farrier opts in."
-    },
-    "Arrival notes:\n%@" : {
-      "comment" : "Optional arrival notes, included only after the farrier opts in."
-    },
-    "Arrive in" : {
-      "comment" : "Label above shortcuts that set an estimated arrival relative to the current time.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Arrive in"
-          }
-        }
-      }
-    },
-    "Arrive in %lld minutes" : {
-      "comment" : "VoiceOver label for an arrival shortcut. The number is 15, 30 or 60 minutes from now.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Arrive in %lld minutes"
-          }
-        }
-      }
-    },
-    "Based on completed services and saved intervals. Horses with unfinished appointments or visits are excluded." : {
-      "comment" : "Explains follow-up eligibility; no automatic booking."
-    },
-    "Cancel Appointment" : {
-      "comment" : "Explicitly removes the appointment from Schedule; recorded history is preserved."
-    },
-    "Cancel Appointment?" : {
-      "comment" : "Confirmation before explicitly removing a past unresolved appointment."
-    },
-    "Choices changed. Update the draft." : {
-      "comment" : "Short warning beside retained draft text. Sharing remains blocked until the user updates it.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Choices changed. Update the draft."
-          }
-        }
-      }
-    },
-    "Choose Recipient" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Choose a recipient and select at least one horse." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Choose an arrival time later than now." : {
-      "comment" : "Inline guidance when an estimated arrival has expired. Also used in the handoff validation alert.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Choose an arrival time later than now."
-          }
-        }
-      }
-    },
-    "Choose an arrival time later than the scheduled start." : {
-      "comment" : "Inline guidance for an arrival that would not be late for the selected appointment.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Choose an arrival time later than the scheduled start."
-          }
-        }
-      }
-    },
-    "Choose an estimated arrival later than the scheduled start and the current time." : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Choose the recipient in the sharing app." : {
-      "comment" : "Single footer beside manual appointment-message sharing actions.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Choose the recipient in the sharing app."
-          }
-        }
-      }
-    },
-    "Confirmation" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Confirming %@ at %@." : {
-      "comment" : "Brief appointment confirmation. Arguments: localized date/time with time zone, then barn name.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Confirming %@ at %@."
-          }
-        }
-      }
-    },
-    "Create Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Create or update the draft using your current choices before sharing. The message must contain text." : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Discard Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Discard Message Draft?" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Couldn’t Share Draft" : {
-      "comment" : "Native sharing returned an error. The editable app draft is retained."
-    },
-    "Draft" : {
-      "comment" : "Section title for the editable appointment message.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Draft"
-          }
-        }
-      }
-    },
-    "Draft Text" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Draft for" : {
-      "comment" : "Selects whose horses and greeting the draft uses. Actual delivery recipient is reviewed in the native sending app."
-    },
-    "Due in %lld days" : {
-      "comment" : "Calendar days until the suggested unbooked follow-up date.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Due in %lld day"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Due in %lld days"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Due soon / not booked" : {
-      "comment" : "Title for unbooked horse follow-ups suggested by completed work and saved intervals."
-    },
-    "Due soon / not booked · %lld" : {
-      "comment" : "Schedule entry; argument is the count of unbooked horse follow-ups."
-    },
-    "Due within seven days" : {
-      "comment" : "Follow-up section for today through seven calendar days ahead."
-    },
-    "Estimated Arrival" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Every %lld weeks" : {
-      "comment" : "Horse’s current saved appointment interval in weeks."
-    },
-    "Follow-up Unavailable" : {
-      "comment" : "Selected horse is no longer eligible for this follow-up."
-    },
-    "Follow-ups": {
-      "comment": "Schedule list of horses with an unbooked follow-up."
-    },
-    "Follow-ups Unavailable" : {
-      "comment" : "Follow-up discovery failed to verify current work and bookings."
-    },
-    "For %@ at %@, please have the horses ready." : {
-      "comment" : "Brief preparation message. Arguments: localized date/time with time zone, then barn name.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "For %@ at %@, please have the horses ready."
-          }
-        }
-      }
-    },
-    "For our appointment on %@ at %@, please have the horses ready. Let me know about any access arrangements." : {
-      "comment" : "Preparation draft. Arguments: localized appointment date/time including time zone, service location name."
-    },
-    "Hello %@," : {
-      "comment" : "Greeting to the explicitly selected client. Argument is the client’s name."
-    },
-    "Hello," : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Horses: %@." : {
-      "comment" : "Only the explicitly selected horses, formatted as a localized list of names."
-    },
-    "Include Address" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Include Appointment Notes" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Include Arrival Notes" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Include in Message" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Included" : {
-      "comment" : "Note preview status: the user opted to include this note in the message.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Included"
-          }
-        }
-      }
-    },
-    "Included Horses" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "I’m confirming our appointment for %@ at %@. Please let me know if anything changes." : {
-      "comment" : "Confirmation draft. Arguments: localized appointment date/time including time zone, service location name."
-    },
-    "I’m running late for our appointment on %@ at %@. My estimated arrival is %@." : {
-      "comment" : "Running-late draft. Arguments: scheduled date/time with zone, location name, estimated arrival date/time with zone."
-    },
-    "Last visit at %@ on %@": {
-      "comment": "Next appointment context: service location and date of the previous visit."
-    },
-    "Last serviced %@ · every %lld weeks" : {
-      "comment" : "Booking form context: localized last service date, then the saved interval in weeks.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Last serviced %1$@ · every %2$lld week"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Last serviced %1$@ · every %2$lld weeks"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Last serviced: %@" : {
-      "comment" : "Date of the latest completed serviced visit, localized by SwiftUI."
-    },
-    "Loading Appointment…" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Location" : {
-      "comment" : "Barn/location label in the original generated appointment-message preview summary.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Location"
-          }
-        }
-      }
-    },
-    "Message" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Message Client" : {
-      "comment" : "Opens the editable appointment-message workflow; does not send a message."
-    },
-    "Message Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Message Not Sent" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Messages Unavailable" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Needs review" : {
-      "comment" : "Neutral display status for a past appointment without a saved visit; does not infer a no-show."
-    },
-    "No Unbooked Follow-ups" : {
-      "comment" : "Empty follow-up list title."
-    },
-    "No horses with completed service history have an unbooked follow-up suggested through the next seven days." : {
-      "comment" : "Empty follow-up list explanation; includes past dates and today through seven days ahead."
-    },
-    "No upcoming appointments. Use + to schedule work, or review unbooked follow-ups." : {
-      "comment" : "Schedule empty state when unbooked follow-ups are available."
-    },
-    "Not Included" : {
-      "comment" : "Note preview status: the note can be read without including it in the message.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Not Included"
-          }
-        }
-      }
-    },
-    "Open Messages" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Opens an editable appointment draft. Nothing is booked until you save." : {
-      "comment" : "Accessibility hint for a follow-up booking row."
-    },
-    "Original suggestion: %@" : {
-      "comment" : "Original suggested date and time, retained when a past suggestion opens a draft with a new proposed start."
-    },
-    "Past appointments to review" : {
-      "comment" : "Schedule section for appointments dated before today without a completed visit."
-    },
-    "Past appointments to review · %lld" : {
-      "comment" : "Counted disclosure label for the appointments in the current filtered past-review list."
-    },
-    "Past suggested dates" : {
-      "comment" : "Follow-up section for dates before today."
-    },
-    "Preparation" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Preview and Edit" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Record Work" : {
-      "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
-    },
-    "Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically." : {
-      "comment" : "Explains the manually resolved past-appointment review section."
-    },
-    "Reload Appointment" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Replace Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Replace Edited Draft?" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Replacing the draft removes your text edits and uses the current choices." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Reschedule" : {
-      "comment" : "Opens the existing appointment editor so the farrier can choose a new date and time."
-    },
-    "Review Appointment" : {
-      "comment" : "Heading for recovery actions on a past unresolved appointment."
-    },
-    "Review Arrival Time" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Review This Follow-up" : {
-      "comment" : "Follow-up draft failed its fresh eligibility check at save."
-    },
-    "Review the text and recipient before sending. Nothing is sent automatically." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Running Late" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Running late for %@ at %@. ETA: %@." : {
-      "comment" : "Brief running-late message. Arguments: appointment date/time, barn name, arrival time. Arrival includes its date if it is on a different local day.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Running late for %@ at %@. ETA: %@."
-          }
-        }
-      }
-    },
-    "Share Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Share Draft opens the sharing app, where you choose the recipient and send." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Share Message" : {
-      "comment" : "Section title grouping manual native delivery actions below the editable draft.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Share Message"
-          }
-        }
-      }
-    },
-    "Someone Else" : {
-      "comment" : "The farrier explicitly chooses horses and later chooses a recipient in the sending app."
-    },
-    "Suggested %lld days ago" : {
-      "comment" : "Calendar days before today for an unbooked follow-up. Keep the exact suggestion date beside this label.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Suggested %lld day ago"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Suggested %lld days ago"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Suggested today" : {
-      "comment" : "The suggested follow-up falls on today in the current calendar, even if its clock time has passed."
-    },
-    "Suggested: %@" : {
-      "comment" : "Suggested follow-up date, localized by SwiftUI."
-    },
-    "Thank you." : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Thanks,\n%@" : {
-      "comment" : "Draft signature; argument is the current business name."
-    },
-    "The appointment and its client details couldn’t be loaded." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "The appointment has changed. Reload and update the draft before sharing." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "The appointment or its client details have changed. Your text is still here. Reload the appointment and update the draft before sharing." : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "The current work and bookings couldn’t be verified." : {
-      "comment" : "Follow-up load failure; Retry is available."
-    },
-    "The original suggestion has passed. Review the new appointment start above before saving." : {
-      "comment" : "Explains the proposed replacement start for a past follow-up. The original date remains visible and the farrier can edit the new start."
-    },
-    "This horse’s work or booking has changed. Review the updated follow-ups before scheduling." : {
-      "comment" : "Follow-up selection was refreshed before opening an editor."
-    },
-    "This horse’s work, interval, location or booking has changed. Your draft is still here. Close it and review the updated follow-ups before scheduling." : {
-      "comment" : "Save-time follow-up conflict; draft retained."
-    },
-    "This preview uses earlier choices. Update the draft before sharing." : {
-      "comment" : "Warning beside retained draft text and its original recipient summary when current choices or relevant source details differ.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This preview uses earlier choices. Update the draft before sharing."
-          }
-        }
-      }
-    },
-    "Update Draft" : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Update the Draft" : {
-      "comment" : "Appointment-message template or draft validation."
-    },
-    "Update the draft to use your current choices before sharing." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Use Share Draft to choose another app." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Write a message before sharing." : {
-      "comment" : "Inline guidance for an empty or whitespace-only editable appointment-message draft.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Write a message before sharing."
-          }
-        }
-      }
-    },
-    "Your draft is still here. You can edit it and try again." : {
-      "comment" : "Appointment-message editor control or guidance."
-    },
-    "Your text is retained. Reload the appointment before sharing." : {
-      "comment" : "Appointment-message editor control or guidance."
     },
     "another Service Location" : {
       "comment" : "Fallback current location used in a next-Appointment moved-Horse explanation."
@@ -1404,6 +729,16 @@
     "Any trial shown comes from the App Store. Each plan renews automatically unless canceled." : {
       "comment" : "A description of the terms of the subscription.",
       "isCommentAutoGenerated" : true
+    },
+    "App Mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App Mode"
+          }
+        }
+      }
     },
     "Appears on invoices. You can change it later." : {
       "comment" : "Supporting text beneath the required business-name field during onboarding."
@@ -1428,6 +763,31 @@
     },
     "Appointment Actions" : {
 
+    },
+    "Appointment Changed" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Appointment changed." : {
+      "comment" : "Short message editor notice above the explicit reload action.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Appointment changed."
+          }
+        }
+      }
+    },
+    "Appointment confirmation — %@" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Appointment confirmation — %@"
+          }
+        }
+      }
     },
     "Appointment date" : {
       "comment" : "Field label comparing this iPhone and cloud versions of a business record.",
@@ -1476,6 +836,20 @@
     },
     "Appointment Notes" : {
       "comment" : "Visible and VoiceOver label for free-text appointment notes."
+    },
+    "Appointment notes:\n%@" : {
+      "comment" : "Optional appointment notes, included only after the farrier opts in."
+    },
+    "Appointment preparation — %@" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Appointment preparation — %@"
+          }
+        }
+      }
     },
     "Appointment Records Unavailable" : {
       "comment" : "Title shown when appointment editor prerequisites cannot be loaded."
@@ -1541,12 +915,68 @@
     "Arrival Notes" : {
 
     },
+    "Arrival notes:\n%@" : {
+      "comment" : "Optional arrival notes, included only after the farrier opts in."
+    },
+    "Arrive in" : {
+      "comment" : "Label above shortcuts that set an estimated arrival relative to the current time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Arrive in"
+          }
+        }
+      }
+    },
+    "Arrive in %lld minutes" : {
+      "comment" : "VoiceOver label for an arrival shortcut. The number is 15, 30 or 60 minutes from now.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Arrive in %lld minutes"
+          }
+        }
+      }
+    },
     "Ask Every Time" : {
       "comment" : "A label displayed in a picker view.",
       "isCommentAutoGenerated" : true
     },
+    "Ask your farrier for an invitation." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ask your farrier for an invitation."
+          }
+        }
+      }
+    },
     "Available" : {
       "comment" : "Next-Appointment state when a Horse can be selected."
+    },
+    "Back" : {
+      "comment" : "Appointment message action or delivery guidance.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "Backup & Sync" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Backup & Sync"
+          }
+        }
+      }
     },
     "backupSync.activeProtected" : {
       "comment" : "Healthy backup state when some local-only invoice history is intentionally excluded.",
@@ -2898,6 +2328,9 @@
     "Barn or Service Location" : {
 
     },
+    "Based on completed services and saved intervals. Horses with unfinished appointments or visits are excluded." : {
+      "comment" : "Explains follow-up eligibility; no automatic booking."
+    },
     "Behavior, handling, or safety details" : {
 
     },
@@ -3000,6 +2433,22 @@
     "Cancel" : {
 
     },
+    "Cancel Appointment" : {
+      "comment" : "Explicitly removes the appointment from Schedule; recorded history is preserved."
+    },
+    "Cancel Appointment?" : {
+      "comment" : "Confirmation before explicitly removing a past unresolved appointment."
+    },
+    "Cancel Deletion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cancel Deletion"
+          }
+        }
+      }
+    },
     "Capture the work." : {
       "comment" : "Welcome workline benefit for recording a visit."
     },
@@ -3009,11 +2458,112 @@
     "Care Defaults" : {
 
     },
+    "Care note" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Care note"
+          }
+        }
+      }
+    },
+    "Care Notes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Care Notes"
+          }
+        }
+      }
+    },
     "Cash" : {
 
     },
+    "Change Recipient?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Change Recipient?"
+          }
+        }
+      }
+    },
+    "Changing the recipient clears your summary edits and content choices." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Changing the recipient clears your summary edits and content choices."
+          }
+        }
+      }
+    },
+    "Check Deletion Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Check Deletion Status"
+          }
+        }
+      }
+    },
+    "Check Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Check Status"
+          }
+        }
+      }
+    },
+    "Check your invitation code and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Check your invitation code and try again."
+          }
+        }
+      }
+    },
+    "Checking Access…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Checking Access…"
+          }
+        }
+      }
+    },
+    "Checking Sharing…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Checking Sharing…"
+          }
+        }
+      }
+    },
     "Cheque" : {
 
+    },
+    "Choices changed. Update the draft." : {
+      "comment" : "Short warning beside retained draft text. Sharing remains blocked until the user updates it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choices changed. Update the draft."
+          }
+        }
+      }
     },
     "Choose" : {
       "comment" : "Pending work-outcome picker prompt."
@@ -3058,6 +2608,28 @@
     "Choose an active service to record the work performed." : {
       "comment" : "Planned service could not be recorded; the farrier must choose an available active catalog service."
     },
+    "Choose an arrival time later than now." : {
+      "comment" : "Inline guidance when an estimated arrival has expired. Also used in the handoff validation alert.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose an arrival time later than now."
+          }
+        }
+      }
+    },
+    "Choose an arrival time later than the scheduled start." : {
+      "comment" : "Inline guidance for an arrival that would not be late for the selected appointment.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose an arrival time later than the scheduled start."
+          }
+        }
+      }
+    },
     "Choose an outcome for every horse." : {
       "comment" : "Inline Visit guidance while one or more horse outcomes remain Pending."
     },
@@ -3077,6 +2649,9 @@
         }
       }
     },
+    "Choose Recipient" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Choose Service" : {
 
     },
@@ -3085,6 +2660,26 @@
     },
     "Choose the serviced horse whose recorded Services and prices will be copied." : {
 
+    },
+    "Choose your workspace. You can switch later in Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Choose your workspace. You can switch later in Settings."
+          }
+        }
+      }
+    },
+    "Clear Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Clear Code"
+          }
+        }
+      }
     },
     "Clear or replace every Horse default first." : {
       "comment" : "Blocked Service archive or deletion explanation when Horses use it as their default."
@@ -3102,6 +2697,16 @@
         }
       }
     },
+    "Client access removed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Client access removed."
+          }
+        }
+      }
+    },
     "Client Email" : {
       "comment" : "A label for the client's email address.",
       "isCommentAutoGenerated" : true
@@ -3112,6 +2717,16 @@
     },
     "Client Notes" : {
       "comment" : "Visible and VoiceOver label for free-text client notes."
+    },
+    "Client Notes for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Client Notes for %@"
+          }
+        }
+      }
     },
     "Client or invoice number" : {
       "comment" : "Search prompt in the active invoice list. Matches saved customer names or invoice numbers.",
@@ -3127,6 +2742,36 @@
     "Client Phone" : {
       "comment" : "A label for the client's phone number.",
       "isCommentAutoGenerated" : true
+    },
+    "Client Sharing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Client Sharing"
+          }
+        }
+      }
+    },
+    "Client sharing is unavailable. Try again later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Client sharing is unavailable. Try again later."
+          }
+        }
+      }
+    },
+    "Client Sharing Unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Client Sharing Unavailable"
+          }
+        }
+      }
     },
     "Client unavailable" : {
 
@@ -3202,11 +2847,65 @@
     "Complimentary" : {
       "comment" : "Price display for a zero-cost Service or WorkItem."
     },
+    "Confirm your Apple account to request deletion." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Confirm your Apple account to request deletion."
+          }
+        }
+      }
+    },
+    "Confirmation" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Confirming our appointment." : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Confirming our appointment."
+          }
+        }
+      }
+    },
+    "Connect free Backup & Sync and wait for your records to finish syncing before sharing." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connect free Backup & Sync and wait for your records to finish syncing before sharing."
+          }
+        }
+      }
+    },
+    "Connect this client and share the selected horses from Client Sharing, then finish syncing and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connect this client and share the selected horses from Client Sharing, then finish syncing and try again."
+          }
+        }
+      }
+    },
     "Connect to the internet and try loading plans again." : {
 
     },
     "Connect to the internet and try loading subscription plans again." : {
 
+    },
+    "Connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
     },
     "Contact" : {
       "comment" : "Section heading for a client phone number, email address, and notes."
@@ -3224,8 +2923,15 @@
     "Continue" : {
 
     },
-    "Continue Visit" : {
-      "comment" : "Heading for the active visit featured on Today."
+    "Continue Deletion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Continue Deletion"
+          }
+        }
+      }
     },
     "Continued" : {
       "comment" : "Continuation label rendered on later pages of an Invoice PDF."
@@ -3253,6 +2959,16 @@
     "Couldn’t Archive Service" : {
       "comment" : "Alert title when archiving a Service could not be saved."
     },
+    "Couldn’t cancel deletion. Check Account and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t cancel deletion. Check Account and try again."
+          }
+        }
+      }
+    },
     "Couldn’t Capture Photo" : {
 
     },
@@ -3261,6 +2977,16 @@
     },
     "Couldn’t Complete Visit" : {
       "comment" : "Error title when final Visit completion could not be saved."
+    },
+    "Couldn’t create an invitation. Refresh before trying again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t create an invitation. Refresh before trying again."
+          }
+        }
+      }
     },
     "Couldn’t Create PDF" : {
       "comment" : "Alert title when Invoice PDF preparation fails."
@@ -3312,6 +3038,16 @@
     "Couldn’t Load Service Locations" : {
 
     },
+    "Couldn’t load shared history. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t load shared history. Try again."
+          }
+        }
+      }
+    },
     "Couldn’t Load Stop" : {
       "comment" : "Stop Details failed to read saved records; Retry remains available."
     },
@@ -3332,6 +3068,56 @@
     },
     "Couldn’t Record Payment" : {
 
+    },
+    "Couldn’t refresh shared records. Reconnect and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t refresh shared records. Reconnect and try again."
+          }
+        }
+      }
+    },
+    "Couldn’t refresh this summary. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t refresh this summary. Try again."
+          }
+        }
+      }
+    },
+    "Couldn’t remove access. Refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t remove access. Refresh and try again."
+          }
+        }
+      }
+    },
+    "Couldn’t remove the summary. Refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t remove the summary. Refresh and try again."
+          }
+        }
+      }
+    },
+    "Couldn’t remove this connection. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t remove this connection. Try again."
+          }
+        }
+      }
     },
     "Couldn’t Save Appointment" : {
 
@@ -3357,6 +3143,30 @@
     "Couldn’t Save Service Location" : {
 
     },
+    "Couldn’t Share Draft" : {
+      "comment" : "Native sharing returned an error. The editable app draft is retained."
+    },
+    "Couldn’t Share Summary" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t Share Summary"
+          }
+        }
+      }
+    },
+    "Couldn’t sign in. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Couldn’t sign in. Try again."
+          }
+        }
+      }
+    },
     "Couldn’t Start Visit" : {
       "comment" : "Error title when a Visit could not be created from an Appointment."
     },
@@ -3366,11 +3176,19 @@
     "Create an invoice from a client after recording completed work." : {
       "comment" : "Invoice-list empty-state guidance explaining where Invoice creation begins."
     },
-    "Create and edit your business records." : {
-
-    },
     "Create Invoice" : {
       "comment" : "Action to create a Client invoice."
+    },
+    "Create Message" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Create Message"
+          }
+        }
+      }
     },
     "Create New Client" : {
       "comment" : "Title of the button to create a new client.",
@@ -3395,6 +3213,19 @@
     "Create New Service…" : {
       "comment" : "Creates a catalog service and selects it only for the named horse on this appointment.",
       "extractionState" : "manual"
+    },
+    "Create or update the draft using your current choices before sharing. The message must contain text." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Create Private Invitation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Create Private Invitation"
+          }
+        }
+      }
     },
     "Created %@" : {
       "comment" : "A label that shows when a photograph was created.",
@@ -3430,6 +3261,17 @@
     "Date" : {
 
     },
+    "Date:" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Date:"
+          }
+        }
+      }
+    },
     "Default Invoice Note" : {
       "comment" : "Optional reusable note copied into future invoice snapshots."
     },
@@ -3462,6 +3304,16 @@
     },
     "Delete Client?" : {
 
+    },
+    "Delete Cloud Account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete Cloud Account"
+          }
+        }
+      }
     },
     "Delete Horse" : {
 
@@ -3517,6 +3369,16 @@
     "Delete Service?" : {
       "comment" : "Confirmation title before permanently deleting an unreferenced Service."
     },
+    "Delete this cloud account permanently?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete this cloud account permanently?"
+          }
+        }
+      }
+    },
     "Delete Visit" : {
       "comment" : "A button that deletes a visit.",
       "isCommentAutoGenerated" : true
@@ -3532,6 +3394,26 @@
         }
       }
     },
+    "Delete Without Apple Confirmation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete Without Apple Confirmation"
+          }
+        }
+      }
+    },
+    "Delete without Apple confirmation?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete without Apple confirmation?"
+          }
+        }
+      }
+    },
     "Deleted" : {
       "comment" : "Value in backup conflict review. Deleted means that version has no record; Not set means a field has no value.",
       "extractionState" : "manual",
@@ -3540,6 +3422,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deleted"
+          }
+        }
+      }
+    },
+    "Deletes horses here and their appointments, visits, work and photos. Saved invoices stay." : {
+      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deletes horses here and their appointments, visits, work and photos. Saved invoices stay."
+          }
+        }
+      }
+    },
+    "Deletes their horses, work and photos, including empty appointments and visits. Saved invoices stay." : {
+      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deletes their horses, work and photos, including empty appointments and visits. Saved invoices stay."
+          }
+        }
+      }
+    },
+    "Deletes this horse’s work and photos, including empty appointments and visits. Saved invoices stay." : {
+      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deletes this horse’s work and photos, including empty appointments and visits. Saved invoices stay."
+          }
+        }
+      }
+    },
+    "Deletion could not be confirmed. Check Account before retrying." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deletion could not be confirmed. Check Account before retrying."
+          }
+        }
+      }
+    },
+    "Deletion is queued. You can check its status in Account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deletion is queued. You can check its status in Account."
           }
         }
       }
@@ -3564,6 +3499,42 @@
         }
       }
     },
+    "Discard Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Discard Edits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Discard Edits"
+          }
+        }
+      }
+    },
+    "Discard Edits and Change" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Discard Edits and Change"
+          }
+        }
+      }
+    },
+    "Discard Message Draft?" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Discard Summary Edits?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Discard Summary Edits?"
+          }
+        }
+      }
+    },
     "Discard Unsaved Changes" : {
       "comment" : "Destructive confirmation action that restores the last saved Visit draft."
     },
@@ -3577,6 +3548,9 @@
     "Done" : {
       "comment" : "Closes a sheet-presented completed Visit detail."
     },
+    "Draft Text" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Draft total %@" : {
       "comment" : "Live, unsaved total of performed services; the placeholder is a locale-formatted monetary amount."
     },
@@ -3586,8 +3560,35 @@
     "Due Date" : {
       "comment" : "Label for the optional Invoice due date rendered in a shared PDF."
     },
+    "Due in %lld days" : {
+      "comment" : "Calendar days until the suggested unbooked follow-up date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Due in %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Due in %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Due Now" : {
       "comment" : "Featured unfinished appointment has reached its scheduled start; the appointment status is unchanged."
+    },
+    "Due within seven days" : {
+      "comment" : "Follow-up section for today through seven calendar days ahead."
     },
     "Duration unavailable" : {
       "comment" : "Safe fallback when an expected appointment duration cannot be formatted."
@@ -3639,11 +3640,53 @@
         }
       }
     },
+    "Edits apply to this summary only." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edits apply to this summary only."
+          }
+        }
+      }
+    },
     "Email" : {
 
     },
     "Email %@" : {
       "comment" : "VoiceOver label for the client email link; the argument is the saved email address."
+    },
+    "Email Not Sent" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Email Not Sent"
+          }
+        }
+      }
+    },
+    "Email Unavailable" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Email Unavailable"
+          }
+        }
+      }
+    },
+    "End sharing?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End sharing?"
+          }
+        }
+      }
     },
     "Enter a business or farrier name." : {
       "comment" : "Inline validation for a Business Profile name containing only whitespace."
@@ -3696,6 +3739,20 @@
     "Enter name" : {
       "comment" : "Concise native horse-name placeholder at accessibility text sizes."
     },
+    "Estimated Arrival" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "ETA:" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "ETA:"
+          }
+        }
+      }
+    },
     "Every selected horse must be at this service location." : {
       "comment" : "Alert message when a user tries to save an appointment with a selection of horses that aren't at the selected barn.",
       "isCommentAutoGenerated" : true
@@ -3720,6 +3777,26 @@
     },
     "Expected Duration (minutes)" : {
 
+    },
+    "Expires" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Expires"
+          }
+        }
+      }
+    },
+    "Farrier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Farrier"
+          }
+        }
+      }
     },
     "FarrierFlow" : {
 
@@ -3790,6 +3867,16 @@
     "FarrierFlow Unavailable" : {
 
     },
+    "Farriers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Farriers"
+          }
+        }
+      }
+    },
     "Filter by Service" : {
       "localizations" : {
         "en" : {
@@ -3831,6 +3918,68 @@
     "Flexible monthly billing" : {
 
     },
+    "Follow-up at Time of Visit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Follow-up at Time of Visit"
+          }
+        }
+      }
+    },
+    "Follow-up on %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Follow-up on %@"
+          }
+        }
+      }
+    },
+    "Follow-up Unavailable" : {
+      "comment" : "Selected horse is no longer eligible for this follow-up."
+    },
+    "Follow-ups" : {
+      "comment" : "Schedule list of horses with an unbooked follow-up."
+    },
+    "Follow-ups Unavailable" : {
+      "comment" : "Follow-up discovery failed to verify current work and bookings."
+    },
+    "For" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "For"
+          }
+        }
+      }
+    },
+    "For our appointment, please have the horses ready." : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "For our appointment, please have the horses ready."
+          }
+        }
+      }
+    },
+    "For: %@" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "For: %@"
+          }
+        }
+      }
+    },
     "Free some device storage, then try adding the photo again." : {
 
     },
@@ -3847,9 +3996,6 @@
     "From" : {
       "comment" : "Heading for the immutable business contact snapshot on Invoice Detail."
     },
-    "Full Pro access, billed one month at a time." : {
-
-    },
     "Gate codes, parking, or arrival instructions." : {
 
     },
@@ -3863,6 +4009,12 @@
     },
     "Get Started" : {
       "comment" : "Primary action on the first FarrierFlow onboarding screen."
+    },
+    "Hello %@," : {
+      "comment" : "Greeting to the explicitly selected client. Argument is the client’s name."
+    },
+    "Hello," : {
+      "comment" : "Appointment-message template or draft validation."
     },
     "Help & Support" : {
       "comment" : "Business support and installed app information.",
@@ -3887,16 +4039,6 @@
     "Horse Defaults" : {
       "comment" : "Service detail section listing Horses that use this Service as their default."
     },
-    "Removes this service from horse defaults and appointment plans. Recorded work, invoices and photos stay." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Removes this service from horse defaults and appointment plans. Recorded work, invoices and photos stay."
-          }
-        }
-      }
-    },
     "Horse details unavailable" : {
       "comment" : "Next-Appointment reason when a Horse's current graph cannot be verified."
     },
@@ -3915,6 +4057,16 @@
     "Horse Options" : {
       "comment" : "Accessibility label for secondary actions in appointment horse selection.",
       "extractionState" : "manual"
+    },
+    "Horse Owner" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Horse Owner"
+          }
+        }
+      }
     },
     "Horse unavailable" : {
       "comment" : "A placeholder to display when a horse is unavailable.",
@@ -3938,11 +4090,62 @@
     "Horses" : {
 
     },
+    "Horses to Share" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Horses to Share"
+          }
+        }
+      }
+    },
     "Horses Unavailable" : {
       "comment" : "Title shown when eligible horses cannot be loaded."
     },
     "Horses with an outcome, Work Notes, or recorded Services are never changed." : {
       "comment" : "Safety explanation below the batch-work target list."
+    },
+    "Horses:" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Horses:"
+          }
+        }
+      }
+    },
+    "How will you use FarrierFlow?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "How will you use FarrierFlow?"
+          }
+        }
+      }
+    },
+    "I’m a Farrier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "I’m a Farrier"
+          }
+        }
+      }
+    },
+    "I’m a Horse Owner" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "I’m a Horse Owner"
+          }
+        }
+      }
     },
     "In Progress" : {
       "comment" : "Visit status shown before final completion."
@@ -3957,6 +4160,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Include + and country code for international numbers."
+          }
+        }
+      }
+    },
+    "Include Address" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include Appointment Notes" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include Arrival Notes" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Include in Summary" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Include in Summary"
+          }
+        }
+      }
+    },
+    "Include Next Appointment" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Include Next Appointment"
+          }
+        }
+      }
+    },
+    "Include Notes" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Include Notes"
+          }
+        }
+      }
+    },
+    "Included" : {
+      "comment" : "Note preview status: the user opted to include this note in the message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Included"
           }
         }
       }
@@ -3977,6 +4232,36 @@
     },
     "Interval: %@" : {
       "comment" : "Saved Horse appointment interval shown in the next-Appointment assistant. The argument is the localized interval."
+    },
+    "Invitation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invitation"
+          }
+        }
+      }
+    },
+    "Invitation code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invitation code"
+          }
+        }
+      }
+    },
+    "Invitation Pending" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invitation Pending"
+          }
+        }
+      }
     },
     "Invoice" : {
       "comment" : "Invoice title rendered in a shared PDF."
@@ -4173,17 +4458,71 @@
     "Invoices Unavailable" : {
       "comment" : "Title shown when local invoice history cannot load."
     },
+    "Join" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Join Farrier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join Farrier"
+          }
+        }
+      }
+    },
+    "Join my private horse library in FarrierFlow. Choose Horse Owner mode, sign in with Apple, then tap Join Farrier and paste this code:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join my private horse library in FarrierFlow. Choose Horse Owner mode, sign in with Apple, then tap Join Farrier and paste this code:"
+          }
+        }
+      }
+    },
     "Keep Editing" : {
       "comment" : "Cancel action that returns to the Visit editor without discarding or clearing changes."
     },
     "Keep every job connected." : {
       "comment" : "Welcome heading above the connected Appointment-to-Payment workline."
     },
-    "Keep the work moving." : {
-
-    },
     "Know what’s settled." : {
       "comment" : "Welcome workline benefit for tracking payments."
+    },
+    "Last serviced %@ · every %lld weeks" : {
+      "comment" : "Booking form context: localized last service date, then the saved interval in weeks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last serviced %1$@ · every %2$lld week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last serviced %1$@ · every %2$lld weeks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Last visit at %@ on %@" : {
+      "comment" : "Next appointment context: service location and date of the previous visit."
     },
     "Later Today" : {
       "comment" : "Heading for stops scheduled after the featured appointment."
@@ -4191,6 +4530,29 @@
     "Legal" : {
       "comment" : "A section that contains links to the app's Terms of Use and Privacy Policy.",
       "isCommentAutoGenerated" : true
+    },
+    "Load Earlier Visits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Load Earlier Visits"
+          }
+        }
+      }
+    },
+    "Load History" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Load History"
+          }
+        }
+      }
+    },
+    "Loading Appointment…" : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "Loading Business Overview…" : {
       "comment" : "Business Overview metric or its native record destination.",
@@ -4245,6 +4607,16 @@
     "Loading Setup…" : {
 
     },
+    "Loading Shared Records…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Loading Shared Records…"
+          }
+        }
+      }
+    },
     "Loading Subscription Plans…" : {
 
     },
@@ -4253,6 +4625,38 @@
     },
     "Loading…" : {
 
+    },
+    "Local account cleanup could not be confirmed. Retry from Account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Local account cleanup could not be confirmed. Retry from Account."
+          }
+        }
+      }
+    },
+    "Location" : {
+      "comment" : "Barn/location label in the original generated appointment-message preview summary.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Location"
+          }
+        }
+      }
+    },
+    "Location:" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Location:"
+          }
+        }
+      }
     },
     "Locked" : {
       "comment" : "A button label that indicates that a currency is locked.",
@@ -4272,6 +4676,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Manage the services and prices you offer."
+          }
+        }
+      }
+    },
+    "Manage visits, appointments and your business." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Manage visits, appointments and your business."
           }
         }
       }
@@ -4309,6 +4723,18 @@
           }
         }
       }
+    },
+    "Message Client" : {
+      "comment" : "Opens the editable appointment-message workflow; does not send a message."
+    },
+    "Message Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Message Not Sent" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Messages Unavailable" : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "Method" : {
 
@@ -4383,6 +4809,16 @@
     "My Business Unavailable" : {
 
     },
+    "My Horses" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "My Horses"
+          }
+        }
+      }
+    },
     "Name" : {
 
     },
@@ -4396,6 +4832,9 @@
           }
         }
       }
+    },
+    "Needs review" : {
+      "comment" : "Neutral display status for a past appointment without a saved visit; does not infer a no-show."
     },
     "Needs Service" : {
       "comment" : "A serviced outcome still needs a recorded service."
@@ -4491,11 +4930,24 @@
       "comment" : "A message displayed when a client has no completed, uninvoiced work.",
       "isCommentAutoGenerated" : true
     },
+    "No connected farriers." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No connected farriers."
+          }
+        }
+      }
+    },
     "No Due Date" : {
 
     },
     "No eligible horses" : {
       "comment" : "Empty-state title shown when no Horse can be moved to a Service Location."
+    },
+    "No horses with completed service history have an unbooked follow-up suggested through the next seven days." : {
+      "comment" : "Empty follow-up list explanation; includes past dates and today through seven days ahead."
     },
     "No horses yet" : {
       "comment" : "A label displayed when a client has no horses.",
@@ -4549,12 +5001,29 @@
     "No Services Available" : {
       "comment" : "Empty-state title when no active eligible Service can be added to a WorkItem."
     },
+    "No services recorded" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No services recorded"
+          }
+        }
+      }
+    },
+    "No Shared Records Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No Shared Records Yet"
+          }
+        }
+      }
+    },
     "No stops today" : {
       "comment" : "Today empty state for a clear day in an existing schedule."
-    },
-    "No Unpaid Invoices" : {
-      "comment" : "Business Overview metric or its native record destination.",
-      "extractionState" : "manual"
     },
     "No subscription is required. Cancel Pro anytime and keep using the full app." : {
       "localizations" : {
@@ -4566,9 +5035,30 @@
         }
       }
     },
+    "No Unbooked Follow-ups" : {
+      "comment" : "Empty follow-up list title."
+    },
+    "No Unpaid Invoices" : {
+      "comment" : "Business Overview metric or its native record destination.",
+      "extractionState" : "manual"
+    },
+    "No upcoming appointment" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No upcoming appointment"
+          }
+        }
+      }
+    },
     "No upcoming appointments" : {
       "comment" : "A title for a view that displays a message when a user has no upcoming appointments.",
       "isCommentAutoGenerated" : true
+    },
+    "No upcoming appointments. Use + to schedule work, or review unbooked follow-ups." : {
+      "comment" : "Schedule empty state when unbooked follow-ups are available."
     },
     "No Work Available" : {
       "comment" : "Unavailable-state title when no horse can provide valid work for a batch copy."
@@ -4579,6 +5069,17 @@
     "Not Enough Storage" : {
       "comment" : "Error title when a normalized Photograph cannot be stored."
     },
+    "Not Included" : {
+      "comment" : "Note preview status: the note can be read without including it in the message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not Included"
+          }
+        }
+      }
+    },
     "Not Now" : {
       "comment" : "Dismisses the next-Appointment assistant without creating an Appointment."
     },
@@ -4588,6 +5089,16 @@
     },
     "Not Selected" : {
       "comment" : "VoiceOver value for an unselected target horse in the batch-work sheet."
+    },
+    "Not serviced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not serviced"
+          }
+        }
+      }
     },
     "Not Serviced" : {
       "comment" : "Completed Visit outcome for a scheduled Horse that did not receive service."
@@ -4616,6 +5127,16 @@
     "Notes" : {
 
     },
+    "Nothing scheduled." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing scheduled."
+          }
+        }
+      }
+    },
     "OK" : {
       "comment" : "A button that dismisses an alert.",
       "isCommentAutoGenerated" : true
@@ -4640,23 +5161,15 @@
         }
       }
     },
-    "Open an appointment to review this horse’s scheduled work." : {
-      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Open an appointment to review this horse’s scheduled work."
-          }
-        }
-      }
-    },
     "Open Appointment" : {
       "comment" : "Opens the appointment.",
       "isCommentAutoGenerated" : true
     },
     "Opening FarrierFlow…" : {
 
+    },
+    "Opens an editable appointment draft. Nothing is booked until you save." : {
+      "comment" : "Accessibility hint for a follow-up booking row."
     },
     "Opens appointment details." : {
 
@@ -4665,14 +5178,15 @@
       "comment" : "Business Overview metric or its native record destination.",
       "extractionState" : "manual"
     },
-    "Opens Subscription" : {
-
-    },
     "Opens the appointment details" : {
       "comment" : "VoiceOver hint on a linked appointment row."
     },
     "Opens the appointment." : {
       "comment" : "A hint that opens the appointment.",
+      "isCommentAutoGenerated" : true
+    },
+    "Opens the service location details" : {
+      "comment" : "A hint that describes the action of opening the service location details.",
       "isCommentAutoGenerated" : true
     },
     "Opens the visit details" : {
@@ -4724,6 +5238,9 @@
         }
       }
     },
+    "Original suggestion: %@" : {
+      "comment" : "Original suggested date and time, retained when a past suggestion opens a draft with a new proposed start."
+    },
     "Original Visit" : {
       "comment" : "Field label comparing this iPhone and cloud versions of a business record.",
       "extractionState" : "manual",
@@ -4751,6 +5268,17 @@
     "Other" : {
 
     },
+    "Other Apps" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Other Apps"
+          }
+        }
+      }
+    },
     "Other Stops" : {
       "comment" : "Heading when remaining stops are not all later than the featured work."
     },
@@ -4769,11 +5297,28 @@
         }
       }
     },
+    "Page %lld" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %lld"
+          }
+        }
+      }
+    },
     "Paid" : {
       "comment" : "Textual Invoice payment status."
     },
     "Paid Amount" : {
 
+    },
+    "Past appointments to review · %lld" : {
+      "comment" : "Counted disclosure label for the appointments in the current filtered past-review list."
+    },
+    "Past suggested dates" : {
+      "comment" : "Follow-up section for dates before today."
     },
     "Payment" : {
 
@@ -4872,6 +5417,17 @@
       "comment" : "Localized title for the photograph record type.",
       "isCommentAutoGenerated" : true
     },
+    "Photo %lld" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %lld"
+          }
+        }
+      }
+    },
     "Photo %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -4890,6 +5446,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photo date"
+          }
+        }
+      }
+    },
+    "Photo for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo for %@"
           }
         }
       }
@@ -4929,6 +5495,16 @@
     },
     "Photo Unavailable" : {
 
+    },
+    "Photo unavailable. Refresh to check access." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo unavailable. Refresh to check access."
+          }
+        }
+      }
     },
     "Photo width (pixels)" : {
       "comment" : "Field label comparing this iPhone and cloud versions of a business record.",
@@ -4991,8 +5567,43 @@
     "Plans Unavailable" : {
 
     },
+    "Preparation" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Preparing Deletion…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Preparing Deletion…"
+          }
+        }
+      }
+    },
     "Preparing PDF…" : {
       "comment" : "Progress label while an Invoice PDF is rendered and written for sharing."
+    },
+    "Preparing Summary…" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Preparing Summary…"
+          }
+        }
+      }
+    },
+    "Preview" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Preview"
+          }
+        }
+      }
     },
     "Price" : {
       "comment" : "Label for an editable WorkItem monetary amount."
@@ -5013,14 +5624,81 @@
         }
       }
     },
-    "Pro includes" : {
-
-    },
     "Processing Photo…" : {
 
     },
     "Proposed Start" : {
       "comment" : "Editable group start date in the next-Appointment assistant."
+    },
+    "Publication could not be confirmed. Your preview is still here. Retry to check the same publication." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Publication could not be confirmed. Your preview is still here. Retry to check the same publication."
+          }
+        }
+      }
+    },
+    "Publication was interrupted. Check Client Sharing before retrying." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Publication was interrupted. Check Client Sharing before retrying."
+          }
+        }
+      }
+    },
+    "Publish" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Publish"
+          }
+        }
+      }
+    },
+    "Publish to Client" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Publish to Client"
+          }
+        }
+      }
+    },
+    "Published" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Published"
+          }
+        }
+      }
+    },
+    "Published Summaries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Published Summaries"
+          }
+        }
+      }
+    },
+    "Publishing…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Publishing…"
+          }
+        }
+      }
     },
     "Reactivate Service" : {
       "localizations" : {
@@ -5095,6 +5773,12 @@
     },
     "Record Payment" : {
 
+    },
+    "Record Work" : {
+      "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
+    },
+    "Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically." : {
+      "comment" : "Explains the manually resolved past-appointment review section."
     },
     "Recorded business address" : {
       "comment" : "Field label comparing this iPhone and cloud versions of a business record.",
@@ -5291,11 +5975,54 @@
     "Reference (Optional)" : {
 
     },
+    "Refresh" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "Refresh the horse’s history to check sharing access." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Refresh the horse’s history to check sharing access."
+          }
+        }
+      }
+    },
     "Refresh this stop and try again. Completed visits cannot be started again." : {
       "comment" : "Stop start/resume error recovery message."
     },
+    "Reload Appointment" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Remaining Today" : {
       "comment" : "Unfinished stops, including appointments whose scheduled start has passed."
+    },
+    "Remove Access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove Access"
+          }
+        }
+      }
+    },
+    "Remove Connection" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove Connection"
+          }
+        }
+      }
     },
     "Remove Service" : {
       "comment" : "Destructive action that removes a WorkItem from one horse's Visit."
@@ -5303,8 +6030,100 @@
     "Remove Service?" : {
       "comment" : "Confirmation title before removing a WorkItem from one horse's Visit."
     },
+    "Remove Summary" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove Summary"
+          }
+        }
+      }
+    },
+    "Remove this farrier?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove this farrier?"
+          }
+        }
+      }
+    },
+    "Remove this shared summary?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove this shared summary?"
+          }
+        }
+      }
+    },
+    "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
+          }
+        }
+      }
+    },
+    "Removes this service from horse defaults and appointment plans. Recorded work, invoices and photos stay." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removes this service from horse defaults and appointment plans. Recorded work, invoices and photos stay."
+          }
+        }
+      }
+    },
+    "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay."
+          }
+        }
+      }
+    },
+    "Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost."
+          }
+        }
+      }
+    },
+    "Replace Draft" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
+    "Replace Edited Draft?" : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Replace Service" : {
       "comment" : "Action that replaces one WorkItem's Service with another active eligible Service."
+    },
+    "Replaces any earlier version." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Replaces any earlier version."
+          }
+        }
+      }
+    },
+    "Replacing the draft removes your text edits and uses the current choices." : {
+      "comment" : "Appointment-message editor control or guidance."
     },
     "Required" : {
       "comment" : "Concise missing horse field state for relationship selections and accessible name input."
@@ -5314,6 +6133,9 @@
     },
     "Required. Used on future invoices." : {
       "comment" : "VoiceOver hint for the required Business Profile name."
+    },
+    "Reschedule" : {
+      "comment" : "Opens the existing appointment editor so the farrier can choose a new date and time."
     },
     "Restore Purchases" : {
 
@@ -5330,12 +6152,50 @@
     "Retry" : {
 
     },
+    "Return to your choices and review the current visit before sharing." : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Return to your choices and review the current visit before sharing."
+          }
+        }
+      }
+    },
+    "Review Appointment" : {
+      "comment" : "Heading for recovery actions on a past unresolved appointment."
+    },
+    "Review Arrival Time" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Review Choices" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review Choices"
+          }
+        }
+      }
+    },
     "Review Invoice %lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Review Invoice %1$lld"
+          }
+        }
+      }
+    },
+    "Review photos for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review photos for %@"
           }
         }
       }
@@ -5348,6 +6208,27 @@
     },
     "Review Selected Services" : {
       "comment" : "Alert title when an appointment service is missing or unavailable."
+    },
+    "Review Sharing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review Sharing"
+          }
+        }
+      }
+    },
+    "Review the recipient before sending." : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review the recipient before sending."
+          }
+        }
+      }
     },
     "Review the service location and selected horses before saving." : {
       "localizations" : {
@@ -5365,8 +6246,29 @@
     "Review the Visit details before completing it." : {
       "comment" : "Inline Visit guidance for a defensive completion-validation failure."
     },
-    "Run appointments, horse history, work, photos, invoices, and follow-up in one field-ready workflow." : {
-
+    "Review This Follow-up" : {
+      "comment" : "Follow-up draft failed its fresh eligibility check at save."
+    },
+    "Review your choices or try again." : {
+      "comment" : "Client-facing visit summary validation feedback.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Review your choices or try again."
+          }
+        }
+      }
+    },
+    "Revoke Access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Revoke Access"
+          }
+        }
+      }
     },
     "Run Sheet Unavailable" : {
       "comment" : "A title for a view that indicates that the run sheet is unavailable.",
@@ -5374,6 +6276,31 @@
     },
     "Run your business from the field." : {
       "comment" : "Short product proposition on the first FarrierFlow onboarding screen."
+    },
+    "Running Late" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Running late — %@" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Running late — %@"
+          }
+        }
+      }
+    },
+    "Running late for our appointment." : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Running late for our appointment."
+          }
+        }
+      }
     },
     "Safety note for %@: %@" : {
       "comment" : "VoiceOver label identifying the horse and its handling warning.",
@@ -5388,6 +6315,16 @@
     },
     "Safety Notes" : {
       "comment" : "Unstructured field notes about handling or safety concerns for a horse."
+    },
+    "Safety notes stay private." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Safety notes stay private."
+          }
+        }
+      }
     },
     "Safety Notes, %@" : {
       "comment" : "A heading for a section of a view that shows safety notes about a horse. The argument is the notes.",
@@ -5458,9 +6395,6 @@
     "Schedule Next Appointment" : {
       "comment" : "Completed Visit recovery action that opens the next-Appointment assistant."
     },
-    "Schedule Next Visit" : {
-      "comment" : "Title of the optional follow-up scheduling assistant."
-    },
     "Schedule your first appointment to start planning your work." : {
       "comment" : "Today empty state after client and horse setup."
     },
@@ -5481,6 +6415,16 @@
     "Scheduled Horse" : {
       "comment" : "The title of the field in the database that stores the name of the visit's scheduled horse.",
       "isCommentAutoGenerated" : true
+    },
+    "See records shared privately by your farrier." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "See records shared privately by your farrier."
+          }
+        }
+      }
     },
     "Select" : {
       "comment" : "Neutral placeholder for an unselected horse service location."
@@ -5584,6 +6528,17 @@
     "Services Unavailable" : {
       "comment" : "Unavailable-state title when the Service catalog cannot load."
     },
+    "Set up an email app or use Other Apps. Your text is still here." : {
+      "comment" : "Appointment message action or delivery guidance.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Set up an email app or use Other Apps. Your text is still here."
+          }
+        }
+      }
+    },
     "Set Up My Business" : {
 
     },
@@ -5597,6 +6552,57 @@
     "Share Invoice" : {
       "comment" : "Action that prepares an Invoice PDF and opens the system share sheet."
     },
+    "Share PDF" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Share PDF"
+          }
+        }
+      }
+    },
+    "Shared History" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shared History"
+          }
+        }
+      }
+    },
+    "Shared records will be cleared from this iPhone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shared records will be cleared from this iPhone."
+          }
+        }
+      }
+    },
+    "Shared visit photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shared visit photo"
+          }
+        }
+      }
+    },
+    "Sharing Ended" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sharing Ended"
+          }
+        }
+      }
+    },
     "Shorten the payment details and try again." : {
       "comment" : "Alert message when payment fields exceed their input limits.",
       "localizations" : {
@@ -5604,6 +6610,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shorten the payment details and try again."
+          }
+        }
+      }
+    },
+    "Sign Out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sign Out"
+          }
+        }
+      }
+    },
+    "Sign out of Horse Owner mode?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sign out of Horse Owner mode?"
           }
         }
       }
@@ -5621,6 +6647,9 @@
     },
     "Some services may not be current. Try loading again." : {
       "comment" : "Stale-content warning after a Service catalog refresh failure."
+    },
+    "Someone Else" : {
+      "comment" : "The farrier explicitly chooses horses and later chooses a recipient in the sending app."
     },
     "Source Horse" : {
       "comment" : "Batch-work sheet section containing the serviced horse whose work will be copied."
@@ -5699,9 +6728,6 @@
     "Subscription" : {
 
     },
-    "Subscription Required" : {
-
-    },
     "Subscription status couldn’t be verified. Your saved business details remain available." : {
       "comment" : "A message displayed when the user's subscription status cannot be verified.",
       "isCommentAutoGenerated" : true
@@ -5724,11 +6750,59 @@
     "Suggested %@" : {
       "comment" : "VoiceOver value for a Horse's calculated next-Appointment date. The argument is a localized date and time."
     },
+    "Suggested %lld days ago" : {
+      "comment" : "Calendar days before today for an unbooked follow-up. Keep the exact suggestion date beside this label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Suggested %lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Suggested %lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Suggested start based on the horses’ appointment intervals. You can change it." : {
       "comment" : "Guidance below the seeded Appointment start explaining that the suggestion remains editable."
     },
+    "Suggested today" : {
+      "comment" : "The suggested follow-up falls on today in the current calendar, even if its clock time has passed."
+    },
     "Suggestion unavailable" : {
       "comment" : "Next-Appointment state when Calendar calculation cannot produce a suggestion."
+    },
+    "Summary removed. Unused photo cleanup will be retried." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Summary removed. Unused photo cleanup will be retried."
+          }
+        }
+      }
+    },
+    "Summary Unavailable" : {
+      "comment" : "Client-facing visit summary validation feedback.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Summary Unavailable"
+          }
+        }
+      }
     },
     "Support" : {
       "comment" : "Business support and installed app information.",
@@ -5744,15 +6818,59 @@
         }
       }
     },
+    "Switching keeps your local business records and accounts. Horse Owner mode only shows records your farrier has shared." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Switching keeps your local business records and accounts. Horse Owner mode only shows records your farrier has shared."
+          }
+        }
+      }
+    },
+    "Template" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Template"
+          }
+        }
+      }
+    },
     "Terms" : {
 
     },
     "Terms of Use" : {
 
     },
+    "Text Message" : {
+      "comment" : "Appointment message delivery or formatted draft text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Text Message"
+          }
+        }
+      }
+    },
+    "Thank you." : {
+      "comment" : "Appointment-message template or draft validation."
+    },
+    "Thanks,\n%@" : {
+      "comment" : "Draft signature; argument is the current business name."
+    },
+    "The appointment and its client details couldn’t be loaded." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "The appointment couldn’t be found. Try again." : {
       "comment" : "Error message when an appointment can’t be found.",
       "isCommentAutoGenerated" : true
+    },
+    "The appointment or its client details have changed. Your text is still here. Reload the appointment and update the draft before sharing." : {
+      "comment" : "Appointment-message template or draft validation."
     },
     "The appointment wasn’t deleted. Try again." : {
 
@@ -5774,8 +6892,31 @@
       "comment" : "Alert message when a client can’t be deleted.",
       "isCommentAutoGenerated" : true
     },
+    "The code from your farrier expires after seven days." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The code from your farrier expires after seven days."
+          }
+        }
+      }
+    },
+    "The code works once and expires after seven days." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The code works once and expires after seven days."
+          }
+        }
+      }
+    },
     "The current visit and schedule couldn’t be loaded." : {
       "comment" : "Recovery guidance when the next-Appointment projection fails."
+    },
+    "The current work and bookings couldn’t be verified." : {
+      "comment" : "Follow-up load failure; Retry is available."
     },
     "The full app is free. Pro is an optional way to support ongoing development." : {
       "localizations" : {
@@ -5807,6 +6948,16 @@
     "The image couldn’t be processed or saved. Try again." : {
       "comment" : "Generic recovery guidance after Photograph ingestion fails."
     },
+    "The invitation and shared records will no longer open. Your business records stay here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The invitation and shared records will no longer open. Your business records stay here."
+          }
+        }
+      }
+    },
     "The invoice is unchanged. Try again." : {
       "comment" : "Retry guidance after Invoice PDF preparation fails without changing the saved Invoice."
     },
@@ -5820,6 +6971,9 @@
     "The invoice wasn’t deleted. Try again." : {
       "comment" : "Error message when an invoice can’t be deleted.",
       "isCommentAutoGenerated" : true
+    },
+    "The original suggestion has passed. Review the new appointment start above before saving." : {
+      "comment" : "Explains the proposed replacement start for a past follow-up. The original date remains visible and the farrier can edit the new start."
     },
     "The photo was kept. Try deleting it again." : {
 
@@ -5898,8 +7052,28 @@
     "The visit couldn’t be loaded. Try again." : {
       "comment" : "Retryable Visit loading error shown by a feature model."
     },
+    "The visit or shared version changed. Review your choices before publishing again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The visit or shared version changed. Review your choices before publishing again."
+          }
+        }
+      }
+    },
     "The visit wasn’t started. Try again." : {
       "comment" : "Error explanation when creating a Visit from an Appointment fails."
+    },
+    "Their shared records will leave your library. Your farrier keeps their business records." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their shared records will leave your library. Your farrier keeps their business records."
+          }
+        }
+      }
     },
     "There are no appointments in your schedule." : {
       "comment" : "Read-only empty schedule information."
@@ -5907,31 +7081,6 @@
     "There are no completed visits in this period." : {
       "comment" : "Business Overview metric or its native record destination.",
       "extractionState" : "manual"
-    },
-    "These visits also reference this horse, even though they are not yet in completed history." : {
-      "comment" : "Horse unfinished-visit section footer explaining why pending visits block deletion."
-    },
-    "Deletes horses here and their appointments, visits, work and photos. Saved invoices stay." : {
-      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Deletes horses here and their appointments, visits, work and photos. Saved invoices stay."
-          }
-        }
-      }
-    },
-    "Deletes their horses, work and photos, including empty appointments and visits. Saved invoices stay." : {
-      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Deletes their horses, work and photos, including empty appointments and visits. Saved invoices stay."
-          }
-        }
-      }
     },
     "This appointment is from a previous day and has no completed visit. Choose what to do next." : {
       "comment" : "Neutral explanation that does not infer a no-show or completion."
@@ -5950,6 +7099,16 @@
       "comment" : "Error message when trying to save a client that has already been deleted.",
       "isCommentAutoGenerated" : true
     },
+    "This deletes your account in both Horse Owner and Farrier modes, cloud backups, shared photos and connections. Local farrier business records stay on this iPhone. Your farriers keep their own business records." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This deletes your account in both Horse Owner and Farrier modes, cloud backups, shared photos and connections. Local farrier business records stay on this iPhone. Your farriers keep their own business records."
+          }
+        }
+      }
+    },
     "This horse already has 16 photos. Delete one before adding another." : {
 
     },
@@ -5963,13 +7122,38 @@
     "This horse is no longer available." : {
       "comment" : "Recoverable record lookup error; keep the form or screen available and let the user choose another record or retry."
     },
-    "Deletes this horse’s work and photos, including empty appointments and visits. Saved invoices stay." : {
-      "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
+    "This horse is no longer shared with your account." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Deletes this horse’s work and photos, including empty appointments and visits. Saved invoices stay."
+            "value" : "This horse is no longer shared with your account."
+          }
+        }
+      }
+    },
+    "This horse’s work or booking has changed. Review the updated follow-ups before scheduling." : {
+      "comment" : "Follow-up selection was refreshed before opening an editor."
+    },
+    "This horse’s work, interval, location or booking has changed. Your draft is still here. Close it and review the updated follow-ups before scheduling." : {
+      "comment" : "Save-time follow-up conflict; draft retained."
+    },
+    "This invitation is invalid, expired or already used. Ask your farrier for a new one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This invitation is invalid, expired or already used. Ask your farrier for a new one."
+          }
+        }
+      }
+    },
+    "This invitation is private, can be used once and expires in seven days." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This invitation is private, can be used once and expires in seven days."
           }
         }
       }
@@ -6017,35 +7201,23 @@
         }
       }
     },
-    "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay." : {
-      "extractionState" : "manual",
+    "To" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Removes this appointment from Schedule. Recorded work, photos and saved invoices stay."
+            "value" : "To"
           }
         }
       }
     },
-    "Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost." : {
-      "extractionState" : "manual",
+    "To %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost."
-          }
-        }
-      }
-    },
-    "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay."
+            "value" : "To %@"
           }
         }
       }
@@ -6055,6 +7227,16 @@
     },
     "Today’s Stops" : {
 
+    },
+    "Too many attempts. Try again in ten minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Too many attempts. Try again in ten minutes."
+          }
+        }
+      }
     },
     "Total" : {
       "comment" : "Label for the checked total of all recorded WorkItems on a completed Visit."
@@ -6072,6 +7254,16 @@
     },
     "Total Unavailable" : {
       "comment" : "Fallback shown when a completed Visit total cannot be represented safely because historical recorded work is incomplete."
+    },
+    "Try again later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Try again later."
+          }
+        }
+      }
     },
     "Try reopening My Business before changing its currency." : {
       "comment" : "Business currency refresh failure guidance.",
@@ -6115,14 +7307,99 @@
     "Unsaved Changes" : {
       "comment" : "Visible state indicating the Visit editor draft differs from the last successful save."
     },
+    "Unsaved service details will be lost." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved service details will be lost."
+          }
+        }
+      }
+    },
+    "Unshared Edits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unshared Edits"
+          }
+        }
+      }
+    },
+    "Unused photo cleanup will be retried." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unused photo cleanup will be retried."
+          }
+        }
+      }
+    },
+    "Unused publication cleanup could not be confirmed. Check Client Sharing before retrying." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unused publication cleanup could not be confirmed. Check Client Sharing before retrying."
+          }
+        }
+      }
+    },
+    "Upcoming" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Upcoming"
+          }
+        }
+      }
+    },
+    "Update Message" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update Message"
+          }
+        }
+      }
+    },
+    "Update the Draft" : {
+      "comment" : "Appointment-message template or draft validation."
+    },
     "Use + to schedule work." : {
       "comment" : "Schedule empty state; + refers to the native toolbar creation button."
     },
     "Use letters, numbers, and spaces only." : {
 
     },
+    "Use Other Apps to choose another messaging app." : {
+      "comment" : "Appointment message action or delivery guidance.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Use Other Apps to choose another messaging app."
+          }
+        }
+      }
+    },
     "Use the photo library to add a photo on this device." : {
 
+    },
+    "Use your farrier’s invitation to see shared records." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Use your farrier’s invitation to see shared records."
+          }
+        }
+      }
     },
     "Used for services, invoices, payments, PDFs, and exports. Confirm it before adding your first service." : {
       "comment" : "Onboarding guidance shown below the business currency picker."
@@ -6156,6 +7433,16 @@
     "View or add photos for this horse" : {
       "comment" : "Hint for opening a horse visit photo collection."
     },
+    "View photo from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "View photo from %@"
+          }
+        }
+      }
+    },
     "View Pro" : {
       "localizations" : {
         "en" : {
@@ -6171,6 +7458,17 @@
     },
     "Visit" : {
       "comment" : "Navigation title and section title for Visit editor and detail screens."
+    },
+    "Visit Changed" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Visit Changed"
+          }
+        }
+      }
     },
     "Visit in progress, %@" : {
       "localizations" : {
@@ -6196,8 +7494,30 @@
     "Visit outcome unavailable" : {
       "comment" : "Next-Appointment reason when a source Horse has no valid Visit outcome."
     },
+    "Visit Summary" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Visit Summary"
+          }
+        }
+      }
+    },
     "Visit Unavailable" : {
       "comment" : "Unavailable state title when a Visit or one of its required records cannot be loaded."
+    },
+    "Visit: %@" : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Visit: %@"
+          }
+        }
+      }
     },
     "Visits" : {
       "comment" : "Invoice-generation summary label for the number of selected Visits."
@@ -6205,6 +7525,16 @@
     "Visits Unavailable" : {
       "comment" : "Business Overview metric or its native record destination.",
       "extractionState" : "manual"
+    },
+    "Welcome" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Welcome"
+          }
+        }
+      }
     },
     "What services do you offer?" : {
       "comment" : "Prompt for the farrier to set up their service catalog.",
@@ -6239,9 +7569,6 @@
         }
       }
     },
-    "Work Date" : {
-      "comment" : "Label for the immutable Visit start timestamp used as the historical work date."
-    },
     "Work Has Started" : {
       "comment" : "Title of a warning alert when a visit has already started.",
       "isCommentAutoGenerated" : true
@@ -6254,6 +7581,28 @@
     },
     "Work Status" : {
 
+    },
+    "Write a message before sharing." : {
+      "comment" : "Inline guidance for an empty or whitespace-only editable appointment-message draft.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Write a message before sharing."
+          }
+        }
+      }
+    },
+    "Written for" : {
+      "comment" : "Appointment message preparation screen control or retained-recipient context.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Written for"
+          }
+        }
+      }
     },
     "year" : {
 
@@ -6298,6 +7647,7 @@
       }
     },
     "You can’t undo this." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6327,17 +7677,55 @@
     "Your changes are still in the visit. Try saving again." : {
       "comment" : "Error explanation when saving Visit progress or a completed correction fails."
     },
+    "Your cloud account was deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your cloud account was deleted."
+          }
+        }
+      }
+    },
+    "Your cloud request is saved. Local account cleanup needs another check. Retry from Account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your cloud request is saved. Local account cleanup needs another check. Retry from Account."
+          }
+        }
+      }
+    },
     "Your day is clear." : {
       "comment" : "Today empty state for an existing workspace with no work today."
     },
     "Your day is clear. Your next appointment is %@." : {
       "comment" : "The date and time are formatted using the current locale. Do not imply the future appointment is today."
     },
-    "Your existing records remain available read only. Try again from Subscription." : {
-
+    "Your draft is still here. You can edit it and try again." : {
+      "comment" : "Appointment-message editor control or guidance."
     },
-    "Your existing records remain available. Subscribe to make changes." : {
-
+    "Your farrier hasn’t published a visit summary yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your farrier hasn’t published a visit summary yet."
+          }
+        }
+      }
+    },
+    "Your preview is still here. Try again." : {
+      "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your preview is still here. Try again."
+          }
+        }
+      }
     },
     "Your records and photos are unchanged. Please try again." : {
       "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
@@ -6361,9 +7749,6 @@
         }
       }
     },
-    "Your records stay on this iPhone. Cancel anytime; existing records remain available read only." : {
-
-    },
     "Your saved business details remain available. Subscribe to make changes." : {
       "comment" : "A message displayed to a user who is subscribed to a subscription.",
       "isCommentAutoGenerated" : true
@@ -6380,21 +7765,24 @@
         }
       }
     },
+    "Your signed-in cloud account will be deleted. Apple token revocation will require manual follow-up." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your signed-in cloud account will be deleted. Apple token revocation will require manual follow-up."
+          }
+        }
+      }
+    },
+    "Your text is retained. Reload the appointment before sharing." : {
+      "comment" : "Appointment-message editor control or guidance."
+    },
     "Your unsaved visit changes will be lost." : {
       "comment" : "Explanation shown before dismissing a dirty Visit editor."
     },
     "Your visit selection is unchanged. Try again." : {
       "comment" : "Recovery guidance when atomic invoice generation fails."
-    },
-    "Unsaved service details will be lost." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unsaved service details will be lost."
-          }
-        }
-      }
     }
   },
   "version" : "1.1"

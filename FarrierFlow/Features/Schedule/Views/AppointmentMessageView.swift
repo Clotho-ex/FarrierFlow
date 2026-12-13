@@ -74,7 +74,7 @@ struct AppointmentMessageView: View {
         .keyboardDoneAccessory(isFocused: editsBody, identifier: "appointment-message-keyboard-done") { editsBody = false }
         .toolbar(.hidden, for: .tabBar)
         .background {
-            AppointmentMessageNavigationGuard(protectsEdits: model.hasManualEdits) {
+            UnsavedChangesNavigationGuard(protectsEdits: model.hasManualEdits) {
                 editsBody = false
                 showsDiscard = true
             }

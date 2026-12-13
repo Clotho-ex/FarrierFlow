@@ -81,6 +81,14 @@ struct ClientDetailView: View {
                     }
 
                     Section {
+                        NavigationLink(value: ClientSharingRoute(clientID: clientID)) {
+                            Label("Client Sharing", systemImage: "person.crop.circle.badge.checkmark")
+                        }
+                        .navigationLinkIndicatorVisibility(.visible)
+                        .accessibilityIdentifier("client-sharing-open")
+                    }.listRowBackground(ColorTokens.surface)
+
+                    Section {
                         if client.horses.isEmpty {
                             Label(
                                 "No horses yet",
@@ -146,6 +154,7 @@ struct ClientDetailView: View {
                 // Native section headers already provide the separation here.
                 .listSectionSpacing(.custom(0))
                 .farrierFlowScrollBackground()
+                .navigationDestination(for: ClientSharingRoute.self) { route in ClientSharingView(clientID: route.clientID) }
                 .navigationTitle("Client")
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {

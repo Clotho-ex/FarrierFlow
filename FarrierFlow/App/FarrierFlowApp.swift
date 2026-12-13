@@ -117,6 +117,8 @@ struct FarrierFlowApp: App {
                         .uiTestAppClock(referenceDate: uiTestReferenceDate)
                         .environment(dependencies.subscriptionAccessModel)
                         .environment(\.backupSync, dependencies.backupSyncModel)
+                        .environment(\.appExperience, dependencies.experience)
+                        .environment(\.clientCompanion, dependencies.clientCompanion)
                         .uiTestContactActionCapture()
                 case .failure:
                     ModelContainerFailureView()
@@ -173,6 +175,8 @@ private struct AppDependencies {
     let subscriptionAccessModel: SubscriptionAccessModel
     let onboardingDefaults: UserDefaults
     let backupSyncModel: BackupSyncModel
+    let experience: AppExperienceModel
+    let clientCompanion: ClientCompanionModel
 
     init(container: ModelContainer, analyticsClient: any AnalyticsClient,
          photographLibrary: PhotographLibrary, subscriptionAccessModel: SubscriptionAccessModel,
@@ -183,7 +187,37 @@ private struct AppDependencies {
         self.photographLibrary = photographLibrary
         self.subscriptionAccessModel = subscriptionAccessModel
         self.onboardingDefaults = onboardingDefaults
+        #if DEBUG
+        if !cloudEnabled, ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"] == nil {
+            onboardingDefaults.set(AppExperience.farrier.rawValue, forKey: "app.experience")
+        }
+        #endif
+        #if DEBUG
+        let clientFixture: ClientCompanionModel?
+        do { clientFixture = cloudEnabled ? nil : try ClientCompanionUITestFixtures.make(container: container, preferences: onboardingDefaults) }
+        catch {
+            clientFixture = nil
+            assertionFailure("Could not prepare isolated client UI fixture")
+        }
+        #else
+        let clientFixture: ClientCompanionModel? = nil
+        #endif
+        experience = AppExperienceModel(preferences: onboardingDefaults)
+        clientCompanion = clientFixture ?? (cloudEnabled ? .configured(container: container, preferences: onboardingDefaults) : ClientCompanionModel(preferences: onboardingDefaults))
         backupSyncModel = backupSyncOverride ?? (cloudEnabled ? BackupSyncModel.configured(container: container,
             library: photographLibrary, preferences: onboardingDefaults) : BackupSyncModel())
+        if cloudEnabled {
+            let backup = backupSyncModel, companion = clientCompanion
+            backup.deletionPeerCleanup = { [weak companion] id in await companion?.clearDeletedAccountSession(id) ?? false }
+            companion.deletionPeerCleanup = { [weak backup] id in await backup?.clearDeletedAccountSession(id) ?? false }
+            backup.recoverPeerDeletion = { [weak companion] in await companion?.recoverDeletion() }
+            companion.recoverPeerDeletion = { [weak backup] in await backup?.refreshCloudDeletion() }
+        }
+        #if DEBUG
+        if !cloudEnabled {
+            do { backupSyncModel.sharingFixture = try ClientCompanionUITestFixtures.farrierAccess(container: container) }
+            catch { assertionFailure("Could not prepare isolated farrier sharing fixture") }
+        }
+        #endif
     }
 }

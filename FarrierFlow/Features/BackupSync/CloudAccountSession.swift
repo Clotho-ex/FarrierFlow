@@ -24,6 +24,7 @@ final class CloudAccountSession {
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var isSigningOut = false
     @ObservationIgnored private(set) var needsCredentialRevalidation = false
+    private let preferenceKey: String
     private static let localOnlyPreference = "backupSync.explicitlySignedOut"
 
     static func prefersLocalOnly(in preferences: UserDefaults) -> Bool {
@@ -39,17 +40,19 @@ final class CloudAccountSession {
     var isBusy: Bool { state == .working }
 
     init(authentication: any CloudAccountAuthentication, preferences: UserDefaults,
+         localOnlyPreference: String = "backupSync.explicitlySignedOut",
          connected: @escaping @MainActor (UUID) throws -> Void,
          stopped: @escaping @MainActor () -> Void) {
         self.authentication = authentication
         self.preferences = preferences
+        self.preferenceKey = localOnlyPreference
         self.connected = connected
         self.stopped = stopped
     }
 
     func restore() async {
         guard !isBusy else { return }
-        guard !preferences.bool(forKey: Self.localOnlyPreference) else {
+        guard !preferences.bool(forKey: preferenceKey) else {
             needsCredentialRevalidation = false
             accountID = nil
             stopped()
@@ -111,7 +114,7 @@ final class CloudAccountSession {
         defer { if epoch == generation { isSigningOut = false } }
         accountID = nil
         stopped()
-        preferences.set(true, forKey: Self.localOnlyPreference)
+        preferences.set(true, forKey: preferenceKey)
         state = .working
         pending?.cancel()
         // Complete cleanup of an earlier exchange before clearing the session.
@@ -136,8 +139,37 @@ final class CloudAccountSession {
         guard !isSigningOut else { return }
         epoch = UUID()
         request.withLock { $0?.cancel(); $0 = nil }
-        preferences.set(true, forKey: Self.localOnlyPreference)
+        preferences.set(true, forKey: preferenceKey)
         state = .localOnly
+    }
+
+    func clearStoredAccount(ifMatching deletedID: UUID, cachedAccountID: UUID? = nil) async -> Bool {
+        guard !isBusy, !isSigningOut else { return false }
+        let generation = epoch
+        let storedID: UUID
+        if let known = cachedAccountID ?? accountID { storedID = known }
+        else {
+            do { storedID = try await authentication.currentAccountID() }
+            catch AppleSignInServiceError.notSignedIn { return epoch == generation }
+            catch { return false }
+        }
+        guard epoch == generation else { return false }
+        guard storedID == deletedID else {
+            if accountID == deletedID { suspendActivation() }
+            return true
+        }
+        await signOut()
+        return state == .localOnly
+    }
+
+    func suspendActivation() {
+        guard !isSigningOut else { stopped(); return }
+        epoch = UUID()
+        request.withLock { $0?.cancel(); $0 = nil }
+        needsCredentialRevalidation = false
+        accountID = nil
+        state = .localOnly
+        stopped()
     }
 
     func requireCredentialRevalidation() {
@@ -176,7 +208,7 @@ final class CloudAccountSession {
                 }
                 try connected(id)
                 accountID = id
-                preferences.set(false, forKey: Self.localOnlyPreference)
+                preferences.set(false, forKey: preferenceKey)
                 state = .connected
                 return
             }

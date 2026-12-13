@@ -1,3 +1,16 @@
+## Horse Owner companion — December12,2026
+
+The approved companion adds a read-only Horse Owner mode in the same iPhone app.
+New installs choose a mode; existing businesses stay in Farrier mode. Switching
+preserves local business records and accounts. Clients join private, single-use,
+seven-day invitations with Sign in with Apple and see granted horses, explicitly
+published visit summaries/photos and automatically updated upcoming appointments.
+Farriers use free Backup & Sync for sharing; local work and PDF sharing remain
+account-free. Client editing, chat, requests, billing and push notifications are
+outside this version. Updates refresh on foreground/pull-to-refresh and every
+30seconds while active. Sharing remains unavailable until the separate backend
+rollout is approved and enabled. This supersedes older farrier-only persona scope.
+
 # Product
 
 ## Full free access — December 4, 2026

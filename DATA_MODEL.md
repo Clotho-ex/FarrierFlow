@@ -1,3 +1,19 @@
+## Private client sharing — December12,2026
+
+No SwiftData schema change. App mode is a preference; client authentication and
+deletion receipts use separate protected Keychain namespaces. Client feed/history
+and images are memory-only and clear on background, lock and sign-out.
+
+The additive `supabase/schemas/client_sharing.sql` creates private connections,
+per-horse grants, hashed invitations, bounded claim attempts, immutable publication
+revisions/assets and optimistic publication slots. Stable sync UUIDs identify
+sources; client IDs combine the connection with the source UUID. Source revisions
+and relationship sets are checked before finalization. Appointments derive from
+committed business records. Reassignment/deletion permanently withdraws grants;
+original photo removal permanently withdraws its shared derivatives. Only explicit
+client-note copies and selected re-encoded JPEG pixels become public-to-recipient
+snapshots. Raw business tables and backup policies are unchanged.
+
 ## Full free access — December 4, 2026
 
 This user-approved policy supersedes historical Pro-only mutation and onboarding

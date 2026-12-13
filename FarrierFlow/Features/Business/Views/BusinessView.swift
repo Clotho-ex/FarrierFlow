@@ -80,6 +80,8 @@ struct BusinessView: View {
             .listRowBackground(ColorTokens.surface)
 
             RecordSection(Text("Settings")) {
+                NavigationLink { AppExperienceSettingsView() } label: { Label("App Mode", systemImage: "arrow.triangle.2.circlepath") }
+                    .accessibilityIdentifier("business-app-mode")
                 NavigationLink(value: BusinessProfileRoute.editor) {
                     Label("Business Profile", systemImage: "person.text.rectangle")
                 }

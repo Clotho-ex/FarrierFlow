@@ -2,6 +2,10 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+private nonisolated struct ClientVisitSummaryRoute: Hashable {
+    let visitID: PersistentIdentifier
+}
+
 struct VisitDetailView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
@@ -69,6 +73,9 @@ struct VisitDetailView: View {
         }
         .navigationTitle("Visit")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: ClientVisitSummaryRoute.self) { route in
+            ClientVisitSummaryView(visitID: route.visitID)
+        }
         .toolbar {
             if subscription.allowsMutations, model.loadState == .loaded {
                 if model.editorMode == .correction {
@@ -161,6 +168,16 @@ struct VisitDetailView: View {
         if let detail = model.detail {
             List {
                 visitOverview(detail)
+                if detail.completedAt != nil {
+                    Section {
+                        NavigationLink(value: ClientVisitSummaryRoute(visitID: model.visitID)) {
+                            Label("Visit Summary", systemImage: "doc.text")
+                        }
+                        .navigationLinkIndicatorVisibility(.visible)
+                        .accessibilityIdentifier("visit-summary-action")
+                    }
+                    .listRowBackground(ColorTokens.surface)
+                }
                 ForEach(detail.horses) { horse in
                     Section {
                         VisitHorseResultRow(horse: horse)

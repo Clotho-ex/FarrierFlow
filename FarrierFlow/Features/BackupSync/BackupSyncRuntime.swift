@@ -102,6 +102,17 @@ final class BackupSyncRuntime {
         state = .localOnly
     }
 
+    func sharingJournal() throws -> SyncJournal {
+        let context = ModelContext(container)
+        let graph = try SyncGraphCodec.capture(in: context)
+        guard let accountID, let journal = try store.journal(), journal.accountID == accountID,
+              try store.retainedDeletion() == nil,
+              try SyncProtectionStatus.make(current: graph, journal: journal).isActiveDataProtected else {
+            throw ClientSharingError.syncRequired
+        }
+        return journal
+    }
+
     func requestSync() {
         guard accountID != nil, !reviewing else { return }
         requested = true

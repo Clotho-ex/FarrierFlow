@@ -26,6 +26,7 @@ struct RootView: View {
     @Environment(\.backupSync) private var backupSync
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.appExperience) private var experience
     @State private var selectedTab = AppTab.today
     @State private var appointmentSaveFeedback = false
     @State private var setupModel = OwnerSetupReadinessModel()
@@ -55,7 +56,11 @@ struct RootView: View {
                     Button("Retry", action: resolveInitialSetup)
                 }
             case .loaded:
-                if onboarding.step != .completed {
+                if experience?.role == .horseOwner {
+                    ClientCompanionView()
+                } else if experience != nil, experience?.role == nil {
+                    AppExperienceView()
+                } else if onboarding.step != .completed {
                     OnboardingFlowView(
                         model: onboarding,
                         setupModel: setupModel
@@ -85,7 +90,7 @@ struct RootView: View {
             }
         }
         .background {
-            if hasPresentedInitialContent { backgroundServices }
+            if hasPresentedInitialContent, experience?.role != .horseOwner, experience == nil || experience?.role == .farrier { backgroundServices }
         }
         .sheet(isPresented: $showsBackupInvitation) {
             BackupSyncSheet().dynamicTypeSize(dynamicTypeSize)
@@ -95,7 +100,12 @@ struct RootView: View {
             backupSync?.runtime?.didSave($0)
         }
         .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
-            Task { await backupSync?.appleCredentialStateDidChange() }
+            if experience?.role != .horseOwner { Task { await backupSync?.appleCredentialStateDidChange() } }
+        }
+        .onChange(of: experience?.role) { _, role in
+            showsBackupInvitation = false
+            backupSync?.setBusinessActive(role == .farrier)
+            resolveInitialSetup()
         }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in
             resolveInitialSetup()
@@ -110,7 +120,7 @@ struct RootView: View {
                 for: UIApplication.protectedDataDidBecomeAvailableNotification
             )
         ) { _ in
-            guard hasPresentedInitialContent else { return }
+            guard hasPresentedInitialContent, experience?.role != .horseOwner else { return }
             Task {
                 await reconcilePhotographs()
                 await backupSync?.retry()
@@ -193,6 +203,9 @@ struct RootView: View {
     private func resolveInitialSetup() {
         setupModel.load(in: context)
         if setupModel.loadState == .loaded {
+            experience?.resolve(hasBusiness: setupModel.hasValidIdentity || setupModel.hasExistingBusinessData || onboardingDefaults.integer(forKey: "onboarding.completedVersion") > 0)
+            backupSync?.setBusinessActive(experience == nil || experience?.role == .farrier)
+            guard experience == nil || experience?.role == .farrier else { return }
             if !setupModel.hasValidIdentity && !setupModel.hasExistingBusinessData {
                 onboardingDefaults.set(true, forKey: "backupSync.newBusinessSetup")
             }

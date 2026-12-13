@@ -12,7 +12,10 @@ final class BackupSyncModel {
     private(set) var runtime: BackupSyncRuntime?
     private(set) var deletion: CloudDeletionController?
     let deletionAvailable: Bool
+    private(set) var businessActive = true
     private(set) var authenticationObservationID = UUID()
+    @ObservationIgnored var deletionPeerCleanup: (@MainActor (UUID) async -> Bool)?
+    @ObservationIgnored var recoverPeerDeletion: (@MainActor () async -> Void)?
     @ObservationIgnored private var client: SupabaseClient?
     @ObservationIgnored private var factory: (@MainActor () throws -> BackupSyncComponents)?
     @ObservationIgnored private var preferences: UserDefaults?
@@ -105,7 +108,7 @@ final class BackupSyncModel {
             return
         }
         await deletion.submit(identityToken: identityToken, authorizationCode: authorizationCode)
-        if deletion.state == .pending || deletion.state == .complete { await signOut() }
+        await completeDeletionSessionCleanup()
     }
 
     func cancelCloudDeletion() async {
@@ -126,7 +129,7 @@ final class BackupSyncModel {
         do {
             _ = try deletion.prepare(accountID: account)
             await deletion.submitWithoutApple()
-            if deletion.state == .pending || deletion.state == .complete { await signOut() }
+            await completeDeletionSessionCleanup()
         } catch { cloudDeletionFailed() }
     }
 
@@ -140,7 +143,7 @@ final class BackupSyncModel {
     func refreshCloudDeletion() async {
         guard !isRequestingApple else { return }
         await deletion?.resume()
-        if deletion?.state == .pending || deletion?.state == .complete { await signOut() }
+        await completeDeletionSessionCleanup()
     }
 
     static func configured(container: ModelContainer, library: PhotographLibrary,
@@ -169,7 +172,10 @@ final class BackupSyncModel {
                     transport: SupabaseSyncTransport(client: client),
                     photoTransport: SupabasePhotoTransport(client: client), library: library, deviceID: deviceID)
                 let session = CloudAccountSession(authentication: AppleSignInService(client: client),
-                    preferences: preferences, connected: { [weak runtime] id in try runtime?.connect(accountID: id) },
+                    preferences: preferences, connected: { [weak runtime, weak model] id in
+                        guard model?.businessActive == true else { throw CancellationError() }
+                        try runtime?.connect(accountID: id)
+                    },
                     stopped: { [weak runtime] in runtime?.stop() })
                 return BackupSyncComponents(session: session, runtime: runtime, client: client)
             }
@@ -181,11 +187,19 @@ final class BackupSyncModel {
         }
     }
 
+    func setBusinessActive(_ active: Bool) {
+        businessActive = active
+        if !active { session?.suspendActivation(); runtime?.stop() }
+    }
+
     func restore() async {
+        guard businessActive else { return }
         defer { hasCheckedStoredSession = true }
         guard !isRequestingApple else { return }
+        await recoverPeerDeletion?()
         await deletion?.resume()
-        guard deletion?.isFenced != true else { return }
+        await completeDeletionSessionCleanup()
+        guard businessActive, deletion?.isFenced != true else { return }
         if let preferences, CloudAccountSession.prefersLocalOnly(in: preferences) { return }
         guard ensureComponents() else { return }
         await session?.restore()
@@ -232,6 +246,37 @@ final class BackupSyncModel {
         cancelAppleSignIn()
         await session?.signOut()
         await runtime?.waitUntilIdle()
+    }
+
+    func clearDeletedAccountSession(_ accountID: UUID) async -> Bool {
+        guard ensureComponents(), let session else { return false }
+        let cleared = await session.clearStoredAccount(ifMatching: accountID, cachedAccountID: client?.auth.currentSession?.user.id)
+        return cleared || (client != nil && session.state == .signedOutWithUnconfirmedRevocation && client?.auth.currentSession == nil)
+    }
+
+    func completeDeletionSessionCleanup() async {
+        guard let deletion else { return }
+        while let accountID = deletion.accountNeedingSessionCleanup {
+            let own = await clearDeletedAccountSession(accountID)
+            let peer = await deletionPeerCleanup?(accountID) ?? true
+            guard own && peer else { cloudDeletionFailed(); return }
+            do { try deletion.finishSessionCleanup(accountID: accountID) }
+            catch { cloudDeletionFailed(); return }
+        }
+    }
+
+    #if DEBUG
+    @ObservationIgnored var sharingFixture: FarrierSharingAccess?
+    #endif
+    func sharingAccess() throws -> FarrierSharingAccess {
+        #if DEBUG
+        if let sharingFixture { return sharingFixture }
+        #endif
+        guard businessActive, accountState == .connected, deletion?.isFenced != true, let runtime, let client,
+              session?.accountID == runtime.accountID else { throw ClientSharingError.syncRequired }
+        let journal = try runtime.sharingJournal()
+        let configuration = try SupabaseConfiguration(infoDictionary: Bundle.main.infoDictionary ?? [:])
+        return FarrierSharingAccess(journal: journal, transport: SupabaseClientSharingTransport(client: client, configuration: configuration))
     }
 
     func continueLocally() async {

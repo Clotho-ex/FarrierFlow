@@ -225,6 +225,8 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
+        case .visitSummary:
+            try seedVisitSummary(in: container, now: now, photographRootURL: photographRootURL)
         case .appointmentMessages:
             try seedAppointmentMessages(in: container, now: now)
         case .unbookedFollowUps:
@@ -599,6 +601,32 @@ enum UITestFixtures {
         )
     }
 
+    private static func seedVisitSummary(in container: ModelContainer, now: Date, photographRootURL: URL) throws {
+        try seedAppointmentMessages(in: container, now: now)
+        let context = container.mainContext
+        guard try context.fetchCount(FetchDescriptor<Visit>()) == 0,
+              let appointment = try context.fetch(FetchDescriptor<Appointment>()).first,
+              let barn = appointment.barn else { return }
+        appointment.startDate = now.addingTimeInterval(-7200)
+        let service = Service(name: "Basic Trim", defaultAmountMinorUnits: 5000)
+        context.insert(service)
+        for member in appointment.appointmentHorses { member.plannedService = service }
+        try DomainGraphValidator.save(context)
+        let visitID = try completeVisit(for: appointment.persistentModelID, startedAt: appointment.startDate, in: container)
+        let correction = ModelContext(container)
+        if let visit = try correction.existingModel(Visit.self, for: visitID) {
+            for member in visit.visitHorses { member.workNotes = member.horse?.name == "Milo" ? "Front feet balanced. Check again in six weeks." : "OTHER_HORSE_NOTE" }
+        }
+        try DomainGraphValidator.save(correction)
+        for _ in 0..<3 {
+            try seedPhotograph(visitID: visitID, horseName: "Milo", rootURL: photographRootURL, in: container)
+        }
+        let horses = appointment.appointmentHorses.compactMap(\.horse)
+        _ = makeAppointment(startDate: now.addingTimeInterval(42 * 86400), barn: barn,
+                            horses: horses.filter { $0.name == "Milo" }, in: context)
+        try DomainGraphValidator.save(context)
+    }
+
     private static func seedAppointmentMessages(in container: ModelContainer, now: Date) throws {
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Client>()) == 0 else { return }
@@ -808,7 +836,8 @@ enum UITestFixtures {
         }
 
         let size = CGSize(width: 64, height: 64)
-        let image = UIGraphicsImageRenderer(size: size).image { rendererContext in
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
             rendererContext.cgContext.setFillColor(UIColor.systemGray.cgColor)
             rendererContext.cgContext.fill(CGRect(origin: .zero, size: size))
         }

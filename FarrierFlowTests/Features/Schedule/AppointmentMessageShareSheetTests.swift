@@ -14,7 +14,7 @@ struct AppointmentMessageShareSheetTests {
         let navigation = UINavigationController(rootViewController: root)
         navigation.loadViewIfNeeded()
         navigation.pushViewController(host, animated: false)
-        let guardController = AppointmentMessageNavigationGuard.Controller()
+        let guardController = UnsavedChangesNavigationGuard.Controller()
         host.addChild(guardController)
         host.view.addSubview(guardController.view)
         guardController.didMove(toParent: host)
@@ -36,7 +36,7 @@ struct AppointmentMessageShareSheetTests {
         #expect(gesture.isEnabled == previousEnabled)
         #expect(root.navigationItem.backBarButtonItem == nil)
         guardController.update(protectsEdits: true, onBack: {})
-        AppointmentMessageNavigationGuard.dismantleUIViewController(guardController, coordinator: ())
+        UnsavedChangesNavigationGuard.dismantleUIViewController(guardController, coordinator: ())
         #expect(host.navigationItem.backAction?.identifier == previousAction.identifier)
         #expect(gesture.isEnabled == previousEnabled)
         #expect(root.navigationItem.backBarButtonItem == nil)
@@ -45,7 +45,7 @@ struct AppointmentMessageShareSheetTests {
     @Test
     func navigationGuardDoesNotChangeAnotherDestinationsBackAction() {
         let host = UIViewController()
-        let guardController = AppointmentMessageNavigationGuard.Controller()
+        let guardController = UnsavedChangesNavigationGuard.Controller()
         host.addChild(guardController)
         host.view.addSubview(guardController.view)
         guardController.didMove(toParent: host)

@@ -52,6 +52,8 @@ struct CloudDeletionControllerTests {
         let fresh = try ModelContainerFactory.inMemoryTest()
         let controller = CloudDeletionController(container: fresh, receipts: f.receipts, transport: f.transport, stopped: {})
         await controller.resume()
+        #expect(controller.accountNeedingSessionCleanup == f.account)
+        try controller.finishSessionCleanup(accountID: f.account)
         #expect(controller.state == .localOnly && !controller.isFenced)
         #expect(try f.receipts.load() == nil)
         #expect(throws: SyncJournalStoreError.cloudAccountDeleted) { try f.store.stage() }
@@ -75,6 +77,7 @@ struct CloudDeletionControllerTests {
         let controller = CloudDeletionController(container: fresh, receipts: f.receipts, transport: f.transport, stopped: {})
         await controller.resume()
         #expect(try f.receipts.load() == nil)
+        try controller.finishSessionCleanup(accountID: f.account)
         #expect(!controller.isFenced && controller.state == .localOnly)
         #expect(try ModelContext(fresh).fetchCount(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()) == 0)
         if phase == .queued {
@@ -443,4 +446,165 @@ private actor DeletionControllerTransport: CloudDeletionTransport {
         await withCheckedContinuation { started = $0 }
     }
     func resumeRequest() { paused?.resume(); paused = nil }
+}
+
+extension CloudDeletionControllerTests {
+    @Test
+    func clientDeletionDoesNotBindOrAlterAnotherFarrierJournal() async throws {
+        let f = try fixture()
+        let original = try f.store.journal()
+        let account = UUID(), workspace = UUID()
+        await f.transport.setWorkspace(accountID: account, workspaceID: workspace)
+        let controller = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport,
+            usesBusinessJournal: false, stopped: {})
+        try await controller.prepareWorkspace(accountID: account)
+        _ = try controller.prepare(accountID: account)
+        #expect(try f.store.journal() == original)
+        await controller.submitWithoutApple()
+        #expect(controller.state == .pending)
+        #expect(try f.store.journal() == original)
+        await f.transport.setComplete()
+        await controller.refresh()
+        #expect(controller.state == .complete)
+        #expect(try f.receipts.load() == nil)
+        try controller.finishSessionCleanup(accountID: account)
+        try controller.resetClientCompletion()
+        #expect(controller.state == .localOnly)
+        #expect(throws: CloudDeletionError.invalidPhase) { try controller.prepare(accountID: UUID()) }
+        #expect(try f.store.journal() == original)
+        #expect(try SyncGraphCodec.capture(in: ModelContext(f.container)) == f.graph)
+    }
+    @Test
+    func cancellingClientDeletionAfterColdStartRestoresTheLibrary() async throws {
+        let f = try fixture()
+        let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let deletion = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport,
+            usesBusinessJournal: false, stopped: {})
+        try await deletion.prepareWorkspace(accountID: f.account)
+        _ = try deletion.prepare(accountID: f.account)
+        let name = "ClientDeletionCancel-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let model = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(),
+            authentication: ClientCompanionFixtureAuthentication(), deletion: deletion)
+        model.activate()
+        await model.foreground()
+        #expect(!model.isConnected && deletion.isFenced)
+        await model.cancelPreparedDeletion()
+        #expect(!deletion.isFenced && model.isConnected && !model.feed.horses.isEmpty)
+    }
+    @Test(arguments: [false, true])
+    func clientLateDeletionConfirmationClearsStoredSessionAcrossRelaunch(complete: Bool) async throws {
+        let f = try fixture()
+        let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let deletion = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport,
+            usesBusinessJournal: false, stopped: {})
+        try await deletion.prepareWorkspace(accountID: f.account); _ = try deletion.prepare(accountID: f.account)
+        await f.transport.loseNextReceipt(); await deletion.submitWithoutApple()
+        #expect(deletion.state == .unconfirmed)
+        if complete { await f.transport.setComplete() }
+        let reopened = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport,
+            usesBusinessJournal: false, stopped: {})
+        let name = "LateClientDeletion-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let authentication = DeletionSurfaceAuthentication(account: f.account)
+        let model = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(), authentication: authentication, deletion: reopened)
+        model.activate(); await model.foreground()
+        #expect(model.session?.accountID == nil)
+        #expect(await authentication.signOutCount == 1)
+        #expect(defaults.bool(forKey: "clientCompanion.explicitlySignedOut"))
+        #expect(try SyncGraphCodec.capture(in: ModelContext(f.container)) == f.graph)
+    }
+    @Test(arguments: [true, false])
+    func lateClientDeletionClearsOnlyMatchingPeerSessions(matching: Bool) async throws {
+        let f = try fixture(); let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let deletion = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport, usesBusinessJournal: false, stopped: {})
+        try await deletion.prepareWorkspace(accountID: f.account); _ = try deletion.prepare(accountID: f.account)
+        await f.transport.loseNextReceipt(); await deletion.submitWithoutApple(); await f.transport.setComplete()
+        let name = "PeerClientDeletion-\(UUID())"; let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let peerID = matching ? f.account : UUID(), peerAuth = DeletionSurfaceAuthentication(account: peerID)
+        let peerSession = CloudAccountSession(authentication: peerAuth, preferences: defaults, connected: { _ in }, stopped: {})
+        let peer = BackupSyncModel(session: peerSession, preferences: defaults); await peer.restore()
+        let client = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(), authentication: DeletionSurfaceAuthentication(account: f.account), deletion: deletion)
+        client.deletionPeerCleanup = { id in await peer.clearDeletedAccountSession(id) }
+        client.activate(); await client.foreground()
+        #expect(peerSession.accountID == (matching ? nil : peerID))
+        #expect(await peerAuth.signOutCount == (matching ? 1 : 0))
+        #expect(try f.receipts.pendingSessionCleanup() == nil && client.session?.accountID == nil)
+    }
+    @Test
+    func confirmedDeletionCleanupIdentitySurvivesRetiredReceiptAndRelaunch() async throws {
+        let f = try fixture(); let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let controller = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport, usesBusinessJournal: false, stopped: {})
+        try await controller.prepareWorkspace(accountID: f.account); _ = try controller.prepare(accountID: f.account)
+        await controller.submitWithoutApple(); await f.transport.setComplete(); await controller.refresh()
+        #expect(try f.receipts.load() == nil)
+        #expect(try f.receipts.pendingSessionCleanup() == f.account)
+        let reopened = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport, usesBusinessJournal: false, stopped: {})
+        let name = "DurableCleanup-\(UUID())"; let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let model = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(), authentication: DeletionSurfaceAuthentication(account: f.account), deletion: reopened)
+        model.deletionPeerCleanup = { _ in false }; model.activate(); await model.foreground()
+        #expect(reopened.isFenced && reopened.accountNeedingSessionCleanup == f.account)
+        model.deletionPeerCleanup = { _ in true }; await model.recoverDeletion()
+        #expect(try f.receipts.pendingSessionCleanup() == nil && !reopened.isFenced)
+    }
+    @Test
+    func farrierStartupRecoversClientDeletionBeforeActivatingBusinessAuthentication() async throws {
+        let f = try fixture(); let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let clientDeletion = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport, usesBusinessJournal: false, stopped: {})
+        try await clientDeletion.prepareWorkspace(accountID: f.account); _ = try clientDeletion.prepare(accountID: f.account)
+        await f.transport.loseNextReceipt(); await clientDeletion.submitWithoutApple(); await f.transport.setComplete()
+        let name = "PeerStartup-\(UUID())"; let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let ownerAuth = DeletionSurfaceAuthentication(account: f.account)
+        var activations = 0
+        let ownerSession = CloudAccountSession(authentication: ownerAuth, preferences: defaults, connected: { _ in activations += 1 }, stopped: {})
+        let owner = BackupSyncModel(session: ownerSession, preferences: defaults)
+        let client = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(), authentication: DeletionSurfaceAuthentication(account: f.account), deletion: clientDeletion)
+        client.deletionPeerCleanup = { id in await owner.clearDeletedAccountSession(id) }
+        owner.recoverPeerDeletion = { await client.recoverDeletion() }
+        await owner.restore()
+        #expect(activations == 0 && ownerSession.accountID == nil)
+        #expect(await ownerAuth.signOutCount == 1)
+        #expect(try f.receipts.pendingSessionCleanup() == nil)
+    }
+    @Test(arguments: [true, false])
+    func clientStartupRecoversFarrierDeletionWithoutClearingAnotherIdentity(matching: Bool) async throws {
+        let f = try fixture()
+        _ = try f.controller.prepare(accountID: f.account)
+        await f.transport.loseNextReceipt(); await f.controller.submitWithoutApple(); await f.transport.setComplete()
+        let name = "OwnerLateCleanup-\(UUID())"; let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let ownerAuth = DeletionSurfaceAuthentication(account: f.account)
+        let ownerSession = CloudAccountSession(authentication: ownerAuth, preferences: defaults, connected: { _ in Issue.record("Deleted owner must not activate business sync") }, stopped: {})
+        let owner = BackupSyncModel(session: ownerSession, preferences: defaults, deletion: f.controller, deletionAvailable: true)
+        let clientID = matching ? f.account : UUID(), clientAuth = DeletionSurfaceAuthentication(account: clientID)
+        let client = ClientCompanionModel(preferences: defaults, transport: try ClientCompanionFixtureTransport(), authentication: clientAuth)
+        owner.deletionPeerCleanup = { id in await client.clearDeletedAccountSession(id) }
+        client.recoverPeerDeletion = { await owner.refreshCloudDeletion() }
+        client.activate(); await client.foreground()
+        let ownerSignOuts = await ownerAuth.signOutCount
+        #expect(ownerSession.accountID == nil && ownerSignOuts == 1)
+        #expect(client.session?.accountID == (matching ? nil : clientID))
+        #expect(await clientAuth.signOutCount == (matching ? 1 : 0))
+        #expect(try f.receipts.pendingSessionCleanup() == nil)
+    }
+    @Test
+    func clientDeletionForSameIdentityFencesExistingFarrierBackup() async throws {
+        let f = try fixture()
+        let workspace = try #require(try f.store.journal()?.workspaceID)
+        await f.transport.setWorkspace(accountID: f.account, workspaceID: workspace)
+        let controller = CloudDeletionController(container: f.container, receipts: f.receipts, transport: f.transport,
+            usesBusinessJournal: false, stopped: {})
+        try await controller.prepareWorkspace(accountID: f.account)
+        _ = try controller.prepare(accountID: f.account)
+        await controller.submitWithoutApple()
+        #expect(controller.state == .pending)
+        #expect(throws: SyncJournalStoreError.cloudAccountDeleted) { try f.store.stage() }
+        #expect(try SyncGraphCodec.capture(in: ModelContext(f.container)) == f.graph)
+    }
 }

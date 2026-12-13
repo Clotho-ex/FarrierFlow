@@ -1,0 +1,353 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import Observation
+import Supabase
+import SwiftData
+
+@MainActor @Observable
+final class ClientCompanionModel {
+    private(set) var session: CloudAccountSession?
+    private(set) var deletion: CloudDeletionController?
+    private(set) var feed = SharedClientFeed.empty
+    private(set) var histories: [String: SharedHistoryPage] = [:]
+    private(set) var openSummaries: [String: SharedVisitSummary] = [:]
+    private(set) var photos: [String: Data] = [:]
+    private(set) var ready = false
+    private(set) var isBusy = false
+    private(set) var isRefreshing = false
+    private(set) var refreshID = UUID()
+    private(set) var navigationResetID = UUID()
+    private(set) var message: String?
+    private(set) var active = false
+    private(set) var client: SupabaseClient?
+    @ObservationIgnored var deletionPeerCleanup: (@MainActor (UUID) async -> Bool)?
+    @ObservationIgnored var recoverPeerDeletion: (@MainActor () async -> Void)?
+    @ObservationIgnored private var transport: (any ClientSharingTransport)?
+    @ObservationIgnored private var configure: (@MainActor () throws -> Void)?
+    @ObservationIgnored private var epoch = UUID()
+    @ObservationIgnored private var challenge: AppleSignInChallenge?
+    private nonisolated struct PhotoRequest: Sendable {
+        let id: UUID
+        let photo: SharedPhoto
+        let task: Task<Data, Error>
+    }
+    @ObservationIgnored private var photoRequests: [String: PhotoRequest] = [:]
+    @ObservationIgnored private var historyRequests = Set<String>()
+    private let preferences: UserDefaults
+    var isConnected: Bool { session?.state == .connected && session?.accountID != nil && deletion?.isFenced != true }
+    var accountState: CloudAccountSessionState { session?.state ?? .localOnly }
+
+    init(preferences: UserDefaults = .standard, transport: (any ClientSharingTransport)? = nil, authentication: (any CloudAccountAuthentication)? = nil, deletion: CloudDeletionController? = nil) {
+        self.preferences = preferences
+        self.transport = transport
+        self.deletion = deletion
+        if let authentication {
+            session = CloudAccountSession(authentication: authentication, preferences: preferences,
+                localOnlyPreference: "clientCompanion.explicitlySignedOut", connected: { [weak self] _ in try self?.deletion?.resetClientCompletion() }, stopped: { [weak self] in self?.clear() })
+        }
+    }
+    static func configured(container: ModelContainer, preferences: UserDefaults) -> ClientCompanionModel {
+        let model = ClientCompanionModel(preferences: preferences)
+        do {
+            let info = Bundle.main.infoDictionary ?? [:]
+            let config = try SupabaseConfiguration(infoDictionary: info)
+            guard config.cloudDeletionIsAvailable(infoDictionary: info) else { throw ClientSharingError.unavailable }
+            let confirmation = FunctionsClient(url: config.url.appending(path: "functions/v1"), headers: ["apikey": config.publishableKey])
+            let deletionTransport = SupabaseCloudDeletionTransport(authenticated: { [weak model] in
+                try await MainActor.run {
+                    guard let client = model?.client else { throw AppleSignInServiceError.notSignedIn }
+                    return client
+                }
+            }, confirmation: confirmation)
+            model.deletion = CloudDeletionController(container: container,
+                receipts: CloudDeletionReceiptStore(storage: SyncSessionKeychainStorage(service: "com.farrierflow.yusufcan.FarrierFlow.client-deletion")),
+                transport: deletionTransport, usesBusinessJournal: false, stopped: { [weak model] in model?.clear() })
+            model.configure = { [weak model] in
+                guard let model else { return }
+                let settings = URLSessionConfiguration.ephemeral
+                settings.urlCache = nil
+                settings.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+                let client = SupabaseClient(supabaseURL: config.url, supabaseKey: config.publishableKey,
+                    options: .init(auth: .init(storage: SyncSessionKeychainStorage(service: "com.farrierflow.yusufcan.FarrierFlow.client-session"),
+                        storageKey: "client-session-v1", autoRefreshToken: false, emitLocalSessionAsInitialSession: true),
+                        global: .init(session: URLSession(configuration: settings))))
+                model.client = client
+                model.transport = SupabaseClientSharingTransport(client: client, configuration: config)
+                model.session = CloudAccountSession(authentication: AppleSignInService(client: client), preferences: preferences,
+                    localOnlyPreference: "clientCompanion.explicitlySignedOut", connected: { [weak model] _ in try model?.deletion?.resetClientCompletion() },
+                    stopped: { [weak model] in model?.clear() })
+            }
+        } catch {
+            // Missing configuration remains unavailable; it never opens a different project or session namespace.
+            model.configure = nil
+        }
+        return model
+    }
+    private func ensureConfigured() throws {
+        if transport == nil {
+            guard let configure else { throw ClientSharingError.unavailable }
+            try configure()
+            self.configure = nil
+        }
+    }
+    func activate() { active = true }
+    func foreground() async {
+        guard active else { return }
+        do {
+            try ensureConfigured()
+            await recoverPeerDeletion?()
+            await recoverDeletion()
+            guard deletion?.isFenced != true else { return }
+            // Existing accounts remain manageable even if the capability probe is unavailable.
+            await session?.restore()
+            guard active else { return }
+            await checkAvailability()
+            if isConnected { await refresh() }
+        } catch { message = String(localized: "Client sharing is unavailable. Try again later.") }
+    }
+    func checkAvailability() async {
+        let generation = epoch
+        do {
+            try ensureConfigured()
+            let capability = try await transport?.capabilities()
+            guard epoch == generation, active else { return }
+            ready = capability?.isSupported == true
+            message = ready ? nil : String(localized: "Client sharing is unavailable. Try again later.")
+        } catch {
+            guard epoch == generation, active else { return }
+            ready = false
+            message = String(localized: "Client sharing is unavailable. Try again later.")
+        }
+    }
+    func prepareAppleSignIn() -> AppleSignInChallenge? {
+        guard ready, !isBusy, deletion?.isFenced != true else { return nil }
+        do { let value = try AppleSignInChallenge(); challenge = value; return value }
+        catch { signInFailed(); return nil }
+    }
+    func completeAppleSignIn(_ token: Data) async {
+        guard let challenge else { return }
+        self.challenge = nil
+        await session?.signIn(identityToken: token, challenge: challenge)
+        if isConnected { await refresh() }
+        else { signInFailed() }
+    }
+    func signInFailed() { challenge = nil; message = String(localized: "Couldn’t sign in. Try again.") }
+    func cancelAppleSignIn() { challenge = nil }
+    func suspend() { active = false; clear() }
+    func clear() {
+        epoch = UUID()
+        feed = .empty
+        histories = [:]
+        openSummaries = [:]
+        photos = [:]
+        for request in photoRequests.values { request.task.cancel() }
+        photoRequests = [:]
+        navigationResetID = UUID()
+        historyRequests = []
+        refreshID = UUID()
+    }
+    func refresh() async {
+        guard active, isConnected, !isRefreshing, historyRequests.isEmpty, let transport else { return }
+        let generation = epoch, account = session?.accountID
+        let previousHistories = histories, previousSummaries = openSummaries
+        let previousPhotos = photoManifests(feed: feed, histories: histories, summaries: openSummaries)
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            let result = try await transport.feed()
+            try result.validate()
+            var refreshedHistories: [String: SharedHistoryPage] = [:]
+            for horse in result.horses where previousHistories[horse.id] != nil {
+                let count = previousHistories[horse.id]?.summaries.count ?? 0
+                var page = try await transport.history(horse, before: nil, visit: nil)
+                var summaries = page.summaries
+                while summaries.count < count && page.hasMore {
+                    try Task.checkCancellation()
+                    guard !page.summaries.isEmpty else { throw ClientSharingError.invalidResponse }
+                    page = try await transport.history(horse, before: page.nextBefore, visit: page.nextBeforeVisitID)
+                    summaries += page.summaries
+                    guard Set(summaries.map(\.id)).count == summaries.count else { throw ClientSharingError.invalidResponse }
+                }
+                for summary in summaries { try summary.validate() }
+                refreshedHistories[horse.id] = .init(summaries: summaries, hasMore: page.hasMore,
+                    nextBefore: page.nextBefore, nextBeforeVisitID: page.nextBeforeVisitID)
+            }
+            var refreshedSummaries: [String: SharedVisitSummary] = [:]
+            for previous in previousSummaries.values where result.connections.contains(where: { $0.id == previous.connectionID }) {
+                let identity = SharedVisitIdentity(connectionID: previous.connectionID, visitID: previous.visitID)
+                if let summary = try await transport.summary(identity) {
+                    try summary.validate()
+                    guard summary.id == identity.key else { throw ClientSharingError.invalidResponse }
+                    refreshedSummaries[identity.key] = summary
+                }
+            }
+            try Task.checkCancellation()
+            guard epoch == generation, active, isConnected, account == session?.accountID else { return }
+            let authorized = photoManifests(feed: result, histories: refreshedHistories, summaries: refreshedSummaries)
+            photos = photos.filter { authorized[$0.key] != nil && authorized[$0.key] == previousPhotos[$0.key] }
+            for (path, request) in photoRequests where authorized[path] != request.photo {
+                request.task.cancel(); photoRequests[path] = nil
+            }
+            feed = result; histories = refreshedHistories; openSummaries = refreshedSummaries
+            refreshID = UUID()
+            message = nil
+        } catch {
+            guard epoch == generation else { return }
+            if Task.isCancelled { return }
+            clear()
+            message = String(localized: "Couldn’t refresh shared records. Reconnect and try again.")
+        }
+    }
+    private func photoManifests(feed: SharedClientFeed, histories: [String: SharedHistoryPage],
+                                summaries: [String: SharedVisitSummary]) -> [String: SharedPhoto] {
+        (feed.summaries + histories.values.flatMap(\.summaries) + Array(summaries.values))
+            .flatMap(\.horses).flatMap(\.photos).reduce(into: [:]) { $0[$1.path] = $1 }
+    }
+    func join(_ code: String) async -> Bool {
+        guard !isBusy, active, isConnected, let transport else { return false }
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ClientInvitation.isValid(code) else { message = String(localized: "Check your invitation code and try again."); return false }
+        let generation = epoch
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await transport.claim(code)
+            guard epoch == generation, active else { return false }
+            await refresh()
+            return true
+        } catch {
+            guard epoch == generation else { return false }
+            message = error as? ClientSharingError == .rateLimited ? String(localized: "Too many attempts. Try again in ten minutes.") :
+                String(localized: "This invitation is invalid, expired or already used. Ask your farrier for a new one.")
+            return false
+        }
+    }
+    func leave(_ connection: UUID) async {
+        guard !isBusy, let transport else { return }
+        isBusy = true
+        clear()
+        defer { isBusy = false }
+        do { try await transport.leave(connection); await refresh() }
+        catch { message = String(localized: "Couldn’t remove this connection. Try again.") }
+    }
+    func loadHistory(_ horse: SharedHorse, more: Bool = false) async {
+        guard active, isConnected, !isRefreshing, let transport, feed.horses.contains(where: { $0.id == horse.id }),
+              !historyRequests.contains(horse.id) else { return }
+        if !more, histories[horse.id] != nil { return }
+        let old = more ? histories[horse.id] : nil
+        if more, old?.hasMore != true { return }
+        let generation = epoch, refresh = refreshID
+        historyRequests.insert(horse.id)
+        defer { if epoch == generation, refreshID == refresh { historyRequests.remove(horse.id) } }
+        do {
+            let page = try await transport.history(horse, before: old?.nextBefore, visit: old?.nextBeforeVisitID)
+            try Task.checkCancellation()
+            guard epoch == generation, refreshID == refresh, active else { return }
+            guard page.summaries.count <= 20, !page.hasMore || (page.nextBefore != nil && page.nextBeforeVisitID != nil) else {
+                throw ClientSharingError.invalidResponse
+            }
+            for summary in page.summaries {
+                try summary.validate()
+                guard summary.connectionID == horse.connectionID, summary.horses.contains(where: { $0.horseID == horse.horseID }) else { throw ClientSharingError.invalidResponse }
+            }
+            let combined = (old?.summaries ?? []) + page.summaries
+            guard Set(combined.map(\.id)).count == combined.count else { throw ClientSharingError.invalidResponse }
+            histories[horse.id] = SharedHistoryPage(summaries: combined, hasMore: page.hasMore,
+                nextBefore: page.nextBefore, nextBeforeVisitID: page.nextBeforeVisitID)
+        } catch {
+            guard epoch == generation, refreshID == refresh else { return }
+            message = String(localized: "Couldn’t load shared history. Try again.")
+        }
+    }
+    func loadSummary(_ identity: SharedVisitIdentity, force: Bool = false) async {
+        guard active, isConnected, !isRefreshing, let transport else { return }
+        if !force, openSummaries[identity.key] != nil { return }
+        let generation = epoch, refresh = refreshID
+        do {
+            let result = try await transport.summary(identity)
+            try Task.checkCancellation()
+            guard epoch == generation, refreshID == refresh, active else { return }
+            if let result {
+                try result.validate()
+                guard result.id == identity.key else { throw ClientSharingError.invalidResponse }
+            }
+            openSummaries[identity.key] = result
+        } catch {
+            guard epoch == generation, refreshID == refresh else { return }
+            openSummaries[identity.key] = nil
+            message = String(localized: "Couldn’t refresh this summary. Try again.")
+        }
+    }
+    func loadPhoto(_ photo: SharedPhoto) async {
+        guard active, isConnected, photos[photo.path] == nil, photoRequests[photo.path] == nil,
+              hasPhoto(photo), let transport else { return }
+        let generation = epoch, requestID = UUID()
+        let work = Task { try await transport.photo(photo) }
+        photoRequests[photo.path] = .init(id: requestID, photo: photo, task: work)
+        defer { if photoRequests[photo.path]?.id == requestID { photoRequests[photo.path] = nil } }
+        do {
+            let data = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            try photo.validate(data)
+            try Task.checkCancellation()
+            guard epoch == generation, active, isConnected, hasPhoto(photo) else { return }
+            if photos.values.reduce(0, { $0 + $1.count }) + data.count > 32_000_000 { photos = [:] }
+            photos[photo.path] = data
+        } catch {
+            guard epoch == generation, active, hasPhoto(photo), !Task.isCancelled else { return }
+            message = String(localized: "Photo unavailable. Refresh to check access.")
+        }
+    }
+    private func hasPhoto(_ photo: SharedPhoto) -> Bool {
+        (feed.summaries + histories.values.flatMap(\.summaries) + Array(openSummaries.values)).contains { $0.horses.contains { $0.photos.contains(photo) } }
+    }
+    func cancelPreparedDeletion() async {
+        do {
+            try deletion?.cancelPrepared()
+            guard active else { return }
+            await foreground()
+        } catch { message = String(localized: "Couldn’t cancel deletion. Check Account and try again.") }
+    }
+    func clearDeletedAccountSession(_ accountID: UUID) async -> Bool {
+        do { try ensureConfigured() } catch { return false }
+        guard let session else { return false }
+        let cleared = await session.clearStoredAccount(ifMatching: accountID, cachedAccountID: client?.auth.currentSession?.user.id)
+        return cleared || (client != nil && session.state == .signedOutWithUnconfirmedRevocation && client?.auth.currentSession == nil)
+    }
+    func completeDeletionSessionCleanup() async -> Bool {
+        guard let deletion else { return true }
+        while let accountID = deletion.accountNeedingSessionCleanup {
+            let own = await clearDeletedAccountSession(accountID)
+            let peer = await deletionPeerCleanup?(accountID) ?? true
+            guard own && peer else {
+                message = String(localized: "Your cloud request is saved. Local account cleanup needs another check. Retry from Account.")
+                return false
+            }
+            do { try deletion.finishSessionCleanup(accountID: accountID) }
+            catch {
+                message = String(localized: "Local account cleanup could not be confirmed. Retry from Account.")
+                return false
+            }
+        }
+        return true
+    }
+    func recoverDeletion() async {
+        await deletion?.resume()
+        _ = await completeDeletionSessionCleanup()
+    }
+    func signOut() async { challenge = nil; clear(); await session?.signOut() }
+    func observeAuthentication() async {
+        guard let client else { return }
+        for await (event, value) in client.auth.authStateChanges {
+            guard !Task.isCancelled else { return }
+            if event == .signedOut || (value != nil && session?.accountID != nil && value?.user.id != session?.accountID) {
+                session?.sessionWasInvalidated()
+            }
+        }
+    }
+    func revalidateAppleCredential() async {
+        clear()
+        session?.requireCredentialRevalidation()
+        if active { await foreground() }
+    }
+}

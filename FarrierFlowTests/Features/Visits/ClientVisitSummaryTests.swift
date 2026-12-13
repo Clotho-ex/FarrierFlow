@@ -1,0 +1,462 @@
+import Foundation
+import PDFKit
+import SwiftData
+import Testing
+import UIKit
+@testable import FarrierFlow
+
+@Suite("Client visit summary", .serialized)
+@MainActor
+struct ClientVisitSummaryTests {
+    @Test
+    func explicitRecipientUsesPerformedSnapshotsWithoutPrivateOrUnapprovedContent() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        #expect(model.request == nil)
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        let text = try graph.text(request)
+        #expect(text.contains("Alex Carter") && text.contains("Milo") && text.contains("Peanut"))
+        #expect(text.contains("Performed Trim") && text.contains("No upcoming appointment"))
+        for excluded in ["Willow", "Casey Morgan", "SAFETY_SECRET", "CLIENT_SECRET", "BARN_SECRET", "APPOINTMENT_SECRET", "APPROVED_WORK_NOTE", "OTHER_HORSE_NOTE", "Planned Only", "Renamed Service", "12345", "alex@example.test", "+15550101001"] {
+            #expect(!text.contains(excluded))
+        }
+        #expect(try request.content(calendar: graph.calendar, locale: graph.locale).photographs.isEmpty)
+        #expect(try graph.context.fetchCount(FetchDescriptor<Visit>()) == 2)
+        #expect(try graph.context.fetchCount(FetchDescriptor<WorkItem>()) == 3)
+    }
+
+    @Test
+    func unrelatedHorseNotesDoNotInvalidateTheReviewedClientPDF() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let willow = try #require(visit.visitHorses.first { $0.horse?.name == "Willow" })
+        willow.workNotes = "An unrelated owner’s excluded note"
+        try DomainGraphValidator.save(other)
+        try request.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+    }
+
+    @Test
+    func summaryNotesAreEditableCopiesAndRequireExplicitApproval() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.editNote("Client-safe care advice", for: milo.id)
+        #expect(model.hasManualNoteEdits)
+        #expect(try !graph.text(try #require(model.request)).contains("Client-safe care advice"))
+        model.selection.noteIDs.insert(milo.id)
+        #expect(try graph.text(try #require(model.request)).contains("Client-safe care advice"))
+        #expect(try !graph.text(try #require(model.request)).contains("APPROVED_WORK_NOTE"))
+        let saved = try #require(try ModelContext(graph.container).existingModel(Visit.self, for: graph.visitID))
+        #expect(saved.visitHorses.first { $0.horse?.name == "Milo" }?.workNotes == "APPROVED_WORK_NOTE")
+        model.selectHorse(milo, selected: false)
+        #expect(model.retainedEdits.count == 1)
+        #expect(model.retainedEdits.first?.id == model.retainedEdits.first?.id)
+        model.selectHorse(milo, selected: true)
+        #expect(model.noteText(for: milo) == "Client-safe care advice")
+        #expect(!model.selection.noteIDs.contains(milo.id))
+        model.selection.noteIDs.insert(milo.id)
+        model.editNote("  ", for: milo.id)
+        #expect(model.request == nil)
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        #expect(!model.hasManualNoteEdits && model.retainedEdits.isEmpty)
+    }
+
+    @Test
+    func excludedChangesRemainFreshAndSelectedSourceCorrectionsPreserveDraftButClearApproval() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        model.selection.includesNextAppointment = false
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.editNote("My client copy", for: milo.id)
+        let request = try #require(model.request)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        member.workNotes = "Corrected saved work note"
+        let client = try #require(try other.existingModel(Client.self, for: graph.alex.persistentModelID))
+        client.phone = "+15550101009"
+        let booking = try #require(try other.existingModel(Appointment.self, for: graph.bookingID))
+        booking.startDate = graph.now.addingTimeInterval(9 * 86400)
+        try DomainGraphValidator.save(other)
+        try request.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        model.selection.noteIDs.insert(milo.id)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.noteText(for: milo) == "My client copy" && model.hasManualNoteEdits)
+        #expect(model.selection.noteIDs.isEmpty)
+        model.selection.noteIDs.insert(milo.id)
+        let content = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale)
+        #expect(content.paragraphs.contains { $0.text == "My client copy" })
+        model.selection.photographIDs.insert(graph.photoID)
+        let photo = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale).photographs.first
+        #expect(photo?.caption.contains("Milo") == true)
+    }
+
+    @Test
+    func ownershipChangeRecoversCustomTextWithoutSharingItWithTheNewOwner() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.editNote("Retain my unsaved wording", for: milo.id)
+        model.selection.noteIDs.insert(milo.id)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        member.horse?.client = try other.existingModel(Client.self, for: graph.casey.persistentModelID)
+        try DomainGraphValidator.save(other)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.hasManualNoteEdits && model.retainedEdits.first?.text == "Retain my unsaved wording")
+        #expect(try !graph.text(try #require(model.request)).contains("Retain my unsaved wording"))
+        visit.completedAt = nil
+        try DomainGraphValidator.save(other)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.request == nil && model.hasManualNoteEdits)
+        #expect(model.retainedEdits.first?.text == "Retain my unsaved wording")
+    }
+
+    @Test
+    func longPhotoCaptionsPaginateWithoutLosingHorseOrDate() throws {
+        let graph = try Graph()
+        let caption = "Milo " + String(repeating: "Long horse name words ", count: 700) + "HorseNameEndMarker · Oct 22 2026"
+        let content = VisitSummaryPDFContent(paragraphs: [.init(text: "Summary", style: .title)],
+            photographs: [.init(id: graph.photoID, caption: caption)], locale: graph.locale)
+        let document = try #require(PDFDocument(data: VisitSummaryPDFRenderer().render(content, fileStore: graph.fileStore)))
+        #expect(document.pageCount > 2)
+        let text = try #require(document.string)
+        #expect(text.contains("Milo") && text.contains("HorseNameEndMarker") && text.contains("Oct 22 2026"))
+    }
+
+    @Test
+    func duplicateClientNamesHaveStableIdentityOrderAcrossFreshReads() throws {
+        let graph = try Graph()
+        graph.alex.name = "Owner"
+        graph.casey.name = "Owner"
+        try DomainGraphValidator.save(graph.context)
+        let expected = [graph.alex.persistentModelID, graph.casey.persistentModelID].sorted()
+        for _ in 0..<12 {
+            let source = try ClientVisitSummarySource.read(visitID: graph.visitID, in: graph.container,
+                library: graph.library, now: graph.now, locale: graph.locale)
+            #expect(source.clients.map(\.id) == expected)
+        }
+    }
+
+    @Test
+    func notesAndPhotosAreExplicitAndResetAcrossRecipientsAndHorseDeselection() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.selection.noteIDs.insert(milo.id)
+        model.selection.photographIDs.insert(graph.photoID)
+        let content = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale)
+        #expect(content.paragraphs.contains { $0.text == "APPROVED_WORK_NOTE" })
+        #expect(content.photographs.map(\.id) == [graph.photoID])
+        model.selectHorse(milo, selected: false)
+        #expect(model.selection.noteIDs.isEmpty && model.selection.photographIDs.isEmpty)
+        model.selectHorse(milo, selected: true)
+        model.selection.noteIDs.insert(milo.id)
+        model.selection.photographIDs.insert(graph.photoID)
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        #expect(model.availableHorses.map(\.name) == ["Willow"])
+        #expect(model.selection.noteIDs.isEmpty && model.selection.photographIDs.isEmpty)
+        let caseyRequest = try #require(model.request)
+        #expect(try !graph.text(caseyRequest).contains("Milo"))
+        model.selectRecipient(.other)
+        #expect(model.request == nil)
+        let willow = try #require(model.availableHorses.first { $0.name == "Willow" })
+        model.selectHorse(willow, selected: true)
+        let text = try graph.text(try #require(model.request))
+        #expect(text.contains("Willow") && !text.contains("Casey Morgan"))
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func forgedSelectionsCannotCrossClientHorseOrPhotoBoundaries(kind: Int) throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        let source = try #require(model.source)
+        let milo = try #require(source.horses.first { $0.name == "Milo" })
+        switch kind {
+        case 0: model.selection.visitHorseIDs.insert(milo.id)
+        case 1: model.selection.noteIDs.insert(milo.id)
+        default: model.selection.photographIDs.insert(graph.photoID)
+        }
+        #expect(model.request == nil)
+        #expect(throws: VisitSummaryError.invalidSelection) {
+            try VisitSummaryRequest(source: source, selection: model.selection).selectedHorses()
+        }
+    }
+
+    @Test
+    func nextAppointmentsExcludePastAndCompletedWorkAndCanBeOmitted() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        #expect(milo.nextAppointment?.startDate == graph.now.addingTimeInterval(7 * 86400))
+        #expect(try graph.text(try #require(model.request)).contains("Next Appointment"))
+        model.selection.includesNextAppointment = false
+        let text = try graph.text(try #require(model.request))
+        #expect(!text.contains("Next Appointment") && !text.contains("No upcoming appointment"))
+    }
+
+    @Test(arguments: ["notes", "work", "owner", "booking", "photo", "completion", "deletion", "business", "location"])
+    func freshContextBlocksChangedOrDeletedSource(change: String) throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.selection.noteIDs.insert(milo.id)
+        model.selection.photographIDs.insert(graph.photoID)
+        let request = try #require(model.request)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        switch change {
+        case "notes": member.workNotes = "Changed note"
+        case "work": member.workItems.first?.serviceNameSnapshot = "Changed performed work"
+        case "owner": member.horse?.client = try other.existingModel(Client.self, for: graph.casey.persistentModelID)
+        case "booking":
+            let booking = try #require(try other.existingModel(Appointment.self, for: graph.bookingID))
+            booking.startDate = graph.now.addingTimeInterval(8 * 86400)
+        case "photo":
+            let photo = try #require(member.photographs.first)
+            other.delete(photo)
+        case "completion": visit.completedAt = nil
+        case "deletion": try RecordDeletionRules.delete(visit, in: other)
+        case "business": try other.fetch(FetchDescriptor<BusinessProfile>()).first?.name = "Changed business"
+        default: visit.serviceLocationNameSnapshot = "Changed location"
+        }
+        try DomainGraphValidator.save(other)
+        #expect(throws: (any Error).self) {
+            try request.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        }
+    }
+
+    @Test
+    func reloadClearsApprovalsForChangedNotesAndOwnership() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.selection.noteIDs.insert(milo.id)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        member.workNotes = "A new unapproved note"
+        try DomainGraphValidator.save(other)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.selection.noteIDs.isEmpty)
+        member.horse?.client = try other.existingModel(Client.self, for: graph.casey.persistentModelID)
+        try DomainGraphValidator.save(other)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.selection.recipient == .client(graph.alex.persistentModelID))
+        #expect(!model.selection.visitHorseIDs.contains(milo.id))
+        #expect(model.request != nil)
+    }
+
+    @Test
+    func reassigningAPhotoRequiresApprovalForItsNewHorse() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        model.selection.photographIDs.insert(graph.photoID)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        let milo = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        let peanut = try #require(visit.visitHorses.first { $0.horse?.name == "Peanut" })
+        let photo = try #require(milo.photographs.first)
+        photo.visitHorse = peanut
+        try DomainGraphValidator.save(other)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.source != nil)
+        #expect(model.source?.horses.first { $0.name == "Peanut" }?.photographs.map(\.id) == [graph.photoID])
+        #expect(model.selection.photographIDs.isEmpty)
+    }
+
+    @Test
+    func pdfPaginatesCompleteApprovedTextAndOnlySelectedPhotos() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        var paragraphs = try request.content(calendar: graph.calendar, locale: graph.locale).paragraphs
+        paragraphs.append(.init(text: String(repeating: "Long work notes with readable words. ", count: 900) + "FinalApprovedNoteMarker", style: .body))
+        let content = VisitSummaryPDFContent(paragraphs: paragraphs,
+            photographs: [.init(id: graph.photoID, caption: "Photo 1")], locale: graph.locale)
+        let original = try Data(contentsOf: graph.fileStore.canonicalURL(for: graph.photoID))
+        let data = try VisitSummaryPDFRenderer().render(content, fileStore: graph.fileStore)
+        let pdf = try #require(PDFDocument(data: data))
+        #expect(pdf.pageCount > 2)
+        let text = try #require(pdf.string)
+        #expect(text.components(separatedBy: .whitespacesAndNewlines).joined().contains("FinalApprovedNoteMarker"))
+        #expect(text.contains("Performed Trim"))
+        #expect(text.contains("Photo 1"))
+        #expect(!text.contains("SAFETY_SECRET") && !text.contains("Willow"))
+        #expect(try Data(contentsOf: graph.fileStore.canonicalURL(for: graph.photoID)) == original)
+    }
+
+    @Test
+    func missingSelectedPhotoFailsRatherThanSilentlyDisappearing() throws {
+        let graph = try Graph()
+        let content = VisitSummaryPDFContent(paragraphs: [.init(text: "Summary", style: .title)],
+            photographs: [.init(id: UUID(), caption: "Selected missing photo")], locale: graph.locale)
+        #expect(throws: VisitSummaryError.photographUnavailable) {
+            try VisitSummaryPDFRenderer().render(content, fileStore: graph.fileStore)
+        }
+    }
+
+    @Test
+    func corruptSelectedPhotoFailsAndTemporaryDocumentRemovalIsScoped() throws {
+        let graph = try Graph()
+        try Data("Not an image".utf8).write(to: graph.fileStore.canonicalURL(for: graph.photoID))
+        let content = VisitSummaryPDFContent(paragraphs: [.init(text: "Summary", style: .title)],
+            photographs: [.init(id: graph.photoID, caption: "Selected photo")], locale: graph.locale)
+        #expect(throws: VisitSummaryError.photographUnavailable) {
+            try VisitSummaryPDFRenderer().render(content, fileStore: graph.fileStore)
+        }
+        let first = try VisitSummaryDocument(data: Data("First".utf8), root: graph.directory)
+        let second = try VisitSummaryDocument(data: Data("Second".utf8), root: graph.directory)
+        #expect(first.url != second.url)
+        first.remove()
+        #expect(!FileManager.default.fileExists(atPath: first.url.path))
+        #expect(FileManager.default.fileExists(atPath: second.url.path))
+        #expect(FileManager.default.fileExists(atPath: graph.fileStore.canonicalURL(for: graph.photoID).path))
+        second.remove()
+    }
+
+    @Test(arguments: [false, true])
+    func shareCompletionDistinguishesCancellationAndFailure(didFail: Bool) async throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { $0.beginPage() }
+        let document = try VisitSummaryDocument(data: data)
+        defer { document.remove() }
+        let result = await withCheckedContinuation { continuation in
+            let controller = VisitSummaryShareSheet(url: document.url) {
+                continuation.resume(returning: $0)
+            }.makeController()
+            controller.completionWithItemsHandler?(nil, false, nil,
+                didFail ? NSError(domain: "VisitSummaryTests", code: 1) : nil)
+        }
+        #expect(result == didFail)
+    }
+
+    @Test
+    func preparedPDFIsScopedCleanedAndCannotBeSharedAfterACorrection() async throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        let preview = VisitSummaryPreviewModel()
+        await preview.prepare(request, in: graph.container, library: graph.library, now: graph.now,
+            calendar: graph.calendar, locale: graph.locale, writer: .init(root: graph.directory))
+        let document = try #require(preview.document)
+        #expect(document.url.lastPathComponent == "Visit Summary.pdf")
+        #expect(PDFDocument(url: document.url) != nil)
+        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) != nil)
+        let other = ModelContext(graph.container)
+        let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
+        visit.serviceLocationNameSnapshot = "Corrected location"
+        try DomainGraphValidator.save(other)
+        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
+        #expect(!FileManager.default.fileExists(atPath: document.url.path))
+        #expect(preview.failure == .changed)
+        #expect(FileManager.default.fileExists(atPath: graph.fileStore.canonicalURL(for: graph.photoID).path))
+    }
+
+    @Test
+    func cancellingPreparationLeavesNoExportAndDoesNotChangeRecords() async throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        let preview = VisitSummaryPreviewModel()
+        let task = Task {
+            await preview.prepare(request, in: graph.container, library: graph.library, now: graph.now,
+                calendar: graph.calendar, locale: graph.locale, writer: .init(root: graph.directory))
+        }
+        task.cancel()
+        await task.value
+        #expect(preview.document == nil && preview.failure == nil && !preview.isPreparing)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: graph.directory.path).allSatisfy { !$0.hasPrefix("FarrierFlow-VisitSummary-") })
+        #expect(try graph.context.fetchCount(FetchDescriptor<Visit>()) == 2)
+        #expect(try graph.context.fetchCount(FetchDescriptor<Photograph>()) == 1)
+    }
+
+    @MainActor
+    private final class Graph {
+        let container: ModelContainer
+        let context: ModelContext
+        let directory: URL
+        let fileStore: PhotographFileStore
+        let library: PhotographLibrary
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let locale = Locale(identifier: "en_US")
+        let calendar = Calendar(identifier: .gregorian)
+        let alex: Client
+        let casey: Client
+        let visitID: PersistentIdentifier
+        let bookingID: PersistentIdentifier
+        let photoID = UUID()
+        init() throws {
+            container = try ModelContainerFactory.inMemoryTest()
+            context = ModelContext(container)
+            directory = FileManager.default.temporaryDirectory.appending(path: "VisitSummaryTests-\(UUID())")
+            fileStore = PhotographFileStore(rootURL: directory.appending(path: "Photos"))
+            library = PhotographLibrary(container: container, fileStore: fileStore, protectedDataAvailable: { true })
+            try fileStore.prepareDirectories()
+            alex = Client(name: "Alex Carter", phone: "+15550101001", email: "alex@example.test", notes: "CLIENT_SECRET")
+            casey = Client(name: "Casey Morgan")
+            let barn = Barn(name: "North Field", contactNotes: "BARN_SECRET")
+            context.insert(alex); context.insert(casey); context.insert(barn)
+            let fixtureContext = context
+            let horses = [("Milo", alex), ("Peanut", alex), ("Willow", casey)].map {
+                let horse = Horse(name: $0.0, safetyNotes: "SAFETY_SECRET", client: $0.1, currentBarn: barn)
+                fixtureContext.insert(horse)
+                return horse
+            }
+            let appointment = ModelFixtures.makeAppointment(startDate: now.addingTimeInterval(-3600), barn: barn, horses: horses, in: context)
+            appointment.notes = "APPOINTMENT_SECRET"
+            let visit = ModelFixtures.makeVisit(startedAt: appointment.startDate, completedAt: now.addingTimeInterval(-1800), appointment: appointment, in: context)
+            let service = ModelFixtures.makeService(name: "Renamed Service", in: context)
+            for member in visit.visitHorses {
+                member.outcomeRawValue = VisitOutcome.serviced.rawValue
+                member.workNotes = member.horse?.name == "Milo" ? "APPROVED_WORK_NOTE" : "OTHER_HORSE_NOTE"
+                let work = WorkItem(serviceNameSnapshot: "Performed Trim", amountMinorUnits: 12345, service: service, visitHorse: member)
+                context.insert(work); member.workItems.append(work)
+            }
+            let milo = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 16)).image { draw in
+                UIColor.systemOrange.setFill(); draw.fill(CGRect(x: 0, y: 0, width: 24, height: 16))
+            }
+            let data = try #require(image.jpegData(compressionQuality: 0.8))
+            try data.write(to: fileStore.canonicalURL(for: photoID), options: [.atomic, .completeFileProtection])
+            let photo = Photograph(id: photoID, createdAt: now, pixelWidth: 24, pixelHeight: 16, byteCount: Int64(data.count), visitHorse: milo)
+            context.insert(photo); milo.photographs.append(photo)
+            let booking = ModelFixtures.makeAppointment(startDate: now.addingTimeInterval(7 * 86400), barn: barn, horses: [horses[0]], in: context)
+            _ = ModelFixtures.makeAppointment(startDate: now.addingTimeInterval(-86400), barn: barn, horses: [horses[0]], in: context)
+            let completedBooking = ModelFixtures.makeAppointment(startDate: now.addingTimeInterval(86400), barn: barn, horses: [horses[0]], in: context)
+            let completed = ModelFixtures.makeVisit(startedAt: now.addingTimeInterval(-600), completedAt: now.addingTimeInterval(-300), appointment: completedBooking, in: context)
+            for member in completed.visitHorses { member.outcomeRawValue = VisitOutcome.notServiced.rawValue }
+            _ = ModelFixtures.makeBusinessProfile(name: "Test Farrier", in: context)
+            try DomainGraphValidator.save(context)
+            visitID = visit.persistentModelID
+            bookingID = booking.persistentModelID
+        }
+        deinit { try? FileManager.default.removeItem(at: directory) }
+        func model() -> ClientVisitSummaryModel {
+            let model = ClientVisitSummaryModel(visitID: visitID)
+            model.load(in: container, library: library, now: now, locale: locale)
+            return model
+        }
+        func text(_ request: VisitSummaryRequest) throws -> String {
+            try request.content(calendar: calendar, locale: locale).paragraphs.map(\.text).joined(separator: "\n")
+        }
+    }
+}

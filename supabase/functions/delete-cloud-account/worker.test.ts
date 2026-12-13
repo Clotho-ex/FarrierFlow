@@ -120,9 +120,36 @@ test('A replaced worker lease cannot remove Auth after a late Apple response', a
   assert.equal(f.backend.complete, false);
 });
 
+test('Shared derivatives are drained before records and Auth, including on a retried photo phase', async () => {
+  const f = await fixture();
+  f.backend.sharedObjects.add(photo);
+  f.backend.job.photosRemoved = true;
+  assert.equal(await runDeletionJob(f.backend.job, f.backend, f.options), true);
+  assert.equal(f.backend.sharedObjects.size, 0);
+  assert.equal(f.backend.complete, true);
+});
+
+test('A failed shared-photo delete preserves records/Auth and retries safely', async () => {
+  const f = await fixture(); f.backend.sharedObjects.add(photo); f.backend.sharedStorageFails = true;
+  assert.equal(await runDeletionJob(f.job, f.backend, f.options), false);
+  assert.equal(f.backend.recordsExist, true); assert.equal(f.backend.authExists, true);
+  f.backend.sharedStorageFails = false;
+  assert.equal(await runDeletionJob(f.backend.job, f.backend, f.options), true);
+});
+
+test('Shared cleanup rejects another workspace path before deleting any shared object', async () => {
+  const f = await fixture();
+  const foreign = '00000000-0000-4000-8000-000000000099/00000000-0000-4000-8000-000000000004.jpg';
+  f.backend.sharedObjects.add(foreign);
+  assert.equal(await runDeletionJob(f.job, f.backend, f.options), false);
+  assert.equal(f.backend.sharedObjects.has(foreign), true); assert.equal(f.backend.authExists, true);
+});
+
 class MemoryDeletionBackend implements DeletionBackend {
   job: DeletionJob;
   objects = new Set([photo]);
+  sharedObjects = new Set<string>();
+  sharedStorageFails = false;
   recordsExist = true;
   authExists = true;
   complete = false;
@@ -139,9 +166,14 @@ class MemoryDeletionBackend implements DeletionBackend {
     this.require(job); if (this.storageFails) throw new Error('synthetic_failure');
     for (const path of paths) this.objects.delete(path);
   }
+  async sharedPhotos(job: DeletionJob) { this.require(job); return [...this.sharedObjects].slice(0,200); }
+  async removeSharedPhotos(job: DeletionJob, paths: string[]) {
+    this.require(job); if (this.sharedStorageFails) throw new Error('synthetic_failure');
+    for (const path of paths) this.sharedObjects.delete(path);
+  }
   async markPhase(job: DeletionJob, phase: DeletionPhase) {
     this.require(job);
-    if (phase === 'photos') { assert.equal(this.objects.size, 0); this.job.photosRemoved = true; }
+    if (phase === 'photos') { assert.equal(this.sharedObjects.size, 0); assert.equal(this.objects.size, 0); this.job.photosRemoved = true; }
     if (phase === 'records') { assert.equal(this.job.photosRemoved, true); this.recordsExist = false; this.job.recordsRemoved = true; }
     if (phase === 'apple') {
       this.job.appleRevoked = true; this.job.encryptedAppleToken = null;
@@ -150,7 +182,7 @@ class MemoryDeletionBackend implements DeletionBackend {
     return structuredClone(this.job);
   }
   async deleteAuth(job: DeletionJob) {
-    this.require(job); assert.equal(this.objects.size, 0); assert.equal(this.recordsExist, false);
+    this.require(job); assert.equal(this.sharedObjects.size, 0); assert.equal(this.objects.size, 0); assert.equal(this.recordsExist, false);
     assert.equal(this.job.appleRevoked || this.job.manualAppleRevocation === true, true); this.authExists = false;
   }
   async finish(job: DeletionJob) {

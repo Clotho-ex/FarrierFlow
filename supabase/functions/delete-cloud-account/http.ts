@@ -111,14 +111,25 @@ export class HTTPDeletionBackend implements DeletionBackend {
         !paths.every((path) => currentlyLeased.includes(path))) return invalid();
     await this.send('/storage/v1/object/farrierflow-photos', 'DELETE', { prefixes: paths }, this.adminHeaders());
   }
+  async sharedPhotos(job: DeletionJob): Promise<string[]> {
+    const paths = await this.rpc('ff_shared_deletion_photos', { p_job: job.jobID, p_lease: job.leaseID });
+    if (!Array.isArray(paths) || paths.length > 200 || !paths.every((path): path is string => typeof path === 'string')) return invalid();
+    return paths;
+  }
+  async removeSharedPhotos(job: DeletionJob, paths: string[]): Promise<void> {
+    const currentlyLeased = await this.sharedPhotos(job);
+    if (paths.length === 0 || paths.length > 200 || new Set(paths).size !== paths.length ||
+        !paths.every((path) => currentlyLeased.includes(path))) return invalid();
+    await this.send('/storage/v1/object/farrierflow-shared', 'DELETE', { prefixes: paths }, this.adminHeaders());
+  }
   async markPhase(original: DeletionJob, phase: DeletionPhase): Promise<DeletionJob> {
     return this.sameScope(original, job(await this.rpc('ff_deletion_phase', {
       p_job: original.jobID, p_lease: original.leaseID, p_phase: phase,
     })));
   }
   async deleteAuth(original: DeletionJob): Promise<void> {
-    const ready = this.sameScope(original, job(await this.rpc('ff_deletion_phase', {
-      p_job: original.jobID, p_lease: original.leaseID, p_phase: 'ready',
+    const ready = this.sameScope(original, job(await this.rpc('ff_shared_deletion_ready', {
+      p_job: original.jobID, p_lease: original.leaseID,
     })));
     if (!ready.photosRemoved || !ready.recordsRemoved || (!ready.appleRevoked && !ready.manualAppleRevocation)) return invalid();
     // 404 may mean a previous attempt already removed Auth. finish() verifies

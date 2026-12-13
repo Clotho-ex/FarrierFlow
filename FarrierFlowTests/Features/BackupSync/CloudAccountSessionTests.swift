@@ -159,6 +159,30 @@ struct CloudAccountSessionTests {
         #expect(await fixture.auth.restoreCount == 2)
     }
 
+    @Test
+    func switchingToClientModeFencesLateBusinessRestoreWithoutSigningOut() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.defaults.removePersistentDomain(forName: fixture.name) }
+        let events = SessionEvents()
+        let session = CloudAccountSession(authentication: fixture.auth, preferences: fixture.defaults,
+            connected: { events.connected.append($0) }, stopped: { events.didStop() })
+        let model = BackupSyncModel(session: session, preferences: fixture.defaults)
+        await fixture.auth.pauseRestore()
+        let restore = Task { await model.restore() }
+        await fixture.auth.waitForRestore()
+        model.setBusinessActive(false)
+        await fixture.auth.resumeRestore()
+        await restore.value
+        #expect(events.connected.isEmpty && session.accountID == nil)
+        #expect(!fixture.defaults.bool(forKey: "backupSync.explicitlySignedOut"))
+        let count = await fixture.auth.restoreCount
+        await model.restore()
+        #expect(await fixture.auth.restoreCount == count)
+        model.setBusinessActive(true)
+        await model.restore()
+        #expect(events.connected == [fixture.auth.id])
+    }
+
     private func makeFixture() throws -> (auth: SessionAuthentication, defaults: UserDefaults, name: String) {
         let name = "FarrierFlow.CloudSession.Tests." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))

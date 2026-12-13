@@ -1,3 +1,14 @@
+## Client companion implementation — December12,2026
+
+The approved first client experience adds secure invitations, shared horse history,
+reviewed summaries/photos and authoritative upcoming appointments in the existing
+app. Client access is read-only and private; farrier publication is explicit.
+Source and local/synthetic validation are complete under
+`docs/superpowers/plans/2026-12-12-client-companion.md`. Deployment/enablement and
+hosted two-account/physical acceptance remain separate gates. This supersedes
+historical exclusions of a client persona without expanding into chat, billing,
+booking requests or push delivery.
+
 # FarrierFlow Roadmap
 
 ## Full free access — December 4, 2026

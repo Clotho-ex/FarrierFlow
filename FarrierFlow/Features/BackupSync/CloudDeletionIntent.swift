@@ -86,6 +86,42 @@ nonisolated struct CloudDeletionReceiptStore: Sendable {
         try storage.remove(key: Self.storageKey)
         guard try storage.retrieve(key: Self.storageKey) == nil else { throw CloudDeletionError.receiptNotStored }
     }
+    private struct SessionCleanup: Codable {
+        struct Account: Codable { let accountID: UUID; var completed: Bool }
+        let version: Int
+        var accounts: [Account]
+    }
+    private static let cleanupKey = "deletion-session-cleanup-v1"
+    private func cleanupReceipt() throws -> SessionCleanup {
+        guard let data = try storage.retrieve(key: Self.cleanupKey) else { return .init(version: 1, accounts: []) }
+        guard data.count <= 8192 else { throw CloudDeletionError.invalidResponse }
+        let receipt = try JSONDecoder().decode(SessionCleanup.self, from: data)
+        guard receipt.version == 1, receipt.accounts.count <= 32,
+              Set(receipt.accounts.map(\.accountID)).count == receipt.accounts.count else { throw CloudDeletionError.invalidResponse }
+        return receipt
+    }
+    func pendingSessionCleanup() throws -> UUID? {
+        try cleanupReceipt().accounts.first { !$0.completed }?.accountID
+    }
+    func requireSessionCleanup(accountID: UUID) throws {
+        var receipt = try cleanupReceipt()
+        if receipt.accounts.contains(where: { $0.accountID == accountID }) { return }
+        receipt.accounts = receipt.accounts.filter { !$0.completed } + receipt.accounts.filter(\.completed).suffix(8)
+        guard receipt.accounts.count < 32 else { throw CloudDeletionError.invalidPhase }
+        receipt.accounts.append(.init(accountID: accountID, completed: false))
+        try saveCleanup(receipt)
+    }
+    func finishSessionCleanup(accountID: UUID) throws {
+        var receipt = try cleanupReceipt()
+        guard let index = receipt.accounts.firstIndex(where: { $0.accountID == accountID }) else { throw CloudDeletionError.invalidPhase }
+        receipt.accounts[index].completed = true
+        try saveCleanup(receipt)
+    }
+    private func saveCleanup(_ receipt: SessionCleanup) throws {
+        let bytes = try JSONEncoder().encode(receipt)
+        try storage.store(key: Self.cleanupKey, value: bytes)
+        guard try storage.retrieve(key: Self.cleanupKey) == bytes else { throw CloudDeletionError.receiptNotStored }
+    }
     private func save(_ intent: CloudDeletionIntent) throws {
         let data = try JSONEncoder().encode(intent)
         try storage.store(key: Self.storageKey, value: data)

@@ -60,3 +60,35 @@ test('Provider and database error contents are not reflected as application erro
   await assert.rejects(backend.owner('synthetic-user-jwt', workspace), (error: unknown) =>
     error instanceof Error && error.message === 'deletion_request_unconfirmed');
 });
+
+test('Shared Storage removal uses the sharing bucket and a separately checked deletion lease', async () => {
+  let checked = false;
+  const backend = new HTTPDeletionBackend(config, async (input, init) => {
+    assert.equal(new Headers(init?.headers).get('apikey'), config.secretKey);
+    if (input === `${config.url}/rest/v1/rpc/ff_shared_deletion_photos`) {
+      assert.deepEqual(JSON.parse(String(init?.body)), { p_job: job.jobID, p_lease: job.leaseID });
+      checked = true; return Response.json([path]);
+    }
+    assert.equal(checked, true);
+    assert.equal(input, `${config.url}/storage/v1/object/farrierflow-shared`);
+    assert.deepEqual(JSON.parse(String(init?.body)), { prefixes: [path] });
+    return Response.json([{ name: path }]);
+  });
+  await backend.removeSharedPhotos(job, [path]);
+});
+
+test('Auth removal requires the current lease and both photo buckets at the shared ready checkpoint', async () => {
+  let removed = false;
+  let checkpoint: string | undefined;
+  let checkpointBody: unknown;
+  const backend = new HTTPDeletionBackend(config, async (input, init) => {
+    if (String(input).includes('/auth/v1/admin/users/')) { removed = true; return new Response(null, { status: 204 }); }
+    checkpoint = String(input);
+    checkpointBody = JSON.parse(String(init?.body));
+    return Response.json({ error: 'shared_photos_remain' }, { status: 409 });
+  });
+  await assert.rejects(backend.deleteAuth({ ...job, photosRemoved: true, recordsRemoved: true, manualAppleRevocation: true }));
+  assert.equal(removed, false);
+  assert.equal(checkpoint, `${config.url}/rest/v1/rpc/ff_shared_deletion_ready`);
+  assert.deepEqual(checkpointBody, { p_job: job.jobID, p_lease: job.leaseID });
+});

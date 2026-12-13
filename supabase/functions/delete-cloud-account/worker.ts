@@ -17,6 +17,8 @@ export type DeletionPhase = 'photos' | 'records' | 'apple';
 export interface DeletionBackend {
   photos(job: DeletionJob): Promise<string[]>;
   removePhotos(job: DeletionJob, paths: string[]): Promise<void>;
+  sharedPhotos(job: DeletionJob): Promise<string[]>;
+  removeSharedPhotos(job: DeletionJob, paths: string[]): Promise<void>;
   markPhase(job: DeletionJob, phase: DeletionPhase): Promise<DeletionJob>;
   deleteAuth(job: DeletionJob): Promise<void>;
   finish(job: DeletionJob): Promise<void>;
@@ -45,12 +47,14 @@ export async function runDeletionJob(original: DeletionJob, backend: DeletionBac
     validate(job);
     // A late upload may finish after an earlier checkpoint. Every retry must
     // recheck Storage; the checkpoint is not a permanent absence guarantee.
-    {
-      // Bound each invocation; large photo histories continue on the next
-      // leased run. Never delete Storage metadata directly with SQL.
+    // Both private buckets must be drained, even when retrying a completed checkpoint.
+    for (const bucket of [
+      { list: () => backend.photos(job), remove: (paths: string[]) => backend.removePhotos(job, paths) },
+      { list: () => backend.sharedPhotos(job), remove: (paths: string[]) => backend.removeSharedPhotos(job, paths) },
+    ]) {
       let exhausted = false;
       for (let page = 0; page < 4; page++) {
-        const paths = await backend.photos(job);
+        const paths = await bucket.list();
         if (paths.length > 200 || new Set(paths).size !== paths.length) throw new Error('cleanup_unconfirmed');
         if (paths.length === 0) { exhausted = true; break; }
         for (const path of paths) {
@@ -60,14 +64,14 @@ export async function runDeletionJob(original: DeletionJob, backend: DeletionBac
             throw new Error('cleanup_unconfirmed');
           }
         }
-        await backend.removePhotos(job, paths);
+        await bucket.remove(paths);
       }
-      if (!exhausted && (await backend.photos(job)).length > 0) {
+      if (!exhausted && (await bucket.list()).length > 0) {
         await backend.failed(job, 'more_photos_pending');
         return false;
       }
-      await mark('photos');
     }
+    await mark('photos');
     if (!job.photosRemoved) throw new Error('cleanup_unconfirmed');
     if (!job.recordsRemoved) await mark('records');
     if (!job.recordsRemoved) throw new Error('cleanup_unconfirmed');

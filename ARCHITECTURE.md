@@ -1,3 +1,27 @@
+## Client companion — December12,2026
+
+`Features/ClientCompanion` owns role selection, separate client authentication,
+read-only DTOs/transport, memory lifecycle, farrier access management and reviewed
+publication. Client authentication reuses `CloudAccountSession` with its own
+preference key and never activates `BackupSyncRuntime` or binds a sync journal.
+Client deletion reuses the durable deletion controller in receipt-only mode;
+matching farrier journals retain their deletion fence, unrelated journals remain
+untouched. Accepted deletion clears both matching local role sessions.
+
+Farrier sharing requires a freshly captured graph matching the acknowledged
+journal with no active conflict/deletion fence. Summary publication explicitly
+stages metadata-stripped derivatives, uploads them privately and atomically
+finalizes one reviewed revision; retries reuse the operation. Native PDF sharing
+remains independent. Client projections and authenticated image requests use
+memory-only storage; epochs prevent late responses restoring cleared content.
+
+The new private server schema restricts all access through live-session RPCs and
+Storage policies. The existing deletion worker drains both original and shared
+photo buckets before deletion checkpoints. Readiness defaults false until the
+schema and updated worker are deployed together. Local PostgreSQL contracts use
+minimal platform metadata stubs and do not prove hosted Storage HTTP or Apple
+account delivery. See the approved client-companion spec and implementation report.
+
 ## Full free access — December 4, 2026
 
 This user-approved policy supersedes historical Pro-only mutation and onboarding
@@ -357,7 +381,14 @@ the existing subscription boundary.
   escaped HTML; the default-email-app fallback uses an encoded plain-text mailto. Fresh reads
   prevent handing off an outdated draft; no delivery status or message history is stored.
 - Visits owns Visit start, in-progress editing, progress saving, completion,
-  correction, detail presentation, and Visit-specific validation.
+  correction, detail presentation, and Visit-specific validation. Completed visits
+  also offer a transient client-facing summary: explicit client/horse scoping,
+  performed service snapshots, opt-in editable client-note copies/photos, existing next
+  appointments, a paginated PDF preview and manual native sharing. A thumbnail stack opens
+  a pushed photo gallery with explicit inclusion; PDF photo captions identify horse/date.
+  Selected-content fresh reads block stale handoff. The shared UnsavedChangesNavigationGuard
+  protects edited message and summary drafts. Protected temporary PDFs are cleaned up on
+  exit; note copies and image exports never alter source records or original photos.
 - Photographs owns camera and picker ingestion, normalization, file storage,
   VisitHorse collections, deletion, and reconciliation.
 - Services owns the catalog, default prices, active availability, Horse default
