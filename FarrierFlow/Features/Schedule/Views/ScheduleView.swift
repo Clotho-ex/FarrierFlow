@@ -51,10 +51,13 @@ struct ScheduleView: View {
                                     if followUps.hasLoadFailure {
                                         Text("Follow-ups Unavailable")
                                     } else {
-                                        Text("Due soon / not booked · \(followUps.rows.count)")
-                                            .monospacedDigit()
+                                        LabeledContent("Follow-ups") {
+                                            Text(followUps.rows.count, format: .number)
+                                                .monospacedDigit()
+                                        }
                                     }
                                 }
+                                .navigationLinkIndicatorVisibility(.visible)
                                 .accessibilityIdentifier("schedule-unbooked-follow-ups")
                             }
                             .listRowBackground(ColorTokens.surface)
@@ -75,8 +78,11 @@ struct ScheduleView: View {
                             Section {
                                 DisclosureGroup(isExpanded: reviewIsExpanded) {
                                     ForEach(model.reviewSections) { section in
+                                        Text(section.dayStart, format: .dateTime.weekday(.wide).month(.abbreviated).day().year())
+                                            .recordSectionHeading()
+                                            .accessibilityAddTraits(.isHeader)
                                         ForEach(section.appointments) { appointment in
-                                            appointmentLink(appointment, showsDate: true)
+                                            appointmentLink(appointment, isInReview: true)
                                         }
                                     }
                                 } label: {
@@ -182,12 +188,13 @@ struct ScheduleView: View {
         }
     }
 
-    private func appointmentLink(_ appointment: ScheduleAppointment, showsDate: Bool = false) -> some View {
-        RecordNavigationLink(value: ScheduleRoute.detail(appointment.id)) {
-            AppointmentRow(startDate: appointment.startDate, summary: appointment.summary, showsDate: showsDate)
+    private func appointmentLink(_ appointment: ScheduleAppointment, isInReview: Bool = false) -> some View {
+        NavigationLink(value: ScheduleRoute.detail(appointment.id)) {
+            AppointmentRow(startDate: appointment.startDate, summary: appointment.summary, isInReview: isInReview)
         }
+        .navigationLinkIndicatorVisibility(.visible)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if showsDate, subscription.allowsMutations {
+            if isInReview, subscription.allowsMutations {
                 Button {
                     path.append(ScheduleRoute.recordWork(appointment.id))
                 } label: {
@@ -198,7 +205,7 @@ struct ScheduleView: View {
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if showsDate, subscription.allowsMutations {
+            if isInReview, subscription.allowsMutations {
                 Button("Reschedule", systemImage: "calendar") {
                     path.append(ScheduleRoute.reschedule(appointment.id))
                 }

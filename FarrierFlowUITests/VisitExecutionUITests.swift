@@ -16,7 +16,7 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["visit-shared-client"].label.contains("Morgan Reed"))
         XCTAssertFalse(app.descendants(matching: .any)["visit-saved-total"].exists)
         XCTAssertFalse(app.buttons["visit-complete"].exists)
-        XCTAssertTrue(app.buttons["visit-save-progress"].isHittable)
+        XCTAssertFalse(app.buttons["visit-save-progress"].exists)
         expand("Milo", in: app)
         XCTAssertFalse(app.buttons["visit-outcome-Scout"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["visit-work-item-subtotal-Milo"].exists)
@@ -91,7 +91,7 @@ final class VisitExecutionUITests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].exists)
         app.buttons["visit-complete"].tap()
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -103,10 +103,10 @@ final class VisitExecutionUITests: XCTestCase {
         let complete = app.buttons["visit-complete"]
         let save = app.buttons["visit-save-progress"]
         XCTAssertTrue(complete.isHittable)
-        XCTAssertTrue(save.exists)
+        XCTAssertFalse(save.exists)
         XCTAssertGreaterThan(complete.frame.minY, app.frame.height * 0.72,
                              "Visit actions must leave room to review the scrolling records.")
-        XCTAssertLessThanOrEqual(save.frame.maxY, app.frame.maxY - 8)
+        XCTAssertLessThanOrEqual(complete.frame.maxY, app.frame.maxY - 8)
         capture("Visit accessible action area leaves room for records", in: app)
     }
 
@@ -246,7 +246,7 @@ final class VisitExecutionUITests: XCTestCase {
         let total = app.descendants(matching: .any)["visit-saved-total"].firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 3))
         XCTAssertTrue(total.label.contains("$410.00"), total.label)
-        capture("Recorded total floats above Save Progress", in: app)
+        capture("Recorded total in visit details", in: app)
         let trim = app.buttons["visit-work-item-Milo-Trim"]
         reveal(trim, in: app)
         trim.tap()
@@ -289,7 +289,7 @@ final class VisitExecutionUITests: XCTestCase {
         let photos = app.buttons["visit-result-photographs-Milo"]
         reveal(photos, in: app)
         XCTAssertTrue(photos.label.contains("Photos"))
-        XCTAssertTrue(photos.label.contains("1 photo"), photos.label)
+        XCTAssertEqual(photos.label, "1 photo")
         capture("Completed visit Photos at largest text", in: app)
         photos.tap()
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))

@@ -124,6 +124,7 @@ struct BusinessView: View {
             .listRowBackground(ColorTokens.surface)
         }
         .listSectionSpacing(.custom(SpacingTokens.section))
+        .navigationLinkIndicatorVisibility(.visible)
         .farrierFlowScrollBackground()
         .onAppear(perform: reload)
         .refreshable { reload() }

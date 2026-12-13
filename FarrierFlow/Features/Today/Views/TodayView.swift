@@ -701,17 +701,21 @@ private struct TodayRunSheetBand: View {
 
     private func activeContent(_ visit: TodayVisitSummary) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if dynamicTypeSize.isAccessibilitySize {
+            let heading = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.tight))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.compact))
+            heading {
+                Text(visit.serviceLocationName)
+                    .font(.title3.weight(.semibold))
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 RecordStatusPill(title: "In Progress", tone: .active)
-            } else {
-                statusHeader(title: "Continue Visit", status: "In Progress", tone: .active)
             }
-            recordDetails(
-                location: visit.serviceLocationName,
-                address: visit.serviceLocationAddress,
-                horseNames: visit.horseNames,
-                actionTitle: activeActionLabel
-            )
+            if dynamicTypeSize.isAccessibilitySize {
+                actionLabel(activeActionLabel)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                stopContext(address: visit.serviceLocationAddress, horseNames: visit.horseNames)
+            }
             Text("\(visit.recordedServiceCount) services recorded")
                 .rollingStateText(value: visit.recordedServiceCount)
                 .font(.subheadline)
@@ -777,15 +781,20 @@ private struct TodayRunSheetBand: View {
             }
             Text(location)
                 .font(.title3.weight(.semibold))
-            if let address {
-                Text(address)
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-            }
-            Text(todayHorseSummaryText(horseNames))
-                .font(.body)
+            stopContext(address: address, horseNames: horseNames)
+        }
+    }
+
+    @ViewBuilder
+    private func stopContext(address: String?, horseNames: [String]) -> some View {
+        if let address {
+            Text(address)
+                .font(.subheadline)
                 .foregroundStyle(ColorTokens.textSecondary)
         }
+        Text(todayHorseSummaryText(horseNames))
+            .font(.body)
+            .foregroundStyle(ColorTokens.textSecondary)
     }
 
     private func scheduledAccessibilityValue(

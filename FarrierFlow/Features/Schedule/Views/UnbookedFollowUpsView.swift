@@ -43,7 +43,7 @@ struct UnbookedFollowUpsView: View {
             }
         }
         .farrierFlowScreenBackground()
-        .navigationTitle("Due soon / not booked")
+        .navigationTitle("Follow-ups")
         .toolbarTitleDisplayMode(.inline)
         .sheet(item: $booking, onDismiss: reload) { booking in
             AppointmentEditorView(seed: booking.seed)
@@ -77,22 +77,24 @@ struct UnbookedFollowUpsView: View {
                             booking = Booking(seed: seed)
                         }
                     } label: {
-                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                            Text(verbatim: row.horseName)
-                                .font(Typography.recordTitle)
-                                .foregroundStyle(ColorTokens.textPrimary)
-                            Text(verbatim: "\(row.clientName) · \(row.barnName)")
-                            Text("\(Text(FollowUpTiming(suggestedStart: row.suggestedStart, now: today, calendar: calendar).title)) · \(row.suggestedStart, format: .dateTime.day().month().year())")
-                                .foregroundStyle(ColorTokens.textPrimary)
-                            Text("Last serviced \(row.lastServiceDate, format: .dateTime.day().month().year()) · every \(row.intervalWeeks) weeks")
+                        HStack(spacing: SpacingTokens.compact) {
+                            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                                Text(verbatim: row.horseName)
+                                    .font(Typography.recordTitle)
+                                    .foregroundStyle(ColorTokens.textPrimary)
+                                Text("\(Text(FollowUpTiming(suggestedStart: row.suggestedStart, now: today, calendar: calendar).title)) · \(row.suggestedStart, format: .dateTime.day().month().year())")
+                                    .foregroundStyle(ColorTokens.textPrimary)
+                                Text(verbatim: "\(row.clientName) · \(row.barnName)")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             if subscription.allowsMutations {
-                                Text("Schedule Appointment")
-                                    .foregroundStyle(ColorTokens.brandPrimary)
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold))
+                                    .accessibilityHidden(true)
                             }
                         }
                         .font(Typography.recordMetadata)
                         .foregroundStyle(ColorTokens.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, SpacingTokens.compact)
                         .contentShape(Rectangle())
                     }

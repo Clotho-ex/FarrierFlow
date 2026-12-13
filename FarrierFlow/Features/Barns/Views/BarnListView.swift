@@ -40,13 +40,14 @@ struct BarnListView: View {
                             model.barns,
                             id: \.id
                         ) { barn in
-                            RecordNavigationLink(
+                            NavigationLink(
                                 value: BarnRoute.detail(
                                     barn.id
                                 )
                             ) {
                                 BarnRow(barn: barn)
                             }
+                            .navigationLinkIndicatorVisibility(.visible)
                             .listRowBackground(ColorTokens.surface)
                         }
                     } header: {

@@ -56,7 +56,7 @@ struct BarnDetailView: View {
                                 },
                                 id: \.id
                             ) { horse in
-                                RecordNavigationLink(
+                                NavigationLink(
                                     value: ClientRoute.horse(
                                         horse.id
                                     )
@@ -66,6 +66,7 @@ struct BarnDetailView: View {
                                         context: .serviceLocationDetail
                                     )
                                 }
+                                .navigationLinkIndicatorVisibility(.visible)
                             }
                         }
                     } header: {

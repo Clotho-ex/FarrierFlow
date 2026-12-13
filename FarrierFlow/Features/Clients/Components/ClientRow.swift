@@ -11,13 +11,19 @@ struct ClientRow: View {
             : AnyLayout(HStackLayout(spacing: SpacingTokens.related))
         layout {
             RecordNavigationLink(value: ClientRoute.detail(client.id)) {
-                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                    Text(client.name)
-                        .font(Typography.recordTitle)
-                    horseCount
+                HStack(spacing: SpacingTokens.compact) {
+                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                        Text(client.name)
+                            .font(Typography.recordTitle)
+                        horseCount
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .accessibilityHidden(true)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .combine)
             }

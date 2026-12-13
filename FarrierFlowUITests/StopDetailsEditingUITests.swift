@@ -82,7 +82,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         defer { app.terminate() }
         openAppointment("Peanut", in: app)
         app.buttons["visit-start-action"].tap()
-        XCTAssertTrue(app.buttons["visit-save-progress"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.buttons["visit-resume-action"].waitForExistence(timeout: 3))
         app.navigationBars.buttons["Today"].tap()

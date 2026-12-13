@@ -23,6 +23,7 @@ struct ClientEditorView: View {
     @State private var showsMoreDetails: Bool
     @State private var selectedDetent: PresentationDetent
     @State private var dismissalBaseline: ClientDraft?
+    @State private var showsDiscardConfirmation = false
     @FocusState private var focusedField: ClientField?
     private let createdClientID: Binding<PersistentIdentifier?>?
 
@@ -177,7 +178,13 @@ struct ClientEditorView: View {
             .keepFocusedInputVisible(focusedField)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedChanges {
+                            showsDiscardConfirmation = true
+                        } else {
+                            dismiss()
+                        }
+                    }
                         .tint(ColorTokens.textSecondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -206,13 +213,21 @@ struct ClientEditorView: View {
             .alert(item: $model.alert) {
                 Alert(title: Text($0.title), message: Text($0.message))
             }
+            .alert("Discard Unsaved Changes?", isPresented: $showsDiscardConfirmation) {
+                Button("Keep Editing", role: .cancel) { }
+                Button("Discard Unsaved Changes", role: .destructive) { dismiss() }
+            }
         }
         .presentationDetents(
             [.medium, .large],
             selection: $selectedDetent
         )
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(dismissalBaseline.map { $0 != model.draft } ?? false)
+        .interactiveDismissDisabled(hasUnsavedChanges)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        dismissalBaseline.map { $0 != model.draft } ?? false
     }
 
     private func expandSheet() {

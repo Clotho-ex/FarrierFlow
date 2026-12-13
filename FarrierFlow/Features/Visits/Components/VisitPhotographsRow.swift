@@ -22,6 +22,7 @@ struct VisitPhotographsRow: View {
                 RecordNavigationLink { destination } label: { photoLabel }
             } else {
                 NavigationLink { destination } label: { photoLabel }
+                    .navigationLinkIndicatorVisibility(.visible)
             }
         }
         .accessibilityHint("View or add photos for this horse")
@@ -55,7 +56,7 @@ struct VisitPhotographsRow: View {
                     .rollingStateText(value: count)
                     .font(.subheadline)
                     .foregroundStyle(ColorTokens.textSecondary)
-                    .accessibilityLabel("\(count) photos")
+                    .accessibilityLabel(count == 1 ? Text("1 photo") : Text("\(count) photos"))
             case .unavailable:
                 Text("Unavailable")
                     .font(.subheadline)

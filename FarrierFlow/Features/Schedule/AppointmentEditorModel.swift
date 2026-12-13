@@ -96,11 +96,15 @@ final class AppointmentEditorModel {
     private let originalSuggestedStart: Date?
     var alert: FeatureAlert?
 
-    var originalFollowUpSuggestion: Date? {
+    var selectedFollowUp: UnbookedFollowUpReference? {
         guard let unbookedFollowUp,
               draft.selectedHorseIDs.contains(unbookedFollowUp.horseID),
               draft.barnID == unbookedFollowUp.barnID else { return nil }
-        return originalSuggestedStart
+        return unbookedFollowUp
+    }
+
+    var originalFollowUpSuggestion: Date? {
+        selectedFollowUp == nil ? nil : originalSuggestedStart
     }
 
     var canSave: Bool {

@@ -23,7 +23,7 @@ struct NextAppointmentAssistantView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Schedule Next Visit")
+                .navigationTitle("Next Appointment")
                 .toolbarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: SpacingTokens.compact) {
@@ -39,11 +39,10 @@ struct NextAppointmentAssistantView: View {
                                     isScheduling = false
                                 }
                             } label: {
-                                Text("Schedule Next Appointment").frame(maxWidth: .infinity)
+                                Text("Schedule").frame(maxWidth: .infinity, minHeight: 32)
                             }
-                            .font(.headline)
                             .farrierFlowPrimaryAction()
-                            .controlSize(.large)
+                            .controlSize(.regular)
                             .disabled(isScheduling || model.makeSeed() == nil)
                             .accessibilityIdentifier("next-appointment-confirm")
                         }
@@ -87,20 +86,7 @@ struct NextAppointmentAssistantView: View {
     private func loadedForm(_ projection: NextAppointmentAssistantProjection) -> some View {
         VStack(spacing: 0) {
             Form {
-                RecordSection(Text("Visit")) {
-                    LabeledContent("Service Location", value: projection.sourceBarnName)
-                    LabeledContent {
-                        Text(
-                            projection.sourceWorkDate,
-                            format: .dateTime.month().day().year()
-                        )
-                    } label: {
-                        Text("Work Date")
-                    }
-                }
-                .listRowBackground(ColorTokens.surface)
-
-                RecordSection(Text("Appointment")) {
+                Section {
                     DatePicker(
                         "Proposed Start",
                         selection: Binding(
@@ -116,6 +102,8 @@ struct NextAppointmentAssistantView: View {
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                     }
+                } footer: {
+                    Text("Last visit at \(projection.sourceBarnName) on \(projection.sourceWorkDate, format: .dateTime.month(.abbreviated).day().year())")
                 }
                 .listRowBackground(ColorTokens.surface)
 
@@ -168,23 +156,23 @@ struct NextAppointmentAssistantView: View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
             Text(option.horseName)
                 .font(Typography.recordTitle)
-            Text(outcomeText(option.outcome))
-                .font(Typography.recordMetadata)
-                .foregroundStyle(ColorTokens.textSecondary)
+            if option.outcome != .serviced {
+                Text(outcomeText(option.outcome))
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
             if option.outcome == .serviced, let weeks = option.intervalWeeks {
                 Text("Interval: \(AppointmentIntervalFormatter.string(weeks: weeks, locale: locale))")
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
             if let suggestedStart = option.suggestedStart {
-                if (model.projection?.options.count ?? 0) > 1 {
-                    LabeledContent {
-                        Text(suggestedStart, format: .dateTime.month().day().year().hour().minute())
-                    } label: {
-                        Text("Suggested")
-                    }
-                    .font(Typography.recordMetadata)
+                LabeledContent {
+                    Text(suggestedStart, format: .dateTime.month().day().year().hour().minute())
+                } label: {
+                    Text("Suggested")
                 }
+                .font(Typography.recordMetadata)
             } else if option.outcome == .serviced,
                       option.unavailabilityReason == nil {
                 Text("Suggestion unavailable")

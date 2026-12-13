@@ -28,7 +28,7 @@ struct CompletedVisitListView: View {
                 List {
                     Section {
                         ForEach(model.visits) { visit in
-                            RecordNavigationLink(value: period == nil ? ClientRoute.recordedWork(visit.id) : ClientRoute.visit(visit.id)) {
+                            NavigationLink(value: period == nil ? ClientRoute.recordedWork(visit.id) : ClientRoute.visit(visit.id)) {
                                 VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
                                     Text(visit.locationName)
                                         .font(Typography.recordTitle)
@@ -47,14 +47,13 @@ struct CompletedVisitListView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityElement(children: .combine)
                             }
+                            .navigationLinkIndicatorVisibility(.visible)
                             .accessibilityIdentifier("business-completed-visit-\(visit.id)")
                             .listRowBackground(ColorTokens.surface)
                         }
                     } header: {
                         if let period {
                             Text(period.start, format: .dateTime.month(.wide).year()).recordSectionHeading()
-                        } else {
-                            Text("Recorded Work").recordSectionHeading()
                         }
                     }
                 }

@@ -87,7 +87,8 @@ final class StateContinuityUITests: XCTestCase {
     private func revealHeader(_ header: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<8 {
             let top = app.navigationBars["Visit"].frame.maxY + 8
-            let bottom = app.buttons["visit-save-progress"].frame.minY - 16
+            let footer = app.otherElements["visit-footer"].firstMatch
+            let bottom = (footer.exists ? footer.frame.minY : app.frame.maxY) - 16
             if header.frame.minY >= top && header.frame.maxY <= bottom { return }
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let upper = top + (bottom - top) * 0.35

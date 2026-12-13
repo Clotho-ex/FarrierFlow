@@ -40,8 +40,6 @@ struct UnbookedFollowUp: Identifiable {
     let barnName: String
     var id: PersistentIdentifier { reference.horseID }
     var suggestedStart: Date { reference.suggestedStart }
-    var lastServiceDate: Date { reference.service.startedAt }
-    var intervalWeeks: Int { reference.intervalWeeks }
 }
 
 @MainActor

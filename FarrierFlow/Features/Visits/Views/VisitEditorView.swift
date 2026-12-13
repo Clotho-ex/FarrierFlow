@@ -39,30 +39,33 @@ struct VisitEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch model.loadState {
-                case .loading:
-                    ProgressView("Loading Visit…")
-                case .failed:
-                    ContentUnavailableView {
-                        Label("Visit Unavailable", systemImage: "exclamationmark.circle")
-                    } description: {
-                        Text("The visit couldn’t be loaded.")
-                    } actions: {
-                        Button("Retry") {
-                            model.retry()
+            VStack(spacing: 0) {
+                Group {
+                    switch model.loadState {
+                    case .loading:
+                        ProgressView("Loading Visit…")
+                    case .failed:
+                        ContentUnavailableView {
+                            Label("Visit Unavailable", systemImage: "exclamationmark.circle")
+                        } description: {
+                            Text("The visit couldn’t be loaded.")
+                        } actions: {
+                            Button("Retry") {
+                                model.retry()
+                            }
                         }
+                    case .loaded:
+                        editorForm
                     }
-                case .loaded:
-                    editorForm
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if subscription.allowsMutations, model.mode == .inProgress,
-                   model.loadState == .loaded, focusedWorkNotesID == nil {
+                   model.loadState == .loaded, focusedWorkNotesID == nil,
+                   model.canComplete || model.isDirty {
                     visitFooter
                 }
             }
+            .farrierFlowScreenBackground()
             .disabled(deletion.isDeleting)
             .navigationTitle("Visit")
             .navigationBarTitleDisplayMode(.inline)
@@ -284,9 +287,7 @@ struct VisitEditorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("visit-completion-requirement")
                 }
-                if dynamicTypeSize.isAccessibilitySize {
-                    VisitRecordedTotalView(total: draft.recordedTotal, isDraft: model.isDirty)
-                }
+                VisitRecordedTotalView(total: draft.recordedTotal, isDraft: model.isDirty)
                 if model.isDirty {
                     Text("Unsaved Changes")
                         .font(.caption.weight(.medium))
@@ -370,9 +371,6 @@ struct VisitEditorView: View {
 
     private var visitFooter: some View {
         VStack(spacing: SpacingTokens.compact) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                VisitRecordedTotalView(total: model.draft?.recordedTotal ?? .none, isDraft: model.isDirty)
-            }
             if model.canComplete {
                 Button {
                     guard subscription.allowsMutations else { return }
@@ -386,37 +384,39 @@ struct VisitEditorView: View {
                         if dynamicTypeSize.isAccessibilitySize { Text("Complete") }
                         else { Text("Complete Visit") }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 32)
                     .accessibilityLabel("Complete Visit")
                 }
                 .font(.headline)
                 .farrierFlowPrimaryAction()
-                .controlSize(.large)
+                .controlSize(.regular)
                 .accessibilityIdentifier("visit-complete")
-                Button("Save Progress", action: saveProgress)
-                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(model.canSaveProgress ? ColorTokens.brandActionText : ColorTokens.textSecondary)
-                    .disabled(!model.canSaveProgress)
-                    .accessibilityIdentifier("visit-save-progress")
-            } else {
-                Button(action: saveProgress) {
-                    Text("Save Progress").frame(maxWidth: .infinity)
+            }
+            if model.isDirty {
+                if model.canComplete {
+                    saveProgressButton
+                        .buttonStyle(.plain)
+                        .foregroundStyle(model.canSaveProgress ? ColorTokens.brandActionText : ColorTokens.textSecondary)
+                } else {
+                    saveProgressButton
+                        .farrierFlowPrimaryAction()
+                        .controlSize(.regular)
                 }
-                .font(.headline)
-                .buttonStyle(.borderedProminent)
-                .tint(model.canSaveProgress ? ColorTokens.brandPrimary : .gray)
-                .foregroundStyle(model.canSaveProgress ? ColorTokens.onBrand : ColorTokens.textSecondary)
-                .controlSize(.large)
-                .disabled(!model.canSaveProgress)
-                .accessibilityIdentifier("visit-save-progress")
             }
         }
         .padding(.horizontal, SpacingTokens.standard)
         .padding(.vertical, SpacingTokens.compact)
-        .background(ColorTokens.background.ignoresSafeArea(.container, edges: .bottom))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("visit-footer")
+    }
+
+    private var saveProgressButton: some View {
+        Button(action: saveProgress) {
+            Text("Save Progress")
+                .frame(maxWidth: .infinity, minHeight: model.canComplete ? SpacingTokens.minimumTouchTarget : 32)
+        }
+        .disabled(!model.canSaveProgress)
+        .accessibilityIdentifier("visit-save-progress")
     }
 
     private func saveProgress() {

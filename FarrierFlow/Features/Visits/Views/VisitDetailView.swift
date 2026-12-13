@@ -292,12 +292,22 @@ struct VisitDetailView: View {
                     RecordNavigationLink {
                         BarnDetailView(barnID: barnID)
                     } label: {
-                        locationSnapshot(detail)
+                        HStack(spacing: SpacingTokens.compact) {
+                            locationSnapshot(detail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(ColorTokens.textSecondary)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityHint("Opens the service location details")
                 } else {
                     locationSnapshot(detail)
                 }
             }
+            .accessibilityIdentifier("visit-detail-service-location-snapshot")
             .frame(maxWidth: .infinity, alignment: .leading)
             if detail.completedAt != nil {
                 CompletedStatusPill()
@@ -423,22 +433,6 @@ struct VisitDetailView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("visit-detail-service-location-snapshot")
-        .accessibilityLabel("Service Location")
-        .accessibilityValue(
-            Text(
-                locationAccessibilityValue(
-                    name: detail.serviceLocationNameSnapshot,
-                    address: detail.serviceLocationAddressSnapshot
-                )
-            )
-        )
-    }
-
-    private func locationAccessibilityValue(name: String, address: String?) -> String {
-        [name, address]
-            .compactMap { $0 }
-            .formatted(.list(type: .and).locale(locale))
     }
 
     @ViewBuilder
@@ -578,7 +572,7 @@ private struct VisitPhotographsLink: View {
         Group {
             // Unknown/unavailable counts retain access to the library and its recovery UI.
             if allowsAdding || count.state != .loaded(0) {
-                RecordNavigationLink {
+                NavigationLink {
                     PhotographCollectionDestination(visitHorseID: horse.id, horseName: horse.horseName)
                 } label: {
                     let layout = dynamicTypeSize.isAccessibilitySize
@@ -592,6 +586,8 @@ private struct VisitPhotographsLink: View {
                             .foregroundStyle(ColorTokens.textSecondary)
                     }
                 }
+                .navigationLinkIndicatorVisibility(.visible)
+                .accessibilityLabel(photosAccessibilityLabel)
                 .accessibilityIdentifier("visit-result-photographs-\(horse.horseName)")
             }
         }
@@ -608,9 +604,17 @@ private struct VisitPhotographsLink: View {
         case .loading:
             ProgressView().accessibilityLabel("Loading photos")
         case .loaded(let value):
-            Text(value, format: .number).accessibilityLabel("\(value) photos")
+            Text(value, format: .number)
         case .unavailable:
             Text("Unavailable").accessibilityLabel("Photos unavailable")
+        }
+    }
+
+    private var photosAccessibilityLabel: Text {
+        switch count.state {
+        case .loading: Text("Loading photos")
+        case .loaded(let value): value == 1 ? Text("1 photo") : Text("\(value) photos")
+        case .unavailable: Text("Photos unavailable")
         }
     }
 }

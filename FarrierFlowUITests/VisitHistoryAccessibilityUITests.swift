@@ -196,7 +196,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         guard openInvoicedVisit(in: app) else { return }
         let photos = app.buttons["visit-result-photographs-Milo"]
         XCTAssertTrue(bringIntoView(photos, in: app))
-        XCTAssertTrue(photos.label.contains("1 photos"))
+        XCTAssertEqual(photos.label, "1 photo")
         photos.tap()
         XCTAssertTrue(app.buttons["Photo 1 of 1"].waitForExistence(timeout: 5))
         app.navigationBars["Photos"].buttons.firstMatch.tap()
@@ -247,10 +247,10 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         let historyText = accessibilityText(of: history)
         XCTAssertTrue(historyText.contains("Serviced"))
         XCTAssertTrue(historyText.contains("service"))
-        XCTAssertTrue(historyText.contains("View Visit"))
+        XCTAssertFalse(historyText.contains("View Visit"))
         XCTAssertFalse(historyText.contains("Work Notes"))
         XCTAssertFalse(historyText.contains("Subtotal"))
-        history.tap()
+        history.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)).tap()
 
         guard app.navigationBars["Visit"].waitForExistence(timeout: 3) else {
             XCTFail("Visit detail did not open")

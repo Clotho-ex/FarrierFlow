@@ -4,23 +4,20 @@ struct AppointmentRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let startDate: Date
     let summary: AppointmentRowSummary
-    var showsDate = false
+    var isInReview = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
-            if showsDate {
-                Text(startDate, format: .dateTime.weekday(.wide).month(.abbreviated).day().year())
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
-            }
             headerLayout {
                 Text(startDate, format: .dateTime.hour().minute())
                     .font(.title2.weight(.semibold))
-                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
-                Text(summary.state.title)
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(statusColor(summary.state))
-                    .fixedSize(horizontal: false, vertical: true)
+                if !hidesReviewStatus {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
+                    Text(summary.state.title)
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(statusColor(summary.state))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
                 Text(verbatim: summary.barnName)
@@ -55,7 +52,12 @@ struct AppointmentRow: View {
         .lineLimit(nil)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(hidesReviewStatus ? Text(summary.state.title) : Text(""))
         .accessibilityIdentifier("appointment-row-\(summary.barnName)")
+    }
+
+    private var hidesReviewStatus: Bool {
+        isInReview && summary.state == .needsReview
     }
 
     private var headerLayout: AnyLayout {

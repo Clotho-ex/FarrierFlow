@@ -843,7 +843,7 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 3), .completed)
         completeVisit.tap()
 
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         let createInvoice = app.buttons.matching(

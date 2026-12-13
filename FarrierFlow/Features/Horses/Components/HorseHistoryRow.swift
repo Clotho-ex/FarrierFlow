@@ -18,20 +18,6 @@ struct HorseHistoryRow: View {
             if entry.outcome == .serviced {
                 serviceSummary
             }
-
-            Divider()
-
-            HStack(spacing: SpacingTokens.compact) {
-                Text("View Visit")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(ColorTokens.textPrimary)
-                Spacer(minLength: SpacingTokens.compact)
-                Image(systemName: "chevron.right")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: SpacingTokens.minimumTouchTarget)
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the visit details")

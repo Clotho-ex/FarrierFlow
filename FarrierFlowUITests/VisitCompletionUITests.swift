@@ -514,7 +514,7 @@ final class VisitCompletionUITests: XCTestCase {
         select(.notServiced, for: graph.servicedHorseName, in: app)
         select(.notServiced, for: graph.notServicedHorseName, in: app)
         XCTAssertTrue(complete.isEnabled)
-        XCTAssertFalse(app.navigationBars["Schedule Next Visit"].exists)
+        XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
 
         select(.serviced, for: graph.servicedHorseName, in: app)
         XCTAssertFalse(complete.exists)
@@ -527,7 +527,7 @@ final class VisitCompletionUITests: XCTestCase {
                 .waitForExistence(timeout: 3)
         )
         XCTAssertTrue(app.staticTexts["visit-unsaved-state"].exists)
-        XCTAssertFalse(app.navigationBars["Schedule Next Visit"].exists)
+        XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
     }
 
     @MainActor
@@ -1249,7 +1249,7 @@ final class VisitCompletionUITests: XCTestCase {
     private func assertNextAppointmentAppearsAfterVisitDismisses(
         in app: XCUIApplication
     ) {
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.navigationBars["Visit"].exists)
     }
 

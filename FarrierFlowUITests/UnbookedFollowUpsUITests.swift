@@ -15,8 +15,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         XCTAssertTrue(peanut.waitForExistence(timeout: 5))
         XCTAssertTrue(peanut.label.contains("Suggested 5 days ago"), peanut.label)
         XCTAssertTrue(peanut.label.contains("Oct 17, 2026"), peanut.label)
-        XCTAssertTrue(peanut.label.contains("Sep 5, 2026"), peanut.label)
-        XCTAssertTrue(peanut.label.localizedCaseInsensitiveContains("every 6 weeks"), peanut.label)
+        XCTAssertFalse(peanut.label.contains("Sep 5, 2026"), peanut.label)
         let thunder = app.buttons["unbooked-follow-up-Thunder"]
         XCTAssertTrue(thunder.label.contains("Due in 3 days"), thunder.label)
         capture("Compact follow-ups with relative and exact dates")
@@ -33,6 +32,10 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         XCTAssertTrue(original.waitForExistence(timeout: 3))
         XCTAssertTrue(original.label.contains("Oct 17, 2026"), original.label)
         XCTAssertTrue(app.staticTexts["The original suggestion has passed. Review the new appointment start above before saving."].exists)
+        let serviceHistory = app.staticTexts["appointment-follow-up-service-history"]
+        XCTAssertTrue(serviceHistory.exists)
+        XCTAssertTrue(serviceHistory.label.contains("Sep 5, 2026"), serviceHistory.label)
+        XCTAssertTrue(serviceHistory.label.contains("every 6 weeks"), serviceHistory.label)
         capture("Past suggestion and proposed new start")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForNonExistence(timeout: 5))
@@ -90,11 +93,15 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         openFollowUps(in: app)
         let peanut = app.buttons["unbooked-follow-up-Peanut"]
         XCTAssertTrue(peanut.waitForExistence(timeout: 5))
-        XCTAssertTrue(peanut.label.contains("Last serviced"), peanut.label)
-        XCTAssertTrue(peanut.label.localizedCaseInsensitiveContains("every 6 weeks"), peanut.label)
+        XCTAssertFalse(peanut.label.contains("Last serviced"), peanut.label)
+        XCTAssertFalse(peanut.label.contains("Schedule Appointment"), peanut.label)
         capture("Dark largest text follow-ups")
         peanut.tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 5))
+        let serviceHistory = app.staticTexts["appointment-follow-up-service-history"]
+        for _ in 0..<5 where !serviceHistory.isHittable { app.swipeUp() }
+        XCTAssertTrue(serviceHistory.isHittable, app.debugDescription)
+        XCTAssertTrue(serviceHistory.label.localizedCaseInsensitiveContains("every 6 weeks"), serviceHistory.label)
         XCTAssertTrue(app.buttons["Save"].isEnabled)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForNonExistence(timeout: 5))
@@ -123,7 +130,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
 
     @MainActor
     private func openFollowUps(in app: XCUIApplication) {
-        let destination = app.navigationBars["Due soon / not booked"]
+        let destination = app.navigationBars["Follow-ups"]
         for _ in 0..<3 {
             if destination.exists { return }
             app.buttons["schedule-unbooked-follow-ups"].press(forDuration: 0.1)

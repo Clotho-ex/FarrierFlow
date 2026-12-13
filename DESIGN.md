@@ -159,10 +159,11 @@ semantic green. Stack status below time at accessibility sizes. Keep horse/owner
 metadata bounded and show a separated planned-service row only for explicit
 appointment assignments; horse defaults alone do not create that row.
 
-Hide navigation-link disclosure indicators app-wide with `RecordNavigationLink`, using the native visibility
-modifier on iOS 26 and a shared compatibility treatment on iOS 18. Retain native
-NavigationLink interaction, accessibility, and back navigation. Keep supporting record text
-leading-aligned. Invoice detail amounts and captions share a trailing edge in
+Use a native disclosure indicator for record rows that open a detail screen, including
+appointment, visit, invoice, and service lists. Keep navigation on the summary row and retain
+separate controls for actions such as calling and emailing a client. `RecordNavigationLink`
+keeps the indicator hidden where the label already gives a clear action. Keep supporting record
+text leading-aligned. Invoice detail amounts and captions share a trailing edge in
 two-column layouts and a leading edge when stacked.
 
 ## Colors

@@ -21,10 +21,10 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertTrue(continueButton.waitForExistence(timeout: 5))
         XCTAssertTrue(continueButton.isHittable)
         XCTAssertGreaterThan(continueButton.frame.midY, app.frame.height * 0.6)
-        XCTAssertEqual(continueButton.label, "Schedule Next Appointment")
+        XCTAssertEqual(continueButton.label, "Schedule")
         let notNow = app.buttons["next-appointment-not-now"]
         XCTAssertTrue(notNow.isHittable)
-        XCTAssertFalse(app.navigationBars["Schedule Next Visit"].buttons["Not Now"].exists)
+        XCTAssertFalse(app.navigationBars["Next Appointment"].buttons["Not Now"].exists)
         let pinnedFrame = notNow.frame
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = "Next Visit explicit footer confirmation and Not Now"
@@ -73,7 +73,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertEqual(appointmentRows(in: app).count, 1)
         openSourceVisit(for: earliestHorseName, in: app)
         app.buttons["schedule-next-appointment"].tap()
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
 
         assertHorse(
             earliestHorseName,
@@ -120,7 +120,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         schedule.tap()
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         app.selectFarrierFlowTab("Schedule")
@@ -220,7 +220,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
 
     @MainActor
     private func assertInitialProjection(in app: XCUIApplication) {
-        XCTAssertTrue(app.navigationBars["Schedule Next Visit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         assertHorse(
             earliestHorseName,
             contains: ["Serviced", "4 weeks", "Suggested", "Selected"],
@@ -270,7 +270,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         for _ in 0..<12 {
             let footerTop = app.buttons["next-appointment-confirm"].frame.minY
-            let top = app.navigationBars["Schedule Next Visit"].frame.maxY
+            let top = app.navigationBars["Next Appointment"].frame.maxY
             if row.isHittable, row.frame.minY > top, row.frame.maxY < footerTop - 8 { break }
             let list = app.collectionViews.allElementsBoundByIndex.last(where: \.isHittable) ?? app
             let origin = app.coordinate(withNormalizedOffset: .zero)

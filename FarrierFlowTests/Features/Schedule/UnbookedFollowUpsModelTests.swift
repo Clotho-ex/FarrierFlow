@@ -25,7 +25,7 @@ struct UnbookedFollowUpsModelTests {
         let model = UnbookedFollowUpsModel()
         model.load(in: graph.context, now: graph.now, calendar: graph.calendar)
         let row = try #require(model.rows.first)
-        #expect(row.lastServiceDate == graph.day(-40))
+        #expect(row.reference.service.startedAt == graph.day(-40))
         #expect(row.suggestedStart == graph.day(2))
     }
 
@@ -66,7 +66,7 @@ struct UnbookedFollowUpsModelTests {
         let model = UnbookedFollowUpsModel()
         model.load(in: graph.context, now: graph.now, calendar: graph.calendar)
         #expect(model.rows.first?.barnName == "New Barn")
-        #expect(model.rows.first?.intervalWeeks == 4)
+        #expect(model.rows.first?.reference.intervalWeeks == 4)
         #expect(try graph.context.fetchCount(FetchDescriptor<Appointment>()) == count)
     }
 

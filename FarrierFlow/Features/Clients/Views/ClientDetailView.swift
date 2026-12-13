@@ -94,12 +94,13 @@ struct ClientDetailView: View {
                                 },
                                 id: \.id
                             ) { horse in
-                                RecordNavigationLink(value: ClientRoute.horse(horse.id)) {
+                                NavigationLink(value: ClientRoute.horse(horse.id)) {
                                     HorseRow(
                                         horse: horse,
                                         context: .clientDetail
                                     )
                                 }
+                                .navigationLinkIndicatorVisibility(.visible)
                             }
                         }
                     } header: {
@@ -111,12 +112,13 @@ struct ClientDetailView: View {
                     if !model.invoices.isEmpty {
                         Section {
                             ForEach(model.invoices) { invoice in
-                                RecordNavigationLink(value: InvoiceRoute.detail(invoice.id)) {
+                                NavigationLink(value: InvoiceRoute.detail(invoice.id)) {
                                     InvoiceRow(
                                         summary: invoice,
                                         showsClientName: false
                                     )
                                 }
+                                .navigationLinkIndicatorVisibility(.visible)
                                 .badge(
                                     dynamicTypeSize.isAccessibilitySize ? nil : Text(invoice.status.displayName)
                                         .foregroundStyle(invoice.status == .paid ? ColorTokens.success : ColorTokens.textSecondary)
@@ -132,9 +134,10 @@ struct ClientDetailView: View {
 
                     if model.hasInvoiceableWork, subscription.allowsMutations {
                         RecordSection(Text("Ready to Invoice")) {
-                            RecordNavigationLink(value: InvoiceRoute.create(clientID)) {
+                            NavigationLink(value: InvoiceRoute.create(clientID)) {
                                 Label("Create Invoice", systemImage: "doc.badge.plus")
                             }
+                            .navigationLinkIndicatorVisibility(.visible)
                             .accessibilityIdentifier("client-create-invoice-action")
                         }
                         .listRowBackground(ColorTokens.surface)

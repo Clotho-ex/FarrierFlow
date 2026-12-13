@@ -68,12 +68,18 @@ struct AppointmentEditorView: View {
                         Text("The original suggestion has passed. Review the new appointment start above before saving.")
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
-                    } else if model.hasFollowUpSuggestion {
+                    } else if model.hasFollowUpSuggestion, model.selectedFollowUp == nil {
                         Text(
                             "Suggested start based on the horses’ appointment intervals. You can change it."
                         )
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
+                    }
+                    if let followUp = model.selectedFollowUp {
+                        Text("Last serviced \(followUp.service.startedAt, format: .dateTime.day().month().year()) · every \(followUp.intervalWeeks) weeks")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .accessibilityIdentifier("appointment-follow-up-service-history")
                     }
                 }
                 .listRowBackground(ColorTokens.surface)

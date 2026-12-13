@@ -19,7 +19,6 @@ struct HorseDetailView: View {
             if let horse = model.horse {
                 List {
                     RecordSection(Text("Horse")) {
-                        LabeledContent("Name", value: horse.name)
                         LabeledContent(
                             "Client",
                             value: horse.client?.name
@@ -72,8 +71,6 @@ struct HorseDetailView: View {
                             }
                         } header: {
                             Text("Appointments").recordSectionHeading()
-                        } footer: {
-                            Text("Open an appointment to review this horse’s scheduled work.")
                         }
                         .listRowBackground(ColorTokens.surface)
                     }
@@ -84,8 +81,6 @@ struct HorseDetailView: View {
                             }
                         } header: {
                             Text("In Progress Visits").recordSectionHeading()
-                        } footer: {
-                            Text("These visits also reference this horse, even though they are not yet in completed history.")
                         }
                         .listRowBackground(ColorTokens.surface)
                     }
@@ -170,9 +165,10 @@ struct HorseDetailView: View {
     @ViewBuilder
     private var historyRows: some View {
         ForEach(model.history) { entry in
-            RecordNavigationLink(value: ClientRoute.visit(entry.visitID)) {
+            NavigationLink(value: ClientRoute.visit(entry.visitID)) {
                 HorseHistoryRow(entry: entry)
             }
+            .navigationLinkIndicatorVisibility(.visible)
             .accessibilityIdentifier("horse-history-visit-\(entry.horseName)")
         }
     }

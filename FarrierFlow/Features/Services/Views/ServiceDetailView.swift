@@ -23,7 +23,6 @@ struct ServiceDetailView: View {
             if let service = model.service {
                 List {
                     RecordSection(Text("Service")) {
-                        LabeledContent("Name", value: service.name)
                         LabeledContent("Default Price", value: formattedAmount(for: service))
                     }
                     .listRowBackground(ColorTokens.surface)
@@ -35,9 +34,10 @@ struct ServiceDetailView: View {
                                 },
                                 id: \.id
                             ) { horse in
-                                RecordNavigationLink(value: ClientRoute.horse(horse.id)) {
+                                NavigationLink(value: ClientRoute.horse(horse.id)) {
                                     HorseRow(horse: horse)
                                 }
+                                .navigationLinkIndicatorVisibility(.visible)
                             }
                         }
                         .listRowBackground(ColorTokens.surface)
@@ -54,7 +54,7 @@ struct ServiceDetailView: View {
                     .listRowInsets(.init())
 
                     if history == .appointments {
-                        RecordSection(Text("Appointments")) {
+                        Section {
                             if model.usage.appointments.isEmpty {
                                 Text("No appointments use this service.")
                                     .foregroundStyle(ColorTokens.textSecondary)
@@ -65,7 +65,7 @@ struct ServiceDetailView: View {
                         }
                         .listRowBackground(ColorTokens.surface)
                     } else {
-                        RecordSection(Text("Recorded Work")) {
+                        Section {
                             if model.usage.visits.isEmpty {
                                 Text("No recorded work uses this service.")
                                     .foregroundStyle(ColorTokens.textSecondary)

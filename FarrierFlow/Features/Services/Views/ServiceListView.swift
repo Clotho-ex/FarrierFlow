@@ -108,9 +108,10 @@ struct ServiceListView: View {
     @ViewBuilder
     private func serviceRows(_ services: [ServiceDetailSnapshot]) -> some View {
         ForEach(services, id: \.id) { service in
-            RecordNavigationLink(value: ServiceRoute.detail(service.id)) {
+            NavigationLink(value: ServiceRoute.detail(service.id)) {
                 ServiceRow(service: service)
             }
+            .navigationLinkIndicatorVisibility(.visible)
         }
     }
 

@@ -9,6 +9,47 @@ final class ClientDirectoryContactUITests: XCTestCase {
     }
 
     @MainActor
+    func testCancelAfterAnEditCanKeepEditingOrDiscardTheDraft() {
+        let app = launch()
+        defer { app.terminate() }
+        app.buttons["client-row-Jeremy Clarkson"].tap()
+        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+
+        app.buttons["Actions"].tap()
+        app.buttons["Edit"].tap()
+        let editor = app.navigationBars["Edit Client"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        let name = app.textFields["client-name-field"]
+        name.tap()
+        name.typeText(" Temporary")
+        let draftName = name.value as? String
+        XCTAssertTrue(draftName?.contains("Temporary") == true)
+
+        let cancel = editor.buttons["Cancel"]
+        let confirmation = app.alerts["Discard Unsaved Changes?"]
+        cancel.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
+        confirmation.buttons["Keep Editing"].press(forDuration: 0.1)
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, draftName)
+
+        cancel.tap()
+        let discard = confirmation.buttons["Discard Unsaved Changes"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.press(forDuration: 0.1)
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["client-identity-name"].label, "Jeremy Clarkson")
+
+        app.buttons["Actions"].tap()
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        XCTAssertEqual(name.value as? String, "Jeremy Clarkson")
+        cancel.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(confirmation.exists)
+    }
+
+    @MainActor
     func testQuickCallAndEmailAreIndependentOfNavigationAndDetailsAreReadOnly() {
         let app = launch()
         defer { app.terminate() }
