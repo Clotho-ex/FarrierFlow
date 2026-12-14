@@ -129,7 +129,7 @@ final class ScheduleRowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["appointment-review-reschedule"].waitForNonExistence(timeout: 3))
         app.navigationBars["Appointment"].buttons.firstMatch.tap()
         XCTAssertTrue(past.waitForExistence(timeout: 3))
-        XCTAssertTrue(past.label.contains("Scheduled"), past.label)
+        XCTAssertFalse(past.label.contains("Scheduled"), past.label)
         XCTAssertFalse((past.value as? String)?.contains("Needs review") == true)
         let toggle = app.buttons["schedule-review-toggle"]
         XCTAssertTrue(toggle.label.contains("8"), toggle.label)
@@ -138,7 +138,7 @@ final class ScheduleRowUITests: XCTestCase {
         app.launch()
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(past.waitForExistence(timeout: 3))
-        XCTAssertTrue(past.label.contains("Scheduled"), past.label)
+        XCTAssertFalse(past.label.contains("Scheduled"), past.label)
         XCTAssertFalse(row("North Field", in: app).exists)
         capture("Rescheduled work stays above a compact past backlog", in: app)
     }
@@ -422,7 +422,7 @@ final class ScheduleRowUITests: XCTestCase {
         let oldBarn = row("The Old Barn", in: app)
         reveal(oldBarn, in: app)
         XCTAssertTrue(oldBarn.label.contains("Peanut · John Doe"), oldBarn.label)
-        XCTAssertTrue(oldBarn.label.contains("Scheduled"), oldBarn.label)
+        XCTAssertFalse(oldBarn.label.contains("Scheduled"), oldBarn.label)
         XCTAssertTrue(oldBarn.label.contains("Trim"), oldBarn.label)
         capture("Schedule populated list light", in: app)
         openAppointment(oldBarn, in: app)
@@ -448,7 +448,7 @@ final class ScheduleRowUITests: XCTestCase {
         let oldBarn = row("The Old Barn", in: app)
         reveal(oldBarn, in: app)
         XCTAssertTrue(oldBarn.label.contains("Peanut · John Doe"), oldBarn.label)
-        XCTAssertTrue(oldBarn.label.contains("Scheduled"), oldBarn.label)
+        XCTAssertFalse(oldBarn.label.contains("Scheduled"), oldBarn.label)
         XCTAssertTrue(oldBarn.label.contains("Trim"), oldBarn.label)
         capture("Schedule single plan AX dark", in: app)
         verifyRemainingRows(in: app, allRows: false)
@@ -630,7 +630,7 @@ final class ScheduleRowUITests: XCTestCase {
             for name in ["South Barn", "Meadow Barn", "The Long Meadow Equestrian Service Location", "Hill Barn", "West Barn"] {
                 let appointment = row(name, in: app)
                 reveal(appointment, in: app)
-                XCTAssertTrue(appointment.label.contains("Scheduled"), appointment.label)
+                XCTAssertFalse(appointment.label.contains("Scheduled"), appointment.label)
             }
             capture("Schedule ten appointments bottom", in: app)
         }

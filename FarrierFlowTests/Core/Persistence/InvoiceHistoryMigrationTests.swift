@@ -82,7 +82,7 @@ struct InvoiceHistoryMigrationTests {
                 #expect(try SyncJournalStore(container: container).journal() == journal)
                 let syncEntity = try #require(container.schema.entitiesByName["SyncState"])
                 #expect(syncEntity.attributes.contains { $0.name == "journalData" })
-                #expect(try context.fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()).first?.journalData == bytes)
+                #expect(try context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first?.journalData == bytes)
             }
         }
     }

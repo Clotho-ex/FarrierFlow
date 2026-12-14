@@ -288,7 +288,6 @@ final class VisitExecutionUITests: XCTestCase {
         visit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let photos = app.buttons["visit-result-photographs-Milo"]
         reveal(photos, in: app)
-        XCTAssertTrue(photos.label.contains("Photos"))
         XCTAssertEqual(photos.label, "1 photo")
         capture("Completed visit Photos at largest text", in: app)
         photos.tap()
@@ -382,11 +381,9 @@ final class VisitExecutionUITests: XCTestCase {
     @MainActor
     private func expand(_ name: String, in app: XCUIApplication) {
         let outcome = app.descendants(matching: .any)["visit-outcome-\(name)"].firstMatch
-        if !outcome.exists {
-            let toggle = app.buttons["visit-horse-toggle-\(name)"]
-            reveal(toggle, in: app)
-            toggle.tap()
-        }
+        let toggle = app.buttons["visit-horse-toggle-\(name)"]
+        reveal(toggle, in: app, towardTop: true)
+        if toggle.value as? String == "Collapsed" { toggle.tap() }
         reveal(outcome, in: app)
     }
 

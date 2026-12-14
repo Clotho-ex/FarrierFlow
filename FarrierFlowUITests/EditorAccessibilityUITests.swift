@@ -91,7 +91,7 @@ final class EditorAccessibilityUITests: XCTestCase {
             app.buttons["horse-barn-picker"].tap()
             app.buttons["Accessible Barn"].tap()
             app.navigationBars["New Horse"].buttons["Save"].tap()
-            XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Accessible Client"].waitForExistence(timeout: 5))
         }
         guard openSchedule(in: app) else { return }
         app.navigationBars["Schedule"].buttons["Schedule Appointment"].tap()

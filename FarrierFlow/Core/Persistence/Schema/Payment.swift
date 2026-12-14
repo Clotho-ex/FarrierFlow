@@ -23,7 +23,7 @@ nonisolated enum PaymentRecordSource: String, Codable, Sendable {
     case manual
 }
 
-extension FarrierFlowSchemaV5 {
+extension FarrierFlowSchemaV6 {
     @Model
     final class Payment: SyncRecordIdentifying {
         var syncID: UUID? { id }

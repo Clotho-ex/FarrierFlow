@@ -45,7 +45,7 @@ struct ExistingHorsePickerView: View {
                     )
                 }
             }
-            .navigationTitle("Add Existing Horse")
+            .navigationTitle("Move Horse Here")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -54,7 +54,7 @@ struct ExistingHorsePickerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if subscription.allowsMutations {
-                    Button("Move") {
+                    Button("Move Horse Here") {
                         move()
                     }
                     .disabled(

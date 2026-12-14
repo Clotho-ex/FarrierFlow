@@ -69,7 +69,7 @@ final class BusinessNavigationUITests: XCTestCase {
             ("Service Locations", "Service Locations"),
             ("Services", "Services"),
             ("Invoices", "Invoices"),
-            ("Business Profile", "My Business"),
+            ("Business Profile", "Business Profile"),
             ("Subscription", "Subscription"),
             ("backup-sync-open", "Backup & Sync"),
         ] {
@@ -103,8 +103,15 @@ final class BusinessNavigationUITests: XCTestCase {
 
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !element.isHittable { app.swipeUp() }
-        XCTAssertTrue(element.isHittable, app.debugDescription)
+        for _ in 0..<12 {
+            let top = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.max() ?? app.frame.minY
+            let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : app.frame.maxY
+            if element.exists, element.isHittable,
+               element.frame.midY > top + 8, element.frame.midY < bottom - 8 { return }
+            if element.exists, element.frame.midY <= top + 8 { app.swipeDown() }
+            else { app.swipeUp() }
+        }
+        XCTFail("Expected the row's tap point above the tab bar: \(element); \(app.debugDescription)")
     }
 
     @MainActor

@@ -87,6 +87,35 @@ Support:
 - Reduce Motion
 - Increased Contrast
 
+## Astartes — UI/UX Polish Subagent
+
+Whenever the user asks for a UI/UX check, UI check, UX check, UI/UX review or
+audit, polish review, or an equivalent usability/design assessment, the
+coordinating agent must summon the Astartes subagent. Do this for
+each requested check, without requiring the user to name the subagent.
+
+Use `.agents/agents/astartes.md` as its role brief. With the collaboration
+tools, call `spawn_agent` with `task_name: "astartes"` and instruct it to
+read that file. If the same named subagent already exists in the current chat,
+use `followup_task` to give it the new check. Pass the user's scope, relevant
+screens or journeys, available screenshots, source paths, current changes,
+and any constraints. Do not delegate an app-wide audit when the user requested
+one screen or flow.
+
+The specialist must analyze the experience and propose concrete fixes in the
+style defined by its brief. A request to check, analyze, review, or recommend
+fixes is read-only. Apply changes only when the user also requests
+implementation, such as "check and fix" or "apply these fixes," and only within
+the authorized scope. When fixes are authorized, the coordinating agent owns
+integration, validation, and the final report. Review the specialist's findings
+against current evidence before presenting or applying them.
+
+This routing rule applies to the coordinating agent only; the specialist
+must not summon another copy of itself. If subagent tools are unavailable,
+apply the same role brief directly and disclose that fallback. The role is
+stored in the repository; a live subagent session is created or resumed when
+a check is requested.
+
 ## Architecture
 
 Organize source code by feature.

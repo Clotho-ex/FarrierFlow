@@ -288,6 +288,7 @@ struct TodayView: View {
                             .foregroundStyle(ColorTokens.textPrimary)
                     }
                     .buttonStyle(.automatic)
+                    .navigationLinkIndicatorVisibility(.visible)
                     .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
                     .listRowBackground(ColorTokens.recordSurface)
                     .accessibilityIdentifier("today-stop-row")
@@ -389,6 +390,16 @@ struct TodayView: View {
                 .listRowBackground(ColorTokens.featuredSurface)
                 .listRowSeparator(.hidden)
                 .accessibilityIdentifier("today-run-sheet-scheduled")
+                if subscription.allowsMutations {
+                    Button("Start Visit", systemImage: "arrow.right") {
+                        path.append(TodayRoute.startVisit(appointment.id))
+                    }
+                    .farrierFlowPrimaryAction()
+                    .controlSize(.large)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("today-start-visit")
+                }
             }
         case .addClient, .addHorse, .scheduleAppointment:
             if let emptyState = model.emptyState {
@@ -459,6 +470,10 @@ struct TodayView: View {
             ) { invoiceID in
                 if path.count > 0 { path.removeLast() }
                 path.append(TodayRoute.invoice(invoiceID))
+            }
+        case .startVisit(let id):
+            AppointmentDetailView(appointmentID: id, initialAction: .recordWork) {
+                if path.count > 0 { path.removeLast() }
             }
         case .appointment(let id):
             AppointmentDetailView(appointmentID: id) {
@@ -571,29 +586,28 @@ private enum TodayRoute: Hashable {
         visitID: PersistentIdentifier
     )
     case appointment(PersistentIdentifier)
+    case startVisit(PersistentIdentifier)
     case invoice(PersistentIdentifier)
     case visit(PersistentIdentifier)
 }
 
 private struct TodayStopRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let stop: TodayStopSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    timeText
-                    Spacer(minLength: 8)
-                    metadataGroup.fixedSize()
+            headerLayout {
+                timeText
+                if let identifier = stop.appointments.first?.timeZoneIdentifier,
+                   let zone = TimeZone(identifier: identifier), zone != .current {
+                    Text(verbatim: zone.abbreviation(for: stop.id.startDate) ?? identifier)
+                        .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    timeText
-                    Text(metadataText)
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .fixedSize(horizontal: false, vertical: true)
+                if stop.id.state != .scheduled {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
+                    Text(stop.id.state.localizedTitle)
+                        .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
                 }
             }
             if let appointment = stop.appointments.first {
@@ -609,9 +623,16 @@ private struct TodayStopRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stop.id.startDate.formatted(date: .omitted, time: .shortened)), \(stop.appointments.first?.serviceLocationName ?? "")")
-        .accessibilityValue("\(metadataText), \(stop.horseNames.formatted(.list(type: .and)))")
+        .accessibilityLabel("\(stop.id.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: stop.appointments.first?.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))), \(stop.appointments.first?.serviceLocationName ?? "")")
+        .accessibilityValue([metadataText, stop.horseNames.formatted(.list(type: .and))].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Opens the appointment.")
+        .environment(\.timeZone, stop.appointments.first?.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)
+    }
+
+    private var headerLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.tight))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.compact))
     }
 
     private var timeText: some View {
@@ -620,27 +641,10 @@ private struct TodayStopRow: View {
             .monospacedDigit()
     }
 
-    private var horseCountText: String {
-        String(localized: "\(stop.horseNames.count) horses")
-    }
-
     private var metadataText: String {
-        let status = String(localized: stop.id.state.localizedTitle)
-        return String(
-            localized: "\(horseCountText) · \(status)",
-            comment: "Horse count followed by appointment status in a Today stop’s metadata."
-        )
+        stop.id.state == .scheduled ? "" : String(localized: stop.id.state.localizedTitle)
     }
 
-    private var metadataGroup: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(horseCountText)
-            Text(verbatim: "·").accessibilityHidden(true)
-            Text(stop.id.state.localizedTitle)
-        }
-        .font(.subheadline)
-        .foregroundStyle(ColorTokens.textSecondary)
-    }
 }
 
 private struct TodayRunSheetBand: View {
@@ -675,7 +679,14 @@ private struct TodayRunSheetBand: View {
 
     private func scheduledContent(_ appointment: TodayAppointmentSummary, stop: TodayStopSummary?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            statusHeader(title: appointment.heading(at: now), status: "Scheduled")
+            HStack {
+                Text(appointment.heading(at: now))
+                    .rollingStateText(value: String(localized: appointment.heading(at: now)))
+                    .font(.headline)
+                Spacer(minLength: SpacingTokens.compact)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                    .foregroundStyle(ColorTokens.textSecondary).accessibilityHidden(true)
+            }
             Text(appointment.startDate, format: .dateTime.hour().minute())
                 .font(
                     dynamicTypeSize.isAccessibilitySize
@@ -683,20 +694,22 @@ private struct TodayRunSheetBand: View {
                         : .title.weight(.bold)
                 )
                 .monospacedDigit()
+            if let identifier = appointment.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != .current {
+                Text(verbatim: zone.abbreviation(for: appointment.startDate) ?? identifier)
+                    .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+            }
             recordDetails(
                 location: appointment.serviceLocationName,
                 address: appointment.serviceLocationAddress,
-                horseNames: stop?.horseNames ?? appointment.horseNames,
-                actionTitle: "Open Appointment"
+                horseNames: stop?.horseNames ?? appointment.horseNames
             )
-            if !dynamicTypeSize.isAccessibilitySize {
-                actionLabel("Open Appointment")
-            }
+
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(String(localized: appointment.heading(at: now))), \(appointment.serviceLocationName)")
         .accessibilityValue(scheduledAccessibilityValue(appointment, horseNames: stop?.horseNames ?? appointment.horseNames))
         .accessibilityHint("Opens the appointment.")
+        .environment(\.timeZone, appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)
     }
 
     private func activeContent(_ visit: TodayVisitSummary) -> some View {
@@ -734,30 +747,6 @@ private struct TodayRunSheetBand: View {
         )
     }
 
-    @ViewBuilder
-    private func statusHeader(
-        title: LocalizedStringResource,
-        status: LocalizedStringResource,
-        tone: StatusTone = .neutral
-    ) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .rollingStateText(value: String(localized: title))
-                    .font(.headline)
-                RecordStatusPill(title: status, tone: tone)
-            }
-        } else {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .rollingStateText(value: String(localized: title))
-                    .font(.headline)
-                Spacer()
-                RecordStatusPill(title: status, tone: tone)
-            }
-        }
-    }
-
     private var activeActionLabel: LocalizedStringKey {
         subscription.allowsMutations ? "Resume Visit" : "View Visit"
     }
@@ -771,14 +760,9 @@ private struct TodayRunSheetBand: View {
     private func recordDetails(
         location: String,
         address: String?,
-        horseNames: [String],
-        actionTitle: LocalizedStringKey
+        horseNames: [String]
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if dynamicTypeSize.isAccessibilitySize {
-                actionLabel(actionTitle)
-                    .padding(.bottom, SpacingTokens.compact)
-            }
             Text(location)
                 .font(.title3.weight(.semibold))
             stopContext(address: address, horseNames: horseNames)
@@ -801,7 +785,7 @@ private struct TodayRunSheetBand: View {
         _ appointment: TodayAppointmentSummary,
         horseNames: [String]
     ) -> String {
-        let time = appointment.startDate.formatted(date: .omitted, time: .shortened)
+        let time = appointment.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
         let schedule = String(
             localized: "Scheduled at \(time)",
             comment: "VoiceOver value for a scheduled appointment time."

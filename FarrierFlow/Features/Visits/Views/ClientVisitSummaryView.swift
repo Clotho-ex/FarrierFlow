@@ -170,7 +170,8 @@ struct ClientVisitSummaryView: View {
             if model.selection.includesNextAppointment {
                 DisclosureGroup("Next Appointment") {
                     if let booking = horse.nextAppointment {
-                        Text(booking.startDate, format: .dateTime.month(.abbreviated).day().year().hour().minute().timeZone())
+                        Text(booking.startDate, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
+                            timeZone: booking.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current).timeZone(.specificName(.short)))
                         Text(verbatim: booking.location)
                     } else { Text("No upcoming appointment") }
                 }

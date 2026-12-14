@@ -75,19 +75,19 @@ final class AppointmentSetupUITests: XCTestCase {
         app.buttons["client-row-Setup Client"].tap()
         app.buttons["horse-row-Setup Horse"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["horse-detail-service-location"].label.contains("Alpha Barn"))
-        app.navigationBars.buttons["Client"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons["Clients"].tap()
         app.openBusinessRoot()
         app.buttons["Service Locations"].tap()
         app.buttons["barn-row-Beta Barn"].tap()
-        app.buttons["Actions"].tap()
-        app.buttons["Add Existing Horse"].tap()
+        app.buttons["Add Horse"].tap()
+        app.buttons["Move Horse Here"].tap()
         app.descendants(matching: .any)["horse-row-Setup Horse"].firstMatch.tap()
-        app.navigationBars["Add Existing Horse"].buttons["Move"].tap()
+        app.navigationBars["Move Horse Here"].buttons["Move Horse Here"].tap()
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
         confirmation.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Add Existing Horse"].exists)
-        app.navigationBars["Add Existing Horse"].buttons["Move"].tap()
+        XCTAssertTrue(app.navigationBars["Move Horse Here"].exists)
+        app.navigationBars["Move Horse Here"].buttons["Move Horse Here"].tap()
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
         confirmation.buttons["Move Horse"].tap()
         XCTAssertTrue(app.buttons["horse-row-Setup Horse"].waitForExistence(timeout: 5))
@@ -165,9 +165,9 @@ final class AppointmentSetupUITests: XCTestCase {
         XCTAssertTrue(address.label.contains("Directions to 100 Follow Up Road"))
         XCTAssertTrue(address.elementType == .link || address.elementType == .button)
         XCTAssertGreaterThanOrEqual(address.frame.height, 44)
-        let savedDuration = app.descendants(matching: .any)["appointment-detail-expected-duration"].firstMatch
-        reveal(savedDuration, in: app)
-        XCTAssertTrue(savedDuration.label.contains("50 minutes"), savedDuration.label)
+        let savedDuration = app.descendants(matching: .any)["appointment-summary"].firstMatch
+        reveal(savedDuration, in: app, towardTop: true)
+        XCTAssertTrue((savedDuration.value as? String ?? "").contains("50 minutes"), savedDuration.debugDescription)
         let savedNotes = app.descendants(matching: .any)["appointment-detail-notes"].firstMatch
         reveal(savedNotes, in: app)
         XCTAssertTrue(savedNotes.label.contains(notes), savedNotes.label)
@@ -183,10 +183,9 @@ final class AppointmentSetupUITests: XCTestCase {
             app.navigationBars["Appointment"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
         if largestText {
-            reveal(app.staticTexts["Atlas"].firstMatch, in: app)
+            reveal(app.staticTexts["Atlas"].firstMatch, in: app, towardTop: true)
             capture("Appointment long note ending remains reachable AX dark", in: app)
         }
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-edit-action"].tap()
         reveal(duration, in: app)
         XCTAssertEqual(duration.value as? String, "50")
@@ -309,7 +308,6 @@ final class AppointmentSetupUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
         XCTAssertFalse(app.descendants(matching: .any)["appointment-detail-notes"].firstMatch.exists)
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-edit-action"].tap()
         let savedAtlas = app.buttons["appointment-service-Atlas"]
         reveal(savedAtlas, in: app)
@@ -443,7 +441,7 @@ final class AppointmentSetupUITests: XCTestCase {
         app.buttons["horse-barn-picker"].tap()
         app.buttons["Beta Barn"].tap()
         app.navigationBars["New Horse"].buttons["Save"].tap()
-        return app.navigationBars["Client"].waitForExistence(timeout: 5)
+        return app.navigationBars["Setup Client"].waitForExistence(timeout: 5)
     }
 
     @MainActor
@@ -499,6 +497,8 @@ final class AppointmentSetupUITests: XCTestCase {
             let top = app.navigationBars.allElementsBoundByIndex
                 .filter(\.isHittable).map { $0.frame.maxY }.max() ?? app.frame.minY + 100
             var bottom = app.frame.maxY
+            let tabBar = app.tabBars.firstMatch
+            if tabBar.exists && tabBar.isHittable { bottom = min(bottom, tabBar.frame.minY) }
             let keyboard = app.keyboards.firstMatch
             if keyboard.exists { bottom = min(bottom, keyboard.frame.minY) }
             let continueButton = app.buttons["business-profile-save-action"]

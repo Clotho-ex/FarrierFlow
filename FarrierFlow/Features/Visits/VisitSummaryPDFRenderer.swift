@@ -26,9 +26,9 @@ extension VisitSummaryRequest {
         func append(_ text: String, _ style: VisitSummaryPDFContent.Style = .body) {
             paragraphs.append(.init(text: text, style: style))
         }
-        func date(_ value: Date) -> String {
+        func date(_ value: Date, timeZoneIdentifier: String? = nil) -> String {
             value.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale,
-                calendar: calendar, timeZone: calendar.timeZone).timeZone(.specificName(.short)))
+                calendar: calendar, timeZone: timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone).timeZone(.specificName(.short)))
         }
         append(String(localized: "Visit Summary", locale: locale), .title)
         if let name = source.businessName { append(name, .heading) }
@@ -49,7 +49,7 @@ extension VisitSummaryRequest {
             }
             if selection.includesNextAppointment {
                 append(String(localized: "Next Appointment", locale: locale), .caption)
-                if let next = horse.nextAppointment { append("\(date(next.startDate))\n\(next.location)") }
+                if let next = horse.nextAppointment { append("\(date(next.startDate, timeZoneIdentifier: next.timeZoneIdentifier))\n\(next.location)") }
                 else { append(String(localized: "No upcoming appointment", locale: locale)) }
             }
             for photo in horse.photographs where selection.photographIDs.contains(photo.id) {

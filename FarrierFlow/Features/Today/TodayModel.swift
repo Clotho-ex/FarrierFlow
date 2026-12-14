@@ -17,6 +17,7 @@ nonisolated struct TodayAppointmentSummary: Hashable, Identifiable {
     let horseNames: [String]
     let horseIDs: [PersistentIdentifier]
     let state: TodayAppointmentState
+    var timeZoneIdentifier: String? = nil
 
     func heading(at now: Date) -> LocalizedStringResource {
         now >= startDate ? "Due Now" : "Next Appointment"
@@ -427,7 +428,8 @@ extension TodayAppointmentSummary {
             serviceLocationAddress: TextNormalization.optional(barn.address ?? ""),
             horseNames: horseNames,
             horseIDs: horses.map(\.persistentModelID),
-            state: appointment.visit.map { $0.completedAt == nil ? .inProgress : .completed } ?? .scheduled
+            state: appointment.visit.map { $0.completedAt == nil ? .inProgress : .completed } ?? .scheduled,
+            timeZoneIdentifier: appointment.timeZoneIdentifier
         )
     }
 }

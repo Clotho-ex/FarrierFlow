@@ -24,7 +24,7 @@ struct SyncInvoiceRecoveryTests {
         }
         var expectedArchive: InvoiceHistoryArchive?
         try autoreleasepool {
-            let schema = Schema(versionedSchema: FarrierFlowSchemaV5.self)
+            let schema = Schema(versionedSchema: FarrierFlowSchemaV6.self)
             let config = ModelConfiguration(schema: schema, url: url, allowsSave: !readOnly, cloudKitDatabase: .none)
             let disk = try ModelContainer(for: schema, migrationPlan: FarrierFlowMigrationPlan.self, configurations: [config])
             let store = SyncJournalStore(container: disk)

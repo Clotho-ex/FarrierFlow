@@ -7,6 +7,54 @@ final class AppointmentMessageUITests: XCTestCase {
     }
 
     @MainActor
+    func testSavedAppointmentZoneSurvivesRelaunchAndDrivesTheClientDraft() {
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        app.buttons["appointment-row-North Field"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
+        app.buttons["appointment-edit-action"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 3))
+        app.buttons["appointment-time-zone"].tap()
+        XCTAssertTrue(app.navigationBars["Time Zone"].waitForExistence(timeout: 3), app.debugDescription)
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 2) { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 3), app.debugDescription)
+        search.tap(); search.typeText("New York")
+        app.buttons["America/New York"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 3))
+        app.navigationBars["Edit Appointment"].buttons["Save"].tap()
+        openMessage(in: app, opensAppointment: false)
+        let editor = app.textViews["appointment-message-body"]
+        reveal(editor, in: app)
+        XCTAssertTrue((editor.value as? String ?? "").contains("EDT"))
+        capture("Saved barn time zone in client draft")
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
+        app.launch()
+        app.selectFarrierFlowTab("Schedule")
+        openMessage(in: app)
+        reveal(editor, in: app)
+        XCTAssertTrue((editor.value as? String ?? "").contains("EDT"))
+    }
+
+    @MainActor
+    func testSingleClientOpensWithReadyDraftAndAutomaticallyUpdatesTheTemplate() {
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openMessage(in: app)
+        let editor = app.textViews["appointment-message-body"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["appointment-message-generate"].exists)
+        let draft = editor.value as? String ?? ""
+        XCTAssertTrue(draft.contains("Alex Carter") && draft.contains("Milo") && draft.contains("Willow"), draft)
+        chooseKind("Get Horses Ready", in: app)
+        reveal(editor, in: app)
+        XCTAssertTrue((editor.value as? String ?? "").contains("Please have"))
+        XCTAssertFalse(app.buttons["appointment-message-generate"].exists)
+        capture("Ready-to-review single-client message")
+    }
+
+    @MainActor
     func testMessageUsesPushedNavigationAndConciseLabels() {
         let app = launch()
         defer { app.terminate() }
@@ -139,10 +187,14 @@ final class AppointmentMessageUITests: XCTestCase {
         assertNoRepeatedRecipient(in: app)
         XCTAssertFalse(app.descendants(matching: .any)["appointment-message-preview-horses"].firstMatch.exists)
         capture("Compact draft with details collapsed")
-        let details = app.buttons.matching(identifier: "appointment-message-preview-details").firstMatch
-        reveal(details, in: app)
-        details.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["appointment-message-preview-horses"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["appointment-message-preview-details"].exists)
+        let sms = app.buttons["appointment-message-sms"]
+        reveal(sms, in: app)
+        XCTAssertTrue(sms.label.contains("Alex Carter") && sms.label.contains("+15550101001"))
+        let email = app.buttons["appointment-message-email"]
+        reveal(email, in: app)
+        XCTAssertTrue(email.label.contains("alex@example.test"))
+
     }
 
     @MainActor
@@ -177,7 +229,7 @@ final class AppointmentMessageUITests: XCTestCase {
         capture("Native share sheet for manual sending")
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 3), app.debugDescription)
-        close.tap()
+        close.press(forDuration: 0.1)
         XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, text)
         nativeMessageBack(in: app).tap()
@@ -205,7 +257,7 @@ final class AppointmentMessageUITests: XCTestCase {
         editor.typeText(" custom draft note")
         XCTAssertTrue((editor.value as? String ?? "").contains("custom draft note"))
         app.buttons["appointment-message-keyboard-done"].tap()
-        chooseKind("Preparation", in: app)
+        chooseKind("Get Horses Ready", in: app)
         reveal(app.buttons["appointment-message-share"], in: app)
         XCTAssertFalse(app.buttons["appointment-message-share"].isEnabled)
         XCTAssertFalse(app.buttons["appointment-message-sms"].isEnabled)
@@ -226,16 +278,14 @@ final class AppointmentMessageUITests: XCTestCase {
         reveal(editor, in: app)
         let prepared = editor.value as? String ?? ""
         XCTAssertFalse(prepared.contains("custom draft note"), prepared)
-        XCTAssertTrue(prepared.contains("please have the horses ready"), prepared)
+        XCTAssertTrue(prepared.contains("Please have Milo and Peanut ready"), prepared)
         XCTAssertTrue(prepared.contains("ARRIVAL_NOTE") && prepared.contains("APPOINTMENT_NOTE"), prepared)
         chooseRecipient("Casey Morgan", in: app)
-        assertPreviewRecipient("Alex Carter", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["appointment-message-preview-stale"].firstMatch.exists)
-        capture("Original draft recipient retained when current choices change")
+        XCTAssertFalse(app.descendants(matching: .any)["appointment-message-preview-recipient"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["appointment-message-preview-stale"].firstMatch.exists)
         reveal(app.buttons["appointment-message-share"], in: app)
-        XCTAssertFalse(app.buttons["appointment-message-share"].isEnabled)
-        XCTAssertFalse(app.buttons["appointment-message-sms"].isEnabled)
-        XCTAssertFalse(app.buttons["appointment-message-email"].isEnabled)
+        XCTAssertTrue(app.buttons["appointment-message-share"].isEnabled)
+        capture("Recipient changes update an unedited draft automatically")
         generate(in: app)
         reveal(editor, in: app)
         let changed = editor.value as? String ?? ""
@@ -343,11 +393,11 @@ final class AppointmentMessageUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false) -> XCUIApplication {
+    private func launch(largestText: Bool = false, singleClient: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "AppointmentMessages-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "appointment-messages"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = singleClient ? "appointment-messages-single-client" : "appointment-messages"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-22T18:00:00Z"
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -443,9 +493,13 @@ final class AppointmentMessageUITests: XCTestCase {
     @MainActor
     private func generate(in app: XCUIApplication) {
         let action = app.buttons["appointment-message-generate"]
-        reveal(action, in: app)
-        XCTAssertTrue(action.isEnabled, app.debugDescription)
-        action.tap()
+        if action.exists {
+            reveal(action, in: app)
+            XCTAssertTrue(action.isEnabled, app.debugDescription)
+            action.tap()
+        } else {
+            XCTAssertTrue(app.textViews["appointment-message-body"].waitForExistence(timeout: 3), app.debugDescription)
+        }
     }
 
     @MainActor

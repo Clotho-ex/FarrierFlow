@@ -208,7 +208,8 @@ struct SharedAppointmentRow: View {
     var names: [String] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(appointment.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+            Text(appointment.date, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
+                timeZone: appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
                 .font(.headline)
             let horseNames = names.formatted(.list(type: .and))
             if !horseNames.isEmpty, let location = appointment.location {

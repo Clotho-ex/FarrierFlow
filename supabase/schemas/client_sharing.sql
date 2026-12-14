@@ -320,7 +320,7 @@ begin
   end if;
   perform ff_shared_private.checked_record(c.workspace_id,relation,'appointmentHorse',p_revisions);
   barn:=ff_shared_private.checked_record(c.workspace_id,(next_fields->>'barn')::uuid,'barn',p_revisions);
-  return jsonb_build_object('appointmentID',p_next,'startDate',(next_fields->>'startDate')::numeric,'location',barn->>'name');
+  return jsonb_build_object('appointmentID',p_next,'startDate',(next_fields->>'startDate')::numeric,'timeZoneIdentifier',next_fields->>'timeZoneIdentifier','location',barn->>'name');
 end $$;
 create function ff_shared_private.stage_result(p_revision uuid) returns jsonb
 language sql volatile security definer set search_path='' as $$
@@ -708,7 +708,7 @@ begin
     join ff_private.records h on h.workspace_id=c.workspace_id and h.id=g.horse_id
     where c.client_user_id=actor and ff_shared_private.can_read_horse(c.id,h.id);
   select coalesce(jsonb_agg(jsonb_build_object('connectionID',c.id,'appointmentID',a.id,
-    'startDate',(a.fields->>'startDate')::numeric,'location',b.fields->>'name','horseIDs',shared.horses)
+    'startDate',(a.fields->>'startDate')::numeric,'timeZoneIdentifier',a.fields->>'timeZoneIdentifier','location',b.fields->>'name','horseIDs',shared.horses)
     order by (a.fields->>'startDate')::numeric,c.id,a.id),'[]'::jsonb) into appointments
     from ff_shared_private.connections c
     join ff_private.records a on a.workspace_id=c.workspace_id and a.kind='appointment' and a.fields is not null

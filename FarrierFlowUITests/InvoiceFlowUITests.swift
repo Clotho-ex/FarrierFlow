@@ -2,6 +2,33 @@ import XCTest
 
 final class InvoiceFlowUITests: XCTestCase {
     @MainActor
+    func testEmptyInvoiceListLinksDirectlyToEligibleClientWork() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceEmptyReady-\(UUID())")
+        defer { app.terminate() }
+        openInvoices(in: app)
+        XCTAssertTrue(app.staticTexts["No Invoices"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        let create = app.buttons["invoice-empty-create-Invoice Client"]
+        XCTAssertTrue(create.waitForExistence(timeout: 3), app.debugDescription)
+        create.tap()
+        XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Create Invoice"].exists)
+    }
+
+    @MainActor
+    func testEmptyInvoiceListWithoutCompletedWorkOpensSchedule() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceEmptySchedule-\(UUID())", scenario: "today-empty")
+        defer { app.terminate() }
+        openInvoices(in: app)
+        XCTAssertTrue(app.staticTexts["Complete a visit to create your first invoice."].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        app.buttons["invoice-empty-open-schedule"].tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))
+    }
+
+    @MainActor
     func testSelectAllTogglesSelectionAndTracksIndividualVisits() {
         continueAfterFailure = false
         let app = launch(storeName: "InvoiceSelectAll-\(UUID().uuidString)")
@@ -539,7 +566,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(referenceDetail.waitForExistence(timeout: 3))
         detail.tap()
 
-        app.navigationBars.buttons["Client"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(
             app.buttons["client-create-invoice-action"]
                 .waitForNonExistence(timeout: 3)
@@ -617,9 +644,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(history.waitForExistence(timeout: 3))
         history.tap()
 
-        let photographs = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Photos")
-        ).firstMatch
+        let photographs = app.buttons["visit-result-photographs-Milo"]
         XCTAssertTrue(photographs.waitForExistence(timeout: 3))
         photographs.tap()
         let thumbnail = app.buttons["Photo 1 of 1"]
@@ -643,11 +668,12 @@ final class InvoiceFlowUITests: XCTestCase {
         preferredContentSizeCategory: String? = nil,
         currencyCode: String = "USD",
         localeIdentifier: String = "en_US",
-        colorScheme: String? = nil
+        colorScheme: String? = nil,
+        scenario: String = "invoice-ready"
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = storeName
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "invoice-ready"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_BUSINESS_CURRENCY"] = currencyCode
         if let colorScheme {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = colorScheme

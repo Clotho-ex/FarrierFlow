@@ -13,7 +13,10 @@ struct ClientSharingView: View {
         @Bindable var model = model
         Form {
             Section {
-                Text(model.clientName).font(.title2.bold())
+                if !model.clientName.isEmpty { Text(model.clientName).font(.headline) }
+                Text(model.statusTitle)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .accessibilityIdentifier("client-sharing-status")
             }
             if let current = model.current {
                 Section {
@@ -55,13 +58,23 @@ struct ClientSharingView: View {
             if let message = model.message {
                 Section {
                     Text(message).fixedSize(horizontal: false, vertical: true)
-                    Button("Refresh") { Task { await reload() } }.disabled(model.busy)
-                    NavigationLink { BackupSyncView() } label: { Label("Backup & Sync", systemImage: "icloud") }
+                    if model.readiness == .retry {
+                        Button("Try Again") { Task { await reload() } }.disabled(model.busy)
+                    }
+                    if model.readiness != .backupUnavailable {
+                        NavigationLink { BackupSyncView() } label: {
+                            Label(model.readiness == .setupRequired ? "Set Up Backup & Sync" : "Backup & Sync", systemImage: "icloud")
+                        }
+                        .navigationLinkIndicatorVisibility(.visible)
+                    }
                 }
             }
             if model.busy { ProgressView("Checking Sharing…") }
         }.farrierFlowScrollBackground().navigationTitle("Client Sharing").navigationBarTitleDisplayMode(.inline)
         .task { await reload() }.refreshable { await reload() }
+        .onChange(of: backup?.accountState) { _, _ in Task { await reload() } }
+        .onChange(of: backup?.runtime?.state) { _, _ in Task { await reload() } }
+        .onChange(of: backup?.runtime?.recordsVersion) { _, _ in Task { await reload() } }
         .sheet(item: $model.invitation, onDismiss: { Task { await reload() } }) { invitation in
             ClientInvitationShareSheet(invitation: invitation)
         }

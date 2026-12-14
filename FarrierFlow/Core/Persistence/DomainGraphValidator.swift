@@ -4,6 +4,7 @@ import SwiftData
 nonisolated enum DomainGraphViolation: Error, Equatable {
     case horseMissingClient
     case horseMissingCurrentBarn
+    case appointmentTimeZoneInvalid
     case appointmentMissingBarn
     case appointmentHasNoValidHorse
     case appointmentHorseMissingAppointment
@@ -575,6 +576,9 @@ enum DomainGraphValidator {
         memberships: [AppointmentHorse],
         visits: [Visit]
     ) throws {
+        if let identifier = appointment.timeZoneIdentifier, TimeZone(identifier: identifier) == nil {
+            throw DomainGraphViolation.appointmentTimeZoneInvalid
+        }
         guard let barn = appointment.barn else {
             throw DomainGraphViolation.appointmentMissingBarn
         }

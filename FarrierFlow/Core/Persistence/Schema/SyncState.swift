@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-extension FarrierFlowSchemaV5 {
+extension FarrierFlowSchemaV6 {
     /// Device/account metadata is local only and never part of the business graph.
     @Model
     final class SyncState {

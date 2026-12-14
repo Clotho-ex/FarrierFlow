@@ -9,7 +9,7 @@ nonisolated enum SyncConflictPresentation {
         "currencyCode": "Currency", "defaultAmountMinorUnits": "Default Price", "amountMinorUnits": "Amount",
         "isArchived": "Archived", "appointmentIntervalWeeks": "Appointment interval (weeks)",
         "client": "Client", "currentBarn": "Current Service Location", "defaultService": "Default Service", "plannedService": "Planned Service",
-        "startDate": "Appointment date", "expectedDurationMinutes": "Expected duration (minutes)",
+        "timeZoneIdentifier": "Appointment time zone", "startDate": "Appointment date", "expectedDurationMinutes": "Expected duration (minutes)",
         "barn": "Service Location", "appointment": "Appointment", "horse": "Horse", "visit": "Visit",
         "visitHorse": "Horse’s Visit", "startedAt": "Started", "completedAt": "Completed",
         "serviceLocationNameSnapshot": "Recorded service location", "serviceLocationAddressSnapshot": "Recorded location address",

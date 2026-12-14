@@ -99,7 +99,7 @@ final class BusinessProfileEditorModel {
         do {
             isCurrencyLocked = try hasCurrencyBearingRecords(in: context)
         } catch {
-            alert = FeatureAlert(title: "Business Currency Unavailable", message: "Try reopening My Business before changing its currency.")
+            alert = FeatureAlert(title: "Business Currency Unavailable", message: "Try reopening Business Profile before changing its currency.")
         }
     }
 

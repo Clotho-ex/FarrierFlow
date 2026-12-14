@@ -7,6 +7,55 @@ import Testing
 @MainActor
 struct AppointmentMessageModelTests {
     @Test
+    func singleClientOpensWithAReadyDraftWithoutSelectingHorses() throws {
+        let graph = try Graph()
+        graph.horses[2].client = graph.alex
+        try DomainGraphValidator.save(graph.context)
+        let model = AppointmentMessageModel(appointmentID: graph.appointment.persistentModelID)
+        model.load(in: graph.context, now: graph.now, calendar: graph.calendar, locale: graph.locale)
+        #expect(model.options.recipient == .client(graph.alex.persistentModelID))
+        #expect(model.options.horseIDs == Set(graph.horses.map(\.persistentModelID)))
+        #expect(model.hasDraft && model.canShare)
+        #expect(model.body.contains("Milo") && model.body.contains("Willow"))
+        model.options.kind = .preparation
+        model.refreshDraftIfUnedited(now: graph.now, calendar: graph.calendar, locale: graph.locale)
+        #expect(model.canShare && model.body.contains("Please have"))
+        model.body += " KEEP MY EDIT"
+        let edited = model.body
+        model.options.includesAddress = false
+        model.refreshDraftIfUnedited(now: graph.now, calendar: graph.calendar, locale: graph.locale)
+        #expect(model.body == edited)
+        #expect(model.needsDraftUpdate && !model.canShare)
+    }
+
+    @Test
+    func choosingAMultiClientRecipientAutomaticallyDraftsOnlyTheirHorses() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        #expect(model.options.recipient == .unselected && !model.hasDraft)
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        model.refreshDraftIfUnedited(now: graph.now, calendar: graph.calendar, locale: graph.locale)
+        #expect(model.canShare)
+        #expect(model.body.contains("Willow"))
+        #expect(!model.body.contains("Milo") && !model.body.contains("Alex"))
+    }
+
+    @Test
+    func draftUsesTheSavedBarnTimeZoneWhenThePhoneIsElsewhere() throws {
+        let graph = try Graph()
+        var phoneCalendar = graph.calendar
+        phoneCalendar.timeZone = try #require(TimeZone(identifier: "Europe/Istanbul"))
+        var source = try #require(graph.model().source)
+        source.timeZoneIdentifier = "America/New_York"
+        var options = AppointmentMessageOptions()
+        options.recipient = .client(graph.alex.persistentModelID)
+        options.horseIDs = Set(graph.horses.prefix(2).map(\.persistentModelID))
+        let text = AppointmentMessageText.build(source: source, options: options, calendar: phoneCalendar, locale: graph.locale)
+        #expect(text.contains("6:00") && text.contains("EDT"))
+        #expect(!text.contains("10:00"))
+    }
+
+    @Test
     func emailUsesOnlyTheReviewedClientsContactAndHighlightsEditedFieldLines() throws {
         let graph = try Graph()
         let model = graph.model()
@@ -47,9 +96,9 @@ struct AppointmentMessageModelTests {
         #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
         #expect(!model.body.contains("\n\n"))
         #expect(!model.body.contains("Thursday"))
-        #expect(model.body.contains("\nDate: Oct 22, 2026"))
-        #expect(model.body.contains("\nLocation: North Field"))
-        #expect(model.body.contains("\nHorses: Milo and Peanut"))
+        #expect(model.body.contains("on Oct 22, 2026"))
+        #expect(model.body.contains("at North Field"))
+        #expect(model.body.contains("for Milo and Peanut"))
         #expect(model.body.contains("Oct 22, 2026"))
         #expect(model.body.contains("GMT"))
         #expect(model.body.contains("Milo") && model.body.contains("Peanut"))
@@ -138,7 +187,7 @@ struct AppointmentMessageModelTests {
         #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
         switch kind {
         case .confirmation: #expect(model.body.contains("Confirming"))
-        case .preparation: #expect(model.body.contains("please have the horses ready"))
+        case .preparation: #expect(model.body.contains("Please have Milo and Peanut ready"))
         case .runningLate: #expect(model.body.contains("ETA:"))
         }
         model.body += "\nCUSTOM EDIT"
@@ -181,6 +230,7 @@ struct AppointmentMessageModelTests {
         let barn = try #require(appointment.barn)
         switch change {
         case .date: appointment.startDate = graph.start.addingTimeInterval(86_400)
+        case .timeZone: appointment.timeZoneIdentifier = "America/New_York"
         case .notes: appointment.notes = "Changed appointment note"
         case .arrivalNotes: barn.contactNotes = "Changed included arrival note"
         case .address: barn.address = "Changed included address"
@@ -224,6 +274,7 @@ struct AppointmentMessageModelTests {
             if change == .email { #expect(payload.email == "changed@example.test") }
             if change == .owner { #expect(!payload.body.contains("Milo")) }
             if change == .date { #expect(payload.body.contains("Oct 23, 2026")) }
+            if change == .timeZone { #expect(payload.body.contains("EDT")) }
         }
     }
 
@@ -386,7 +437,7 @@ struct AppointmentMessageModelTests {
     }
 
     fileprivate enum SourceChange: CaseIterable {
-        case date, notes, phone, email, owner, horseName, barnName, address, arrivalNotes, businessName, deleted, completed
+        case date, timeZone, notes, phone, email, owner, horseName, barnName, address, arrivalNotes, businessName, deleted, completed
     }
     fileprivate enum UnusedChange: CaseIterable { case appointmentNotes, arrivalNotes, address, otherContact, otherHorse }
     fileprivate enum RefreshPath: CaseIterable { case background, reload, handoff }
@@ -423,6 +474,7 @@ struct AppointmentMessageModelTests {
                 return horse
             }
             appointment = ModelFixtures.makeAppointment(startDate: start, barn: barn, horses: horses, in: context)
+            appointment.timeZoneIdentifier = "GMT"
             appointment.notes = "APPOINTMENT_NOTE"
             _ = ModelFixtures.makeBusinessProfile(name: "Test Farrier", in: context)
             try DomainGraphValidator.save(context)

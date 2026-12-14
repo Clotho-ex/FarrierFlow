@@ -7,6 +7,35 @@ import Testing
 @MainActor
 struct RecordUsageSnapshotTests {
     @Test
+    func serviceAppointmentNamesOnlyTheHorseBookedForThatService() throws {
+        let graph = try makeGraph(completed: false)
+        let appointment = try #require(graph.visit.appointment)
+        let selected = try #require(appointment.appointmentHorses.first)
+        let selectedHorse = try #require(selected.horse)
+        selected.plannedService = graph.service
+        let other = ModelFixtures.makeService(name: "Front Shoes", in: graph.context)
+        for member in appointment.appointmentHorses where member !== selected { member.plannedService = other }
+        try DomainGraphValidator.save(graph.context)
+        let usage = try RecordUsageSnapshot(service: graph.service)
+        #expect(usage.appointments.count == 1)
+        #expect(usage.appointments.first?.horseNames == [selectedHorse.name])
+    }
+
+    @Test
+    func horseAppointmentIdentifiesOnlyOtherHorsesEvenWhenNamesMatch() throws {
+        let graph = try makeGraph(completed: true)
+        let horses = try graph.visit.visitHorses.map { try #require($0.horse) }
+        let horse = try #require(horses.first)
+        let barn = try #require(horse.currentBarn)
+        for other in horses { other.name = "Scout" }
+        _ = ModelFixtures.makeAppointment(barn: barn, horses: horses, in: graph.context)
+        try DomainGraphValidator.save(graph.context)
+        let usage = try RecordUsageSnapshot(horse: horse)
+        #expect(usage.appointments.first?.otherHorseNames == ["Scout"])
+        #expect(usage.appointments.first?.horseNames == ["Scout", "Scout"])
+    }
+
+    @Test
     func serviceShowsTheExactBilledVisitWithoutDuplicatingItsHorses() throws {
         let graph = try makeGraph(completed: true)
         let profile = ModelFixtures.makeBusinessProfile(nextInvoiceNumber: 43, in: graph.context)

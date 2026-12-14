@@ -157,7 +157,7 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Ready to Invoice"].exists)
         app.openBusinessRoot()
-        let history = app.buttons["Recorded Work"]
+        let history = app.buttons["business-recorded-work"]
         reveal(history, in: app)
         history.tap()
         let visit = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "business-completed-visit-")).firstMatch

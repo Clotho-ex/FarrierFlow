@@ -66,7 +66,7 @@ struct InvoiceHistoryArchiveTests {
         let f = try fixture(status: .unpaid)
         try f.store.update { try $0.addArchive(f.archive) }
         let context = ModelContext(f.graph.container)
-        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()).first)
+        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first)
         let data = try #require(state.journalData)
         let text = String(decoding: data, as: UTF8.self)
         let invalid = Data(text.replacingOccurrences(of: "\"version\":1", with: "\"version\":99").utf8)
@@ -80,7 +80,7 @@ struct InvoiceHistoryArchiveTests {
             try InvoiceHistoryArchiveReader(container: f.graph.container).invoiceCount()
         }
         #expect(try ModelContext(f.graph.container)
-            .fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()).first?.journalData == invalid)
+            .fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first?.journalData == invalid)
     }
 
     @Test(arguments: ["version", "account", "duplicateInvoice"])
@@ -88,7 +88,7 @@ struct InvoiceHistoryArchiveTests {
         let f = try fixture(status: .unpaid)
         try f.store.update { try $0.addArchive(f.archive) }
         let context = ModelContext(f.graph.container)
-        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()).first)
+        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first)
         let data = try #require(state.journalData)
         var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var archives = try #require(object["invoiceHistory"] as? [[String: Any]])
@@ -110,7 +110,7 @@ struct InvoiceHistoryArchiveTests {
         let f = try fixture(status: .unpaid)
         try f.store.update { try $0.addArchive(f.archive) }
         let context = ModelContext(f.graph.container)
-        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()).first)
+        let state = try #require(context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first)
         let data = try #require(state.journalData)
         var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var archives = try #require(object["invoiceHistory"] as? [[String: Any]])

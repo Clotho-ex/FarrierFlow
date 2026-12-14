@@ -27,7 +27,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add Client"].exists)
         openBusinessSubscription(in: app).tap()
         XCTAssertTrue(app.navigationBars["Subscription"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["No subscription is required. Cancel Pro anytime and keep using the full app."].exists)
+        XCTAssertTrue(app.staticTexts["Support FarrierFlow’s development with an optional subscription. All features are free."].exists)
     }
 
     @MainActor

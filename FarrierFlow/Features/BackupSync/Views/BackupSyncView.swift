@@ -57,9 +57,15 @@ struct BackupSyncView: View {
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: SpacingTokens.standard) {
-                        Text(BackupSyncCopy.benefits)
-                            .accessibilityIdentifier("backup-sync-benefits")
-                        if let model {
+                        if model?.isAvailable == true {
+                            Text(BackupSyncCopy.benefits)
+                                .accessibilityIdentifier("backup-sync-benefits")
+                        } else {
+                            Text("Backup & Sync unavailable").font(.headline)
+                            Text(BackupSyncCopy.unavailable)
+                                .accessibilityIdentifier("backup-sync-unavailable")
+                        }
+                        if let model, model.isAvailable {
                             SignInWithAppleButton(.signIn) { request in
                                 model.prepareAppleSignIn()?.configure(request)
                             } onCompletion: { result in
@@ -104,7 +110,6 @@ struct BackupSyncView: View {
                         Text(BackupSyncCopy.optional)
                         Text(BackupSyncCopy.privacy)
                             .accessibilityIdentifier("backup-sync-privacy")
-                        if model?.isAvailable != true { Text(BackupSyncCopy.unavailable) }
                     }
                 }
             }
@@ -963,7 +968,7 @@ enum BackupSyncCopy {
     static let analytics = LocalizedStringResource("backupSync.analytics", defaultValue: "Anonymous app analytics and subscription processing are separate. Signing in does not send your business records to those services.")
     static let signingIn = LocalizedStringResource("backupSync.signingIn", defaultValue: "Signing in…")
     static let localOnly = LocalizedStringResource("backupSync.localOnly", defaultValue: "Backup Off")
-    static let unavailable = LocalizedStringResource("backupSync.unavailable", defaultValue: "Backup & Sync is not configured in this build. Your records remain on this iPhone.")
+    static let unavailable = LocalizedStringResource("backupSync.unavailable", defaultValue: "Backup & Sync is unavailable. Your records remain on this iPhone.")
     static let protectionTitle = LocalizedStringResource("backupSync.protection.title", defaultValue: "Cloud Protection")
     static let records = LocalizedStringResource("backupSync.records", defaultValue: "Records")
     static let photos = LocalizedStringResource("backupSync.photos", defaultValue: "Photos")

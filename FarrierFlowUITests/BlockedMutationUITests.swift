@@ -21,9 +21,10 @@ final class BlockedMutationUITests: XCTestCase {
         guard focusAndType(" Edited", in: horseName) else { return }
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Safe Horse Edited"].waitForExistence(timeout: 3))
-        app.buttons["Delete"].tap()
+        app.buttons["horse-actions-menu"].tap()
+        app.buttons["Delete Horse"].tap()
         app.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Safe Client"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["No horses yet"].waitForExistence(timeout: 3))
 
         app.buttons["Actions"].tap()
@@ -116,7 +117,8 @@ final class BlockedMutationUITests: XCTestCase {
             app.descendants(matching: .any)["horse-detail-service-location"].exists
         )
 
-        app.buttons["Delete"].tap()
+        app.buttons["horse-actions-menu"].tap()
+        app.buttons["Delete Horse"].tap()
         let horseDeletion = app.alerts["Delete Horse?"]
         XCTAssertTrue(horseDeletion.waitForExistence(timeout: 3))
         XCTAssertTrue(horseDeletion.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.isHittable)
@@ -125,7 +127,7 @@ final class BlockedMutationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars[horseName].exists)
 
         guard tapUntilDestinationAppears(
-            app.navigationBars.buttons["Client"],
+            app.navigationBars.buttons.firstMatch,
             destination: app.buttons["Actions"]
         ) else { return }
         app.buttons["Actions"].tap()

@@ -70,7 +70,12 @@ struct BusinessView: View {
                     Label("Services", systemImage: "wrench.and.screwdriver")
                 }
                 NavigationLink(value: BusinessOverviewRoute.recordedWork) {
-                    Label("Recorded Work", systemImage: "checkmark.circle")
+                    Label {
+                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                            Text("Recorded Work")
+                            Text("Completed visits and saved work").font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                        }
+                    } icon: { Image(systemName: "checkmark.circle") }
                 }
                 .accessibilityIdentifier("business-recorded-work")
                 NavigationLink(value: InvoiceRoute.list) {
@@ -112,16 +117,6 @@ struct BusinessView: View {
                 }
             } header: {
                 Text("Support").recordSectionHeading()
-            } footer: {
-                VStack(spacing: SpacingTokens.compact) {
-                    Text("FarrierFlow")
-                    Text(AppVersion.installed.displayText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, SpacingTokens.standard)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("business-app-version")
             }
             .listRowBackground(ColorTokens.surface)
         }

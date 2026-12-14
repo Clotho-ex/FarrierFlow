@@ -233,7 +233,6 @@ final class StopDetailsEditingUITests: XCTestCase {
 
     @MainActor
     private func openEditor(in app: XCUIApplication) {
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-edit-action"].tap()
         XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 3))
     }

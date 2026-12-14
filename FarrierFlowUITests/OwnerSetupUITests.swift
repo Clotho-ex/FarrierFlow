@@ -584,6 +584,9 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertTrue(sectionTitle.waitForExistence(timeout: 3))
         XCTAssertTrue(compositionLastLine.waitForExistence(timeout: 3))
         XCTAssertTrue(continueAction.waitForExistence(timeout: 3))
+        let addService = app.buttons["business-setup-add-service"]
+        XCTAssertTrue(addService.waitForExistence(timeout: 3))
+        let compositionBottom = max(compositionLastLine.frame.maxY, addService.frame.maxY)
 
         let contentTop = app.navigationBars["Your Business"].frame.maxY
         let availableCenterY = (contentTop + continueAction.frame.minY) / 2
@@ -593,7 +596,7 @@ final class OwnerSetupUITests: XCTestCase {
             "The title and identity form should read as one intentional composition."
         )
         XCTAssertEqual(
-            (hero.frame.minY + compositionLastLine.frame.maxY) / 2,
+            (hero.frame.minY + compositionBottom) / 2,
             availableCenterY,
             accuracy: 48,
             "The complete business composition should sit in the center of the usable space."
@@ -714,6 +717,7 @@ final class OwnerSetupUITests: XCTestCase {
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "FarrierActivation-\(UUID().uuidString)"
         app.launchEnvironment["TZ"] = "America/Los_Angeles"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-12-14T16:00:00Z"
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = "read-only"
         app.launch()

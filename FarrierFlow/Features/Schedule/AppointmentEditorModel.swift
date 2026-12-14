@@ -139,6 +139,9 @@ final class AppointmentEditorModel {
             )
         }
     ) {
+        var calendar = calendar
+        if let identifier = appointment?.timeZoneIdentifier ?? seed?.timeZoneIdentifier,
+           let zone = TimeZone(identifier: identifier) { calendar.timeZone = zone }
         self.barnFetcher = barnFetcher
         self.horseFetcher = horseFetcher
         initialNow = now
@@ -166,6 +169,7 @@ final class AppointmentEditorModel {
             notes: appointment?.notes ?? "",
             expectedDurationText: appointment?.expectedDurationMinutes.map(String.init) ?? ""
         )
+        draft.timeZoneIdentifier = appointment?.timeZoneIdentifier ?? seed?.timeZoneIdentifier ?? calendar.timeZone.identifier
         for membership in appointment?.appointmentHorses ?? [] {
             if let horseID = membership.horse?.persistentModelID,
                let serviceID = membership.plannedService?.persistentModelID {
@@ -300,7 +304,7 @@ final class AppointmentEditorModel {
                     throw DraftSaveError.changedSinceEditing
                 }
                 draft = try DraftSaveRules.merge(original: originalDraft, proposed: draft,
-                    current: AppointmentEditorModel(appointment: current).draft)
+                    current: AppointmentEditorModel(appointment: current, calendar: calendar).draft)
             } catch {
                 alert = DraftSaveRules.changedAlert
                 return nil
@@ -337,12 +341,13 @@ final class AppointmentEditorModel {
                     return nil
                 }
 
+                existing.timeZoneIdentifier = draft.timeZoneIdentifier
                 existing.startDate = draft.startDate
                 existing.notes = TextNormalization.optional(draft.notes)
                 existing.expectedDurationMinutes = draft.expectedDurationMinutes
                 do {
                     try DomainGraphValidator.save(context)
-                    draft = AppointmentEditorModel(appointment: existing).draft
+                    draft = AppointmentEditorModel(appointment: existing, calendar: calendar).draft
                     originalDraft = draft
                     return existing.persistentModelID
                 } catch {
@@ -414,6 +419,7 @@ final class AppointmentEditorModel {
             context.insert(appointment)
         }
 
+        appointment.timeZoneIdentifier = draft.timeZoneIdentifier
         appointment.startDate = draft.startDate
         appointment.notes = TextNormalization.optional(draft.notes)
         appointment.expectedDurationMinutes = draft.expectedDurationMinutes
@@ -448,7 +454,7 @@ final class AppointmentEditorModel {
 
         do {
             try DomainGraphValidator.save(context)
-            draft = AppointmentEditorModel(appointment: appointment).draft
+            draft = AppointmentEditorModel(appointment: appointment, calendar: calendar).draft
             originalDraft = draft
             if existingAppointment == nil {
                 analyticsClient.track(.appointmentCreated)

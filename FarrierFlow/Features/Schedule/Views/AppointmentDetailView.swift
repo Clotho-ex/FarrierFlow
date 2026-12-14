@@ -47,10 +47,16 @@ struct AppointmentDetailView: View {
                     Section {
                         AppointmentSummaryHeader(
                             startDate: detail.startDate,
+                            duration: detail.expectedDurationMinutes,
                             serviceLocation: detail.barnName
                                 ?? String(localized: "Unavailable", locale: locale),
                             status: AppointmentDisplayStatus(visit: detail.visit, requiresReview: requiresReview(detail))
                         )
+                        .environment(\.timeZone, detail.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone)
+                        if let identifier = detail.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != calendar.timeZone {
+                            Text(verbatim: identifier.replacingOccurrences(of: "_", with: " "))
+                                .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                        }
                     }
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
@@ -141,47 +147,29 @@ struct AppointmentDetailView: View {
                         .listRowBackground(ColorTokens.recordSurface)
                     }
 
-                    if hasSupplementalDetails(detail) {
-                        RecordSection(Text("Details")) {
-                            if let address = detail.barnAddress {
-                                ServiceLocationAddress(address: address, title: "Address")
-                                    .accessibilityIdentifier("appointment-detail-address")
-                            }
-                            if let arrivalNotes = detail.barnContactNotes {
-                                RecordDetailField("Arrival Notes") { Text(arrivalNotes) }
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier(
-                                        "appointment-detail-arrival-notes"
-                                    )
-                            }
-                            if let duration = detail.expectedDurationMinutes {
-                                RecordDetailField("Expected Duration") {
-                                    Text(AppointmentDurationFormatter.string(
-                                        minutes: duration,
-                                        locale: locale
-                                    ))
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier(
-                                    "appointment-detail-expected-duration"
-                                )
-                            }
-                            if let notes = TextNormalization.optional(detail.notes ?? "") {
-                                AppointmentNoteView(note: notes)
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier("appointment-detail-notes")
-                            }
-                        }
-                        .listRowBackground(ColorTokens.recordSurface)
-                    }
-
                     RecordSection(Text("Horses")) {
+                        if let name = detail.sharedClientName {
+                            Text(verbatim: name).foregroundStyle(ColorTokens.textSecondary)
+                                .accessibilityIdentifier("appointment-shared-owner")
+                        }
                         ForEach(detail.horses) { horse in
                             if let horseName = horse.name {
-                                VStack(alignment: .leading, spacing: SpacingTokens.standard) {
+                                VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                                     VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                                         Text(verbatim: horseName)
                                             .font(Typography.recordTitle)
+                                        if detail.visit?.completedAt == nil, let serviceName = horse.plannedServiceName {
+                                            Text(verbatim: serviceName)
+                                                .foregroundStyle(ColorTokens.textSecondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                                .accessibilityLabel("Planned service: \(serviceName)")
+                                                .accessibilityIdentifier("appointment-planned-service-\(horseName)")
+                                        }
+                                        if detail.sharedClientName == nil {
+                                            Text(verbatim: horse.clientName ?? String(localized: "Client unavailable", locale: locale))
+                                                .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
                                         if let safetyNotes = horse.safetyNotes {
                                             HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
                                                 Image(systemName: "exclamationmark.triangle")
@@ -197,26 +185,6 @@ struct AppointmentDetailView: View {
                                             .accessibilityIdentifier("appointment-safety-\(horseName)")
                                         }
                                     }
-                                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                                        Text("Owner")
-                                            .font(.subheadline)
-                                            .foregroundStyle(ColorTokens.textSecondary)
-                                        Text(verbatim: horse.clientName ?? String(localized: "Client unavailable", locale: locale))
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .accessibilityElement(children: .combine)
-                                    if detail.visit?.completedAt == nil,
-                                       let serviceName = horse.plannedServiceName {
-                                        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                                            Text("Planned Service")
-                                                .font(.subheadline)
-                                                .foregroundStyle(ColorTokens.textSecondary)
-                                            Text(verbatim: serviceName)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                        .accessibilityElement(children: .combine)
-                                        .accessibilityIdentifier("appointment-planned-service-\(horseName)")
-                                    }
                                 }
                             } else {
                                 Text("Horse unavailable")
@@ -225,6 +193,28 @@ struct AppointmentDetailView: View {
                         }
                     }
                     .listRowBackground(ColorTokens.recordSurface)
+
+                    if hasSupplementalDetails(detail) {
+                        RecordSection(Text("Details")) {
+                            if let address = detail.barnAddress {
+                                ServiceLocationAddress(address: address, title: "Directions")
+                                    .accessibilityIdentifier("appointment-detail-address")
+                            }
+                            if let arrivalNotes = detail.barnContactNotes {
+                                RecordDetailField("Arrival Notes") { Text(arrivalNotes) }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier(
+                                        "appointment-detail-arrival-notes"
+                                    )
+                            }
+                            if let notes = TextNormalization.optional(detail.notes ?? "") {
+                                AppointmentNoteView(note: notes)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("appointment-detail-notes")
+                            }
+                        }
+                        .listRowBackground(ColorTokens.recordSurface)
+                    }
 
                     if detail.visit?.completedAt != nil,
                        detail.horses.contains(where: { $0.plannedServiceName != nil }) {
@@ -275,14 +265,15 @@ struct AppointmentDetailView: View {
                             )
                         }
                         if subscription.allowsMutations {
+                            if detail.visit?.completedAt == nil {
+                                Button("Edit") { showsEditor = true }
+                                    .accessibilityIdentifier("appointment-edit-action")
+                            }
                             Menu {
-                                Button("Edit Appointment", systemImage: "pencil") {
-                                    showsEditor = true
+                                if detail.visit?.completedAt != nil {
+                                    Button("Edit Appointment", systemImage: "pencil") { showsEditor = true }
+                                        .accessibilityIdentifier("appointment-edit-action")
                                 }
-                                .accessibilityIdentifier("appointment-edit-action")
-
-                                Divider()
-
                                 Button(
                                     requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
                                     systemImage: "trash",
@@ -393,7 +384,6 @@ struct AppointmentDetailView: View {
     private func hasSupplementalDetails(_ detail: AppointmentDetail) -> Bool {
         detail.barnAddress != nil
             || detail.barnContactNotes != nil
-            || detail.expectedDurationMinutes != nil
             || TextNormalization.optional(detail.notes ?? "") != nil
     }
 
@@ -464,16 +454,25 @@ private struct AppointmentActionLabel: View {
 }
 
 private struct AppointmentSummaryHeader: View {
+    @Environment(\.timeZone) private var timeZone
+    @Environment(\.locale) private var locale
     let startDate: Date
+    let duration: Int?
     let serviceLocation: String
     let status: AppointmentDisplayStatus
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(startDate, format: .dateTime.hour().minute())
-                .font(.title.weight(.bold))
-                .monospacedDigit()
-                .accessibilityIdentifier("appointment-summary-time")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                    timeText
+                    durationText
+                }
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    timeText
+                    durationText
+                }
+            }
             Text(startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
                 .font(.subheadline)
                 .foregroundStyle(ColorTokens.textSecondary)
@@ -493,9 +492,26 @@ private struct AppointmentSummaryHeader: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("appointment-summary")
         .accessibilityLabel(
-            "\(startDate.formatted(date: .abbreviated, time: .shortened)), \(serviceLocation)"
+            "\(startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone))), \(serviceLocation)"
         )
-        .accessibilityValue(String(localized: status.title))
+        .accessibilityValue([String(localized: status.title), duration.map {
+            AppointmentDurationFormatter.string(minutes: $0, locale: locale)
+        }].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var timeText: some View {
+        Text(startDate, format: .dateTime.hour().minute())
+            .font(.title.weight(.bold)).monospacedDigit()
+            .accessibilityIdentifier("appointment-summary-time")
+    }
+
+    @ViewBuilder
+    private var durationText: some View {
+        if let duration {
+            Text(AppointmentDurationFormatter.string(minutes: duration, locale: locale))
+                .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
+                .accessibilityIdentifier("appointment-detail-expected-duration")
+        }
     }
 
     private var locationText: some View {
@@ -509,6 +525,8 @@ private struct AppointmentSummaryHeader: View {
     private var statusBadge: some View {
         if case .completed = status {
             CompletedStatusPill()
+        } else if case .scheduled = status {
+            EmptyView()
         } else {
             RecordStatusPill(title: status.title, tone: status.tone)
         }

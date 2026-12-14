@@ -19,11 +19,11 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         for row in before[1...2] {
             XCTAssertEqual(row.height, 54, accuracy: 3, "Selection row: \(row.height)")
         }
-        XCTAssertEqual(nameInput(in: app).placeholderValue, "Enter horse name")
-        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Select")
-        app.buttons["horse-save-action"].tap()
-        assertNamePrompt("Horse name required", in: app)
-        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Required")
+        XCTAssertEqual(nameInput(in: app).placeholderValue, "Name")
+        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Choose…")
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
+        assertNamePrompt("Name", in: app)
+        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Choose…")
         XCTAssertEqual(app.buttons["horse-client-picker"].value as? String, clientName)
         assertSameFrames(before, rowFrames(in: app))
         recordHeights(rowFrames(in: app), name: "Both missing fields", in: app)
@@ -34,17 +34,17 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         try auditAccessibility(in: app)
 
         let more = app.buttons.matching(identifier: "horse-more-details")
-            .matching(NSPredicate(format: "label == %@", "More Details")).firstMatch
+            .matching(NSPredicate(format: "label == %@", "Care Defaults")).firstMatch
         more.tap()
-        let notes = app.textViews["Additional Notes"]
+        let notes = app.textViews["Handling & Safety Notes"]
         XCTAssertTrue(notes.waitForExistence(timeout: 3))
         reveal(more, in: app, towardTop: true)
         more.tap()
         XCTAssertTrue(notes.waitForNonExistence(timeout: 3))
-        assertNamePrompt("Horse name required", in: app)
-        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Required")
-        app.buttons["horse-save-action"].tap()
-        assertNamePrompt("Horse name required", in: app)
+        assertNamePrompt("Name", in: app)
+        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Choose…")
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
+        assertNamePrompt("Name", in: app)
         capture("Compact fields after repeated Save and More Details", in: app)
     }
 
@@ -58,19 +58,19 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         name.typeText("  ")
         dismissKeyboard(in: app)
         let before = rowFrames(in: app)
-        app.buttons["horse-save-action"].tap()
-        assertNamePrompt("Horse name required", in: app)
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
+        assertNamePrompt("Name", in: app)
         XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, locationName)
         assertSameFrames(before, rowFrames(in: app))
         capture("Name-only validation leaves configured fields neutral", in: app)
         focusName(in: app)
         name.typeText("Native Horse")
-        XCTAssertEqual(name.value as? String, "Native Horse")
-        assertNamePrompt("Enter horse name", in: app)
+        XCTAssertEqual((name.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), "Native Horse")
+        assertNamePrompt("Name", in: app)
         capture("Native Horse keyboard and corrected field", in: app)
         dismissKeyboard(in: app)
         app.buttons["horse-save-action"].tap()
-        verifySavedHorse("Native Horse", parent: "Client", in: app)
+        verifySavedHorse("Native Horse", parent: clientName, in: app)
     }
 
     @MainActor
@@ -81,10 +81,10 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         nameInput(in: app).typeText("Location Horse")
         dismissKeyboard(in: app)
         let before = rowFrames(in: app)
-        app.buttons["horse-save-action"].tap()
-        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Required")
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
+        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Choose…")
         XCTAssertEqual(nameInput(in: app).value as? String, "Location Horse")
-        assertNamePrompt("Enter horse name", in: app)
+        assertNamePrompt("Name", in: app)
         assertSameFrames(before, rowFrames(in: app))
         capture("Location-only validation inside native selector", in: app)
         app.buttons["horse-barn-picker"].tap()
@@ -92,12 +92,12 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         XCTAssertTrue(selector.waitForExistence(timeout: 3))
         selector.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["New Horse"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Required")
+        XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, "Choose…")
         XCTAssertEqual(nameInput(in: app).value as? String, "Location Horse")
         chooseLocation(in: app)
         XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, locationName)
         app.buttons["horse-save-action"].tap()
-        verifySavedHorse("Location Horse", parent: "Client", in: app)
+        verifySavedHorse("Location Horse", parent: clientName, in: app)
     }
 
     @MainActor
@@ -107,14 +107,14 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         // A normal input interaction expands the native sheet; validation does not change its detent.
         focusName(in: app, largestText: true)
         dismissKeyboard(in: app)
-        app.buttons["horse-save-action"].tap()
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
         let name = nameInput(in: app)
-        assertNamePrompt("Required", in: app)
+        assertNamePrompt("Name", in: app)
         XCTAssertEqual(name.label, "Horse Name")
         XCTAssertTrue([XCUIElement.ElementType.textField, .textView].contains(name.elementType))
         let location = app.buttons["horse-barn-picker"]
         XCTAssertEqual(location.label, "Service Location")
-        XCTAssertEqual(location.value as? String, "Required")
+        XCTAssertEqual(location.value as? String, "Choose…")
         XCTAssertEqual(app.buttons["horse-client-picker"].label, "Client")
         capture("Native errors at largest text in dark mode", in: app)
         try auditAccessibility(in: app)
@@ -134,7 +134,7 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, longName)
         capture("Long name wraps in native input with corrected fields", in: app)
         app.buttons["horse-save-action"].tap()
-        verifySavedHorse(longName, parent: "Client", in: app)
+        verifySavedHorse(longName, parent: clientName, in: app)
     }
 
     @MainActor
@@ -144,10 +144,10 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         focusName(in: app)
         nameInput(in: app).typeText("Barn Horse")
         dismissKeyboard(in: app)
-        app.buttons["horse-save-action"].tap()
+        XCTAssertFalse(app.buttons["horse-save-action"].isEnabled)
         let client = app.buttons["horse-client-picker"]
         XCTAssertEqual(client.label, "Client")
-        XCTAssertEqual(client.value as? String, "Required")
+        XCTAssertEqual(client.value as? String, "Choose…")
         XCTAssertEqual(app.buttons["horse-barn-picker"].value as? String, locationName)
         capture("Missing Client inside existing selector", in: app)
         client.tap()
@@ -186,6 +186,7 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         let add = app.buttons["Add Horse"]
         reveal(add, in: app)
         add.tap()
+        if fromLocation { app.buttons["New Horse"].tap() }
         XCTAssertTrue(app.buttons["horse-save-action"].waitForExistence(timeout: 5))
         return app
     }
@@ -196,7 +197,7 @@ final class HorseRequiredFieldsUITests: XCTestCase {
         let client = app.buttons["client-row-\(clientName)"]
         XCTAssertTrue(client.waitForExistence(timeout: 5))
         client.press(forDuration: 0.1)
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars[clientName].waitForExistence(timeout: 5))
     }
 
     @MainActor

@@ -2,6 +2,20 @@ import XCTest
 
 final class TodayRunSheetUITests: XCTestCase {
     @MainActor
+    func testStartVisitFromTodayOpensRecordingAndKeepsAppointmentContext() {
+        let app = launch(storeName: "TodayStartVisit-\(UUID())", scenario: "today-stops")
+        defer { app.terminate() }
+        let start = app.buttons["today-start-visit"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isHittable)
+        start.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        app.buttons["visit-close"].tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["visit-resume-action"].exists)
+    }
+
+    @MainActor
     func testFeaturedAppointmentBecomesDueWithoutOtherStops() {
         let app = launch(
             storeName: "TodayFeaturedBoundary-\(UUID().uuidString)",
@@ -30,7 +44,7 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Later Today"].exists)
         XCTAssertTrue(app.buttons["today-run-sheet-scheduled"].label.hasPrefix("Due Now"))
         let row = app.buttons["today-stop-row"].firstMatch
-        XCTAssertTrue((row.value as? String)?.contains("1 horse · Scheduled") == true)
+        XCTAssertFalse((row.value as? String)?.contains("Scheduled") == true)
         capture(app, name: "Today remaining unfinished stops")
     }
 
@@ -47,7 +61,7 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Remaining Today"].waitForExistence(timeout: 25))
         XCTAssertEqual(app.buttons.matching(identifier: "today-stop-row").count, 2)
         XCTAssertEqual(row.value as? String, value)
-        XCTAssertTrue(value?.contains("Scheduled") == true)
+        XCTAssertFalse(value?.contains("Scheduled") == true)
     }
 
     @MainActor

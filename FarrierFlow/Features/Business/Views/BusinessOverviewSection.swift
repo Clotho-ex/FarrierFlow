@@ -8,7 +8,7 @@ struct BusinessOverviewSection: View {
     let open: (BusinessOverviewRoute) -> Void
 
     var body: some View {
-        RecordSection(Text("Business Overview")) {
+        Section {
             if let summary = model.summary {
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.related))

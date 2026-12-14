@@ -7,6 +7,20 @@ import Testing
 @MainActor
 struct NextAppointmentAssistantModelTests {
     @Test
+    func followUpKeepsTheBarnZoneWhenThePhoneCalendarChanges() throws {
+        let graph = try makeSourceGraph()
+        var travelCalendar = graph.calendar
+        travelCalendar.timeZone = try #require(TimeZone(identifier: "Europe/Istanbul"))
+        let model = NextAppointmentAssistantModel(visitID: graph.visitID)
+        model.load(in: graph.context, now: graph.now, calendar: travelCalendar, locale: Locale(identifier: "en_US"))
+        let seed = try #require(model.makeSeed())
+        #expect(seed.timeZoneIdentifier == "America/New_York")
+        let editor = AppointmentEditorModel(seed: seed, now: graph.now, calendar: travelCalendar)
+        editor.load(in: graph.context)
+        #expect(editor.draft.timeZoneIdentifier == "America/New_York")
+    }
+
+    @Test
     func completedVisitProjectsEligibleHorsesAndCreatesAnImmutableSeed() throws {
         let graph = try makeSourceGraph(
             intervals: [6, 4, 8],
@@ -327,6 +341,7 @@ private func makeSourceGraph(
         horses: horses,
         in: context
     )
+    appointment.timeZoneIdentifier = calendar.timeZone.identifier
     let visit = ModelFixtures.makeVisit(
         startedAt: date(2026, 1, 5, 11, 0, calendar: calendar),
         completedAt: date(2026, 1, 5, 12, 0, calendar: calendar),

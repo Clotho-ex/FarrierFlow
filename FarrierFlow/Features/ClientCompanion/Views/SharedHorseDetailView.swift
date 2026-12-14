@@ -82,7 +82,8 @@ struct SharedVisitDetailView: View {
                         }
                         if horse.includesNextAppointment, let next = horse.nextAppointment {
                             LabeledContent {
-                                Text(Date(timeIntervalSince1970: next.startDate), format: .dateTime.day().month(.abbreviated).year())
+                                Text(Date(timeIntervalSince1970: next.startDate), format: Date.FormatStyle(date: .abbreviated, time: .omitted,
+                                    timeZone: next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
                             } label: {
                                 Text("Follow-up at Time of Visit")
                             }

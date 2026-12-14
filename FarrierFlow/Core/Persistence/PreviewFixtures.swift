@@ -229,6 +229,8 @@ enum UITestFixtures {
             try seedVisitSummary(in: container, now: now, photographRootURL: photographRootURL)
         case .appointmentMessages:
             try seedAppointmentMessages(in: container, now: now)
+        case .appointmentMessagesSingleClient:
+            try seedAppointmentMessages(in: container, now: now, singleClient: true)
         case .unbookedFollowUps:
             try seedUnbookedFollowUps(in: container, now: now, calendar: calendar)
         case .scheduleReview:
@@ -627,7 +629,7 @@ enum UITestFixtures {
         try DomainGraphValidator.save(context)
     }
 
-    private static func seedAppointmentMessages(in container: ModelContainer, now: Date) throws {
+    private static func seedAppointmentMessages(in container: ModelContainer, now: Date, singleClient: Bool = false) throws {
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Client>()) == 0 else { return }
         try seedOwnerIdentity(in: container)
@@ -637,7 +639,7 @@ enum UITestFixtures {
         context.insert(alex)
         context.insert(casey)
         context.insert(barn)
-        let horses = [("Milo", alex), ("Peanut", alex), ("Willow", casey)].map {
+        let horses = [("Milo", alex), ("Peanut", alex), ("Willow", singleClient ? alex : casey)].map {
             let horse = Horse(name: $0.0, safetyNotes: "SAFETY_SECRET", client: $0.1, currentBarn: barn)
             context.insert(horse)
             return horse

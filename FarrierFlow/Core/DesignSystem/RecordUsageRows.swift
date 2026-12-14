@@ -10,7 +10,13 @@ struct LinkedAppointmentRow: View {
                     .font(Typography.recordTitle)
                     .foregroundStyle(ColorTokens.textPrimary)
                 Text(appointment.location)
-                Text(appointment.horseNames.joined(separator: ", "))
+                if let others = appointment.otherHorseNames {
+                    if !others.isEmpty {
+                        Text("Also scheduled: \(others.formatted(.list(type: .and)))")
+                    }
+                } else {
+                    Text(appointment.horseNames.formatted(.list(type: .and)))
+                }
             }
             .font(Typography.recordMetadata)
             .foregroundStyle(ColorTokens.textSecondary)
@@ -19,6 +25,7 @@ struct LinkedAppointmentRow: View {
         }
         .navigationLinkIndicatorVisibility(.visible)
         .accessibilityIdentifier("linked-appointment-\(appointment.location)")
+        .environment(\.timeZone, appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)
     }
 }
 

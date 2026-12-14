@@ -37,7 +37,7 @@ struct ModelSaveChangesTests {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
         let client = Client(name: "Client")
-        let state = FarrierFlowSchemaV5.SyncState(deviceID: UUID())
+        let state = FarrierFlowSchemaV6.SyncState(deviceID: UUID())
         context.insert(client)
         context.insert(state)
         try context.save()

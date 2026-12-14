@@ -8,6 +8,8 @@ struct RecordUsageSnapshot: Equatable {
         let startDate: Date
         let location: String
         let horseNames: [String]
+        var otherHorseNames: [String]? = nil
+        var timeZoneIdentifier: String? = nil
     }
 
     struct VisitReference: Equatable, Identifiable {
@@ -26,12 +28,12 @@ struct RecordUsageSnapshot: Equatable {
     init() {}
 
     init(horse: Horse) throws {
-        appointments = try Self.appointments(from: horse.appointmentHorses)
+        appointments = try Self.appointments(from: horse.appointmentHorses, currentHorseID: horse.persistentModelID)
         visits = try Self.visits(from: horse.visitHorses, serviceID: nil)
     }
 
     init(service: Service) throws {
-        appointments = try Self.appointments(from: service.plannedAppointments, includingStarted: true)
+        appointments = try Self.appointments(from: service.plannedAppointments, includingStarted: true, serviceID: service.persistentModelID)
         let memberships = try service.workItems.map { item in
             guard let membership = item.visitHorse else { throw UsageError.missingRelationship }
             return membership
@@ -41,7 +43,9 @@ struct RecordUsageSnapshot: Equatable {
 
     private static func appointments(
         from memberships: [AppointmentHorse],
-        includingStarted: Bool = false
+        includingStarted: Bool = false,
+        serviceID: PersistentIdentifier? = nil,
+        currentHorseID: PersistentIdentifier? = nil
     ) throws -> [AppointmentReference] {
         var records: [PersistentIdentifier: AppointmentReference] = [:]
         for membership in memberships {
@@ -52,14 +56,21 @@ struct RecordUsageSnapshot: Equatable {
             // referenced by a planned choice before any work is recorded.
             guard appointment.visit?.completedAt == nil,
                   includingStarted || appointment.visit == nil else { continue }
+            let horses = try appointment.appointmentHorses.filter {
+                serviceID == nil || $0.plannedService?.persistentModelID == serviceID
+            }.map {
+                guard let horse = $0.horse else { throw UsageError.missingRelationship }
+                return horse
+            }
             records[appointment.persistentModelID] = AppointmentReference(
                 id: appointment.persistentModelID,
                 startDate: appointment.startDate,
                 location: barn.name,
-                horseNames: try appointment.appointmentHorses.map {
-                    guard let horse = $0.horse else { throw UsageError.missingRelationship }
-                    return horse.name
-                }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                horseNames: horses.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending },
+                otherHorseNames: currentHorseID.map { id in
+                    horses.filter { $0.persistentModelID != id }.map(\.name)
+                        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                }, timeZoneIdentifier: appointment.timeZoneIdentifier
             )
         }
         return records.values.sorted {

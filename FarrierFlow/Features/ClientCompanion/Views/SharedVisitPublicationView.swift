@@ -95,7 +95,7 @@ struct SharedVisitPublicationView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !included.isEmpty { Text(included.formatted(.list(type: .and, width: .short))) }
                 if request.selection.includesNextAppointment, let next = horse.nextAppointment {
-                    Text("Follow-up on \(next.startDate.formatted(.dateTime.day().month(.abbreviated).year()))")
+                    Text("Follow-up on \(next.startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)))")
                 }
             }.font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
         }

@@ -39,13 +39,13 @@ struct BusinessProfileEditorView: View {
         Group {
             switch model.loadState {
             case .loading:
-                ProgressView("Loading My Business…")
+                ProgressView("Loading Business Profile…")
             case .loaded:
                 editor
             case .failed:
                 ContentUnavailableView {
                     Label(
-                        "My Business Unavailable",
+                        "Business Profile Unavailable",
                         systemImage: "exclamationmark.circle"
                     )
                 } description: {
@@ -62,7 +62,7 @@ struct BusinessProfileEditorView: View {
         .onChange(of: focusedField) { previous, _ in
             if previous == .phone { model.formatPhone() }
         }
-        .navigationTitle(mode == .identity ? "Your Business" : "My Business")
+        .navigationTitle(mode == .identity ? "Your Business" : "Business Profile")
         .toolbarTitleDisplayMode(.inline)
         .toolbarVisibility(mode == .full ? .hidden : .automatic, for: .tabBar)
         .keyboardDoneAccessory(isFocused: (mode == .full && focusedField != nil) || focusedServiceField != nil, identifier: "business-keyboard-done") {
@@ -111,7 +111,7 @@ struct BusinessProfileEditorView: View {
             Text("What services do you offer?")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Text("Add your services and prices now, or later in My Business.")
+            Text("Add your services and prices now, or later in Business Profile.")
                 .font(.footnote)
                 .foregroundStyle(ColorTokens.textSecondary)
             ForEach($model.setupServices) { $entry in
@@ -438,10 +438,9 @@ struct BusinessProfileEditorView: View {
                 NavigationLink(value: ServiceRoute.list) {
                     Text("Services")
                 }
+                .navigationLinkIndicatorVisibility(.visible)
                 .disabled(!model.canOpenServiceCatalog)
                 .accessibilityIdentifier("business-profile-services")
-            } header: {
-                Text("Your Services").recordSectionHeading()
             } footer: {
                 if model.canOpenServiceCatalog {
                     Text("Manage the services and prices you offer.")
@@ -456,7 +455,7 @@ struct BusinessProfileEditorView: View {
                     "Appointment Duration",
                     selection: $model.draft.defaultAppointmentDurationMinutes
                 ) {
-                    Text("Ask Every Time").tag(Int?.none)
+                    Text("No Default").tag(Int?.none)
                     ForEach([30, 45, 60, 90, 120], id: \.self) { minutes in
                         Text("\(minutes) minutes").tag(Int?.some(minutes))
                     }
@@ -597,8 +596,13 @@ struct BusinessProfileEditorView: View {
         if model.isCurrencyLocked {
             labeledField("Currency") {
                 HStack(spacing: BusinessProfileLayout.contentGap) {
-                    Text(currencyLabel(for: model.draft.currencyCode))
-                        .foregroundStyle(ColorTokens.textPrimary)
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        Text(currencyLabel(for: model.draft.currencyCode))
+                            .foregroundStyle(ColorTokens.textPrimary)
+                        Text("Locked because services or financial records use this currency.")
+                            .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: BusinessProfileLayout.contentGap)
                     Button {
                         showsCurrencyLockExplanation = true

@@ -20,7 +20,6 @@ struct AppointmentMessageView: View {
     @State private var previewRevision = 0
     @State private var showsHorses = false
     @State private var showsOptions = false
-    @State private var showsDraftDetails = false
     @FocusState private var editsBody: Bool
 
     private struct Delivery: Identifiable {
@@ -141,20 +140,13 @@ struct AppointmentMessageView: View {
                     }
                 }
                 Section {
-                    Picker("Template", selection: $model.options.kind) {
-                        ForEach(AppointmentMessageKind.allCases) { kind in
-                            Text(kind.title).tag(kind)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("appointment-message-kind")
                     Picker("To", selection: Binding(get: { model.options.recipient }, set: {
                         model.selectRecipient($0)
                         showsHorses = $0 == .other
                     })) {
                         Text("Choose Recipient").tag(AppointmentMessageRecipient.unselected)
                         ForEach(source.clients) { client in
-                            Text(verbatim: client.displayName).tag(AppointmentMessageRecipient.client(client.id))
+                            Text(verbatim: client.name).tag(AppointmentMessageRecipient.client(client.id))
                         }
                         Text("Someone Else").tag(AppointmentMessageRecipient.other)
                     }
@@ -180,13 +172,29 @@ struct AppointmentMessageView: View {
                         }
                     } label: {
                         LabeledContent {
-                            Text("\(model.options.horseIDs.count) selected")
+                            Text(model.availableHorses.filter { model.options.horseIDs.contains($0.id) }.map(\.name).formatted(.list(type: .and).locale(locale)))
+                                .fixedSize(horizontal: false, vertical: true)
                         } label: { Text("Horses") }
+                        .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("appointment-message-horses")
                     }
+                    Picker("Template", selection: $model.options.kind) {
+                        ForEach(AppointmentMessageKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("appointment-message-kind")
                 }
                 if model.options.kind == .runningLate {
                     arrivalControls(now: now)
+                        .environment(\.timeZone, source.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone)
+                }
+                if source.timeZoneIdentifier == nil {
+                    Section {
+                        Text("This appointment has no saved time zone. Edit the appointment to confirm the time zone at the service location before sending.")
+                            .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                    }
                 }
                 if source.address != nil || source.arrivalNotes != nil || source.appointmentNotes != nil {
                     Section {
@@ -205,22 +213,27 @@ struct AppointmentMessageView: View {
                         }
                     }
                 }
-                Section {
-                    Button {
-                        editsBody = false
-                        if model.hasManualEdits { showsReplacement = true }
-                        else { generate() }
-                    } label: {
-                        Text(model.hasDraft ? LocalizedStringResource("Update Message") : LocalizedStringResource("Create Message"))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(.rect)
+                if !model.hasDraft || model.needsDraftUpdate {
+                    Section {
+                        Button {
+                            editsBody = false
+                            if model.hasManualEdits { showsReplacement = true }
+                            else { generate() }
+                        } label: {
+                            Text(model.hasDraft ? LocalizedStringResource("Update Message") : LocalizedStringResource("Create Message"))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(.rect)
+                        }
+                        .disabled(!model.canGenerate || model.arrivalGuidance(now: now) != nil)
+                        .accessibilityIdentifier("appointment-message-generate")
                     }
-                    .disabled(!model.canGenerate || model.arrivalGuidance(now: now) != nil)
-                    .accessibilityIdentifier("appointment-message-generate")
                 }
                 if let preview = model.preview {
                     draftPreview(preview, now: now)
                 }
+            }
+            .onChange(of: model.options) { _, _ in
+                model.refreshDraftIfUnedited(now: appClock.now(), calendar: calendar, locale: locale)
             }
             .accessibilityIdentifier("appointment-message-form")
             .scrollDismissesKeyboard(.interactively)
@@ -289,25 +302,19 @@ struct AppointmentMessageView: View {
                         .foregroundStyle(ColorTokens.textSecondary)
                         .accessibilityIdentifier("appointment-message-empty-guidance")
                 }
-                DisclosureGroup(isExpanded: $showsDraftDetails) {
-                    if let client = preview.client {
-                        if let phone = client.phone { summaryValue("Phone", value: phone).textSelection(.enabled) }
-                        if let email = client.email { summaryValue("Email", value: email).textSelection(.enabled) }
-                    }
-                    summaryValue("Horses", value: preview.horses.map(\.name).formatted(.list(type: .and).locale(locale)))
-                        .accessibilityIdentifier("appointment-message-preview-horses")
-                    summaryValue("Appointment", value: AppointmentMessageText.date(preview.startDate, calendar: calendar, locale: locale))
-                    summaryValue("Location", value: preview.barnName)
-                } label: {
-                    Text("Details").accessibilityIdentifier("appointment-message-preview-details")
-                }
             }
             .id("appointment-message-preview")
             Section {
-                Button("Text Message", systemImage: "message") { share(using: .text) }
-                    .accessibilityIdentifier("appointment-message-sms")
-                Button("Email", systemImage: "envelope") { share(using: .email) }
-                    .accessibilityIdentifier("appointment-message-email")
+                Button { share(using: .text) } label: {
+                    deliveryLabel(preview.client.map { String(localized: "Review Text to \($0.name)") }
+                        ?? String(localized: "Review Text Message"), destination: preview.client?.phone, symbol: "message")
+                }
+                .accessibilityIdentifier("appointment-message-sms")
+                Button { share(using: .email) } label: {
+                    deliveryLabel(preview.client.map { String(localized: "Review Email to \($0.name)") }
+                        ?? String(localized: "Review Email"), destination: preview.client?.email, symbol: "envelope")
+                }
+                .accessibilityIdentifier("appointment-message-email")
                 Button("Other Apps", systemImage: "square.and.arrow.up") { share(using: .share) }
                     .accessibilityIdentifier("appointment-message-share")
             } footer: {
@@ -330,7 +337,19 @@ struct AppointmentMessageView: View {
         }
     }
 
-    private func load() { model.load(in: context, now: appClock.now()) }
+    private func deliveryLabel(_ title: String, destination: String?, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                Text(title)
+                if let destination {
+                    Text(verbatim: destination).font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: { Image(systemName: symbol) }
+    }
+
+    private func load() { model.load(in: context, now: appClock.now(), calendar: calendar, locale: locale) }
     private func generate(replacingEdits: Bool = false) {
         if model.generateDraft(now: appClock.now(), calendar: calendar, locale: locale, replacingEdits: replacingEdits) {
             previewRevision += 1

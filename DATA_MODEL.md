@@ -1,3 +1,23 @@
+## Saved appointment time zones — December 14, 2026
+
+The current local schema is V6. V5 is frozen; a lightweight V5→V6 migration
+adds optional `Appointment.timeZoneIdentifier` without changing any start date.
+New and edited appointments save a validated IANA time-zone identifier. Existing
+appointments with no zone retain `nil` and ask for review in Message Client.
+The editor displays the saved zone and lets the farrier choose the barn’s zone;
+changing it preserves the absolute start time, which remains editable.
+Messages, appointment displays and shared follow-up records use the saved zone.
+
+Sync protocol 4 carries the optional zone and fences older clients once a V4
+batch commits. Exact pending operations retain their original protocol on retry.
+`supabase/updates/appointment_time_zones.sql` was deployed to Development and
+Production on December 14, 2026; see
+`docs/release/2026-12-14-ui-polish-time-zones.md` for migration receipts and checks.
+The update also refreshes client-sharing projections when already installed.
+Fresh sharing deployments use the current schema; the separate sharing backend
+remains undeployed. Legacy records omit the field rather than inventing a zone
+during restore.
+
 ## Private client sharing — December12,2026
 
 No SwiftData schema change. App mode is a preference; client authentication and

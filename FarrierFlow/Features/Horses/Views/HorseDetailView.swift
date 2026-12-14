@@ -93,10 +93,13 @@ struct HorseDetailView: View {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Edit", systemImage: "pencil") { showsEditor = true }
                             .tint(ColorTokens.textSecondary)
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            showsDeleteConfirmation = true
-                        }
-                        .tint(ColorTokens.destructive)
+                        Menu {
+                            Button("Delete Horse", systemImage: "trash", role: .destructive) {
+                                showsDeleteConfirmation = true
+                            }
+                        } label: { Label("Horse Actions", systemImage: "ellipsis") }
+                        .tint(ColorTokens.textSecondary)
+                        .accessibilityIdentifier("horse-actions-menu")
                     }
                     }
                 }
@@ -136,11 +139,8 @@ struct HorseDetailView: View {
                 }
             case .loaded:
                 if model.history.isEmpty {
-                    ContentUnavailableView(
-                        "No Completed Visits",
-                        systemImage: "clock",
-                        description: Text("Completed work will appear here after a visit is completed.")
-                    )
+                    Text("No completed visits yet")
+                        .foregroundStyle(ColorTokens.textSecondary)
                 } else {
                     historyRows
                 }

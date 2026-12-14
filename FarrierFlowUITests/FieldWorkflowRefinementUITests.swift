@@ -81,7 +81,7 @@ final class FieldWorkflowRefinementUITests: XCTestCase {
         search("014-1182", in: app)
         XCTAssertTrue(jordan.waitForExistence(timeout: 3))
         jordan.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Jordan Ellis"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Contact"].exists)
         app.openBusinessRoot()
         reveal(app.buttons["Invoices"], in: app)

@@ -72,12 +72,17 @@ enum SyncGraphCodec {
         }
         for model in try context.fetch(FetchDescriptor<Appointment>()) {
             guard let id = model.syncID else { throw SyncIdentityError.missingIdentity }
-            result.append(SyncRecord(id: id, kind: .appointment, fields: [
+            var fields: [String: SyncValue] = [
                 "startDate": try date(model.startDate),
                 "notes": text(model.notes),
                 "expectedDurationMinutes": integer(model.expectedDurationMinutes),
                 "barn": try reference(model.barn),
-            ]))
+            ]
+            if let identifier = model.timeZoneIdentifier {
+                guard TimeZone(identifier: identifier) != nil else { throw SyncGraphError.invalidField("timeZoneIdentifier") }
+                fields["timeZoneIdentifier"] = text(identifier)
+            }
+            result.append(SyncRecord(id: id, kind: .appointment, fields: fields))
         }
         for model in try context.fetch(FetchDescriptor<AppointmentHorse>()) {
             guard let id = model.syncID else { throw SyncIdentityError.missingIdentity }
@@ -567,7 +572,16 @@ enum SyncGraphCodec {
                 "notes",
                 "expectedDurationMinutes",
                 "barn",
-            ])
+            ], optionalKeys: ["timeZoneIdentifier"])
+            let timeZoneIdentifier: String?
+            if record.fields["timeZoneIdentifier"] != nil {
+                timeZoneIdentifier = try reader.optionalString("timeZoneIdentifier")
+            } else {
+                timeZoneIdentifier = nil
+            }
+            if let timeZoneIdentifier, TimeZone(identifier: timeZoneIdentifier) == nil {
+                throw SyncGraphError.invalidField("timeZoneIdentifier")
+            }
             let model: Appointment
             if let existing = appointments[record.id] {
                 model = existing
@@ -576,12 +590,14 @@ enum SyncGraphCodec {
                     syncID: record.id,
                     startDate: try reader.date("startDate"),
                     notes: try reader.optionalString("notes"),
+                    timeZoneIdentifier: timeZoneIdentifier,
                     expectedDurationMinutes: try reader.optionalInt("expectedDurationMinutes"),
                     barn: try reader.model("barn", from: barns)
                 )
                 context.insert(model)
                 appointments[record.id] = model
             }
+            model.timeZoneIdentifier = timeZoneIdentifier
             model.startDate = try reader.date("startDate")
             model.notes = try reader.optionalString("notes")
             model.expectedDurationMinutes = try reader.optionalInt("expectedDurationMinutes")

@@ -4,6 +4,7 @@ import SwiftData
 nonisolated enum AppointmentSaveRequirement: Equatable {
     case serviceLocation
     case horse
+    case timeZone
     case expectedDuration
     case notesTooLong
     case lockedMembership
@@ -11,6 +12,7 @@ nonisolated enum AppointmentSaveRequirement: Equatable {
 
 nonisolated struct AppointmentDraft: Equatable {
     var barnID: PersistentIdentifier?
+    var timeZoneIdentifier = TimeZone.current.identifier
     var startDate: Date
     var selectedHorseIDs: Set<PersistentIdentifier>
     var serviceIDsByHorse: [PersistentIdentifier: PersistentIdentifier] = [:]
@@ -40,6 +42,7 @@ nonisolated struct AppointmentDraft: Equatable {
 
     var saveRequirement: AppointmentSaveRequirement? {
         guard InputLimits.fits(notes, maximum: InputLimits.notes) else { return .notesTooLong }
+        guard TimeZone(identifier: timeZoneIdentifier) != nil else { return .timeZone }
         guard barnID != nil else { return .serviceLocation }
         guard !selectedHorseIDs.isEmpty else { return .horse }
         let duration = expectedDurationText.trimmingCharacters(in: .whitespacesAndNewlines)

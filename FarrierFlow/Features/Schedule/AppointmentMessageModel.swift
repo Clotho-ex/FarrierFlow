@@ -7,8 +7,8 @@ nonisolated enum AppointmentMessageKind: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: LocalizedStringResource {
         switch self {
-        case .confirmation: "Confirmation"
-        case .preparation: "Preparation"
+        case .confirmation: "Appointment Reminder"
+        case .preparation: "Get Horses Ready"
         case .runningLate: "Running Late"
         }
     }
@@ -49,6 +49,7 @@ nonisolated struct AppointmentMessageSource: Equatable {
     let businessName: String?
     let clients: [Client]
     let horses: [Horse]
+    var timeZoneIdentifier: String? = nil
 
     enum ReadError: Error { case unavailable }
 
@@ -85,7 +86,7 @@ nonisolated struct AppointmentMessageSource: Equatable {
             }, horses: horses.sorted {
                 let order = $0.name.localizedStandardCompare($1.name)
                 return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
-            })
+            }, timeZoneIdentifier: appointment.timeZoneIdentifier)
     }
 }
 
@@ -120,8 +121,10 @@ nonisolated struct AppointmentMessageDraftSnapshot: Equatable {
     let appointmentNotes: String?
     let businessName: String?
     let arrivalDate: Date?
+    let timeZoneIdentifier: String?
 
     init(source: AppointmentMessageSource, options: AppointmentMessageOptions) {
+        timeZoneIdentifier = source.timeZoneIdentifier
         kind = options.kind
         recipient = options.recipient
         client = source.clients.first { options.recipient == .client($0.id) }
@@ -138,7 +141,6 @@ nonisolated struct AppointmentMessageDraftSnapshot: Equatable {
 
 nonisolated enum AppointmentMessageText {
     private static func dateLabel(locale: Locale) -> String { String(localized: "Date:", locale: locale) }
-    private static func locationLabel(locale: Locale) -> String { String(localized: "Location:", locale: locale) }
     private static func horsesLabel(locale: Locale) -> String { String(localized: "Horses:", locale: locale) }
     private static func arrivalLabel(locale: Locale) -> String { String(localized: "ETA:", locale: locale) }
 
@@ -154,29 +156,26 @@ nonisolated enum AppointmentMessageText {
 
     static func build(source: AppointmentMessageSource, options: AppointmentMessageOptions,
                       calendar: Calendar, locale: Locale) -> String {
+        var calendar = calendar
+        if let identifier = source.timeZoneIdentifier, let zone = TimeZone(identifier: identifier) { calendar.timeZone = zone }
         let client = source.clients.first { options.recipient == .client($0.id) }
-        let greeting = client.map { String(localized: "Hello \($0.name),", locale: locale) }
-            ?? String(localized: "Hello,", locale: locale)
+        let greeting = client.map { String(localized: "Hi \($0.name),", locale: locale) }
+            ?? String(localized: "Hi,", locale: locale)
         let start = messageDate(source.startDate, calendar: calendar, locale: locale)
+        let names = source.horses.filter { options.horseIDs.contains($0.id) }.map(\.name)
+            .formatted(.list(type: .and).locale(locale))
         let introduction: String
         switch options.kind {
         case .confirmation:
-            introduction = String(localized: "Confirming our appointment.", locale: locale)
+            introduction = String(localized: "Confirming our appointment at \(source.barnName) on \(start) for \(names).", locale: locale)
         case .preparation:
-            introduction = String(localized: "For our appointment, please have the horses ready.", locale: locale)
+            introduction = String(localized: "I’ll be at \(source.barnName) on \(start). Please have \(names) ready.", locale: locale)
         case .runningLate:
-            introduction = String(localized: "Running late for our appointment.", locale: locale)
-        }
-        let names = source.horses.filter { options.horseIDs.contains($0.id) }.map(\.name)
-            .formatted(.list(type: .and).locale(locale))
-        var paragraphs = [greeting, introduction, "\(dateLabel(locale: locale)) \(start)"]
-        if options.kind == .runningLate {
             let arrival = messageDate(options.arrivalDate,
                 includesDate: !calendar.isDate(source.startDate, inSameDayAs: options.arrivalDate), calendar: calendar, locale: locale)
-            paragraphs.append("\(arrivalLabel(locale: locale)) \(arrival)")
+            introduction = String(localized: "Running late for our appointment at \(source.barnName) on \(start) for \(names). ETA: \(arrival).", locale: locale)
         }
-        paragraphs.append("\(locationLabel(locale: locale)) \(source.barnName)")
-        paragraphs.append("\(horsesLabel(locale: locale)) \(names)")
+        var paragraphs = ["\(greeting) \(introduction)"]
         if options.includesAddress, let address = source.address {
             paragraphs.append(String(localized: "Address: \(address)", locale: locale))
         }
@@ -186,7 +185,7 @@ nonisolated enum AppointmentMessageText {
         if options.includesAppointmentNotes, let notes = source.appointmentNotes {
             paragraphs.append(String(localized: "Appointment notes:\n\(notes)", locale: locale))
         }
-        paragraphs.append(source.businessName.map { String(localized: "Thanks,\n\($0)", locale: locale) }
+        paragraphs.append(source.businessName.map { String(localized: "Thanks, \($0)", locale: locale) }
             ?? String(localized: "Thank you.", locale: locale))
         return paragraphs.joined(separator: "\n")
     }
@@ -226,6 +225,7 @@ final class AppointmentMessageModel {
     var body = ""
     var alert: FeatureAlert?
     private var initializedArrival = false
+    private var initializedRecipient = false
     private var generatedSource: AppointmentMessageSource?
     private var generatedOptions: AppointmentMessageOptions?
     private var generatedBody = ""
@@ -266,12 +266,18 @@ final class AppointmentMessageModel {
         source.map { AppointmentMessageDraftSnapshot(source: $0, options: options) }
     }
 
-    func load(in context: ModelContext, now: Date) {
+    func load(in context: ModelContext, now: Date, calendar: Calendar = .current, locale: Locale = .current) {
         isLoading = true
         do {
             let latest = try AppointmentMessageSource.read(id: appointmentID, in: context.container)
             source = latest
             needsReload = false
+            if !initializedRecipient {
+                if latest.clients.count == 1, let client = latest.clients.first {
+                    selectRecipient(.client(client.id))
+                }
+                initializedRecipient = true
+            }
             if !initializedArrival {
                 options.arrivalDate = max(latest.startDate, now).addingTimeInterval(15 * 60)
                 initializedArrival = true
@@ -285,6 +291,12 @@ final class AppointmentMessageModel {
             needsReload = true
         }
         isLoading = false
+        refreshDraftIfUnedited(now: now, calendar: calendar, locale: locale)
+    }
+
+    func refreshDraftIfUnedited(now: Date, calendar: Calendar, locale: Locale) {
+        guard !hasManualEdits, canGenerate, arrivalGuidance(now: now) == nil else { return }
+        generateDraft(now: now, calendar: calendar, locale: locale)
     }
 
     func selectRecipient(_ recipient: AppointmentMessageRecipient) {
@@ -320,8 +332,10 @@ final class AppointmentMessageModel {
         guard validateArrival(now: now) else { return false }
         body = AppointmentMessageText.build(source: source, options: options, calendar: calendar, locale: locale)
         generatedBody = body
+        var messageCalendar = calendar
+        if let identifier = source.timeZoneIdentifier, let zone = TimeZone(identifier: identifier) { messageCalendar.timeZone = zone }
         generatedEmailSubject = AppointmentMessageText.subject(kind: options.kind, startDate: source.startDate,
-            calendar: calendar, locale: locale)
+            calendar: messageCalendar, locale: locale)
         generatedLocale = locale
         generatedSource = source
         generatedOptions = options

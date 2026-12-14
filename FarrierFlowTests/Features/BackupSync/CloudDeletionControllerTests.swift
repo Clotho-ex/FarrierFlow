@@ -79,7 +79,7 @@ struct CloudDeletionControllerTests {
         #expect(try f.receipts.load() == nil)
         try controller.finishSessionCleanup(accountID: f.account)
         #expect(!controller.isFenced && controller.state == .localOnly)
-        #expect(try ModelContext(fresh).fetchCount(FetchDescriptor<FarrierFlowSchemaV5.SyncState>()) == 0)
+        #expect(try ModelContext(fresh).fetchCount(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()) == 0)
         if phase == .queued {
             #expect(throws: SyncJournalStoreError.cloudAccountDeleted) { try f.store.stage() }
         } else {

@@ -60,8 +60,26 @@ struct AppointmentEditorView: View {
                         selection: $model.draft.startDate,
                         displayedComponents: [.date, .hourAndMinute]
                     )
+                    .environment(\.timeZone, TimeZone(identifier: model.draft.timeZoneIdentifier) ?? .current)
+                    NavigationLink {
+                        AppointmentTimeZonePicker(selection: $model.draft.timeZoneIdentifier)
+                    } label: {
+                        if dynamicTypeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                                Text("Time Zone")
+                                Text(verbatim: model.draft.timeZoneIdentifier.replacingOccurrences(of: "_", with: " "))
+                                    .foregroundStyle(ColorTokens.textSecondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            LabeledContent("Time Zone", value: model.draft.timeZoneIdentifier.replacingOccurrences(of: "_", with: " "))
+                        }
+                    }
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityIdentifier("appointment-time-zone")
                     if let original = model.originalFollowUpSuggestion {
                         Text("Original suggestion: \(original, format: .dateTime.day().month().year().hour().minute())")
+                            .environment(\.timeZone, TimeZone(identifier: model.draft.timeZoneIdentifier) ?? .current)
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                             .accessibilityIdentifier("appointment-original-follow-up-date")
@@ -427,6 +445,8 @@ struct AppointmentEditorView: View {
         switch model.saveRequirement {
         case .notesTooLong:
             Text("Maximum \(InputLimits.notes) characters.").font(.footnote)
+        case .timeZone:
+            Text("Choose a valid appointment time zone.")
         case .expectedDuration:
             Text("Enter a duration greater than zero, or leave it blank.")
                 .font(.footnote.weight(.semibold))
@@ -462,5 +482,49 @@ struct AppointmentEditorView: View {
         case .loaded:
             EmptyView()
         }
+    }
+}
+
+private struct AppointmentTimeZonePicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selection: String
+    @State private var searchText = ""
+
+    private var identifiers: [String] {
+        TimeZone.knownTimeZoneIdentifiers.filter {
+            searchText.isEmpty || $0.replacingOccurrences(of: "_", with: " ").localizedStandardContains(searchText)
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text("Use the time zone at the service location. Changing the zone keeps the appointment’s exact moment; review the start time before saving.")
+                    .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+            }
+            Section {
+                ForEach(identifiers, id: \.self) { identifier in
+                    Button {
+                        selection = identifier
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(verbatim: identifier.replacingOccurrences(of: "_", with: " "))
+                                .foregroundStyle(ColorTokens.textPrimary)
+                            Spacer(minLength: SpacingTokens.compact)
+                            if identifier == selection {
+                                Image(systemName: "checkmark").accessibilityHidden(true)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityAddTraits(identifier == selection ? .isSelected : [])
+                }
+            }
+        }
+        .farrierFlowScrollBackground()
+        .searchable(text: $searchText, prompt: "City or region")
+        .navigationTitle("Time Zone")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -39,7 +39,6 @@ final class NativeEditingRefinementUITests: XCTestCase {
         defer { app.terminate() }
         app.buttons["today-run-sheet-scheduled"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-edit-action"].tap()
         XCTAssertTrue(app.navigationBars["Edit Appointment"].waitForExistence(timeout: 3))
         let service = app.buttons["appointment-service-Burger"]

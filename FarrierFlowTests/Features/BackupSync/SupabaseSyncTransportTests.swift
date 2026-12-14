@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Official SDK sync transport", .serialized)
 struct SupabaseSyncTransportTests {
-    @Test(arguments: [SyncProtocolVersion.holds, .deletion])
+    @Test(arguments: [SyncProtocolVersion.holds, .deletion, .appointmentTimeZones])
     func versionedPushUsesExactOriginalPayloadAndSelectedContract(_ version: SyncProtocolVersion) async throws {
         let record = SyncRecord(id: UUID(), kind: .workItem,
             fields: ["billingHoldID": .string(UUID().uuidString.lowercased()),

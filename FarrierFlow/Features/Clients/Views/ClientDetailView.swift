@@ -2,12 +2,14 @@ import SwiftData
 import SwiftUI
 
 struct ClientDetailView: View {
+    @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.backupSync) private var backupSync
     @State private var model = ClientDetailModel()
+    @State private var sharing = ClientSharingModel()
     @State private var showsEditor = false
     @State private var showsHorseEditor = false
     @State private var showsDeleteConfirmation = false
@@ -18,33 +20,35 @@ struct ClientDetailView: View {
         Group {
             if let client = model.client {
                 List {
-                    Section {
-                        Text(client.name)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(ColorTokens.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("client-identity-name")
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(
-                        top: SpacingTokens.compact, leading: SpacingTokens.standard,
-                        bottom: SpacingTokens.related, trailing: SpacingTokens.standard
-                    ))
-
                     if hasContactDetails(client) || subscription.allowsMutations {
                         Section {
                             if let phone = client.phone {
-                                contactLabel("Phone", value: PhoneNumberFormatting.display(phone))
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier("client-phone-information")
+                                Group {
+                                    if let url = ClientContactURL.phone(phone) {
+                                        Button { openURL(url) } label: {
+                                            contactLabel("Call", value: PhoneNumberFormatting.display(phone))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityHint("Calls \(client.name)")
+                                    } else {
+                                        contactLabel("Phone", value: PhoneNumberFormatting.display(phone))
+                                    }
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("client-phone-information")
                             }
                             if let email = client.email {
-                                contactLabel("Email", value: email)
-                                    .accessibilityElement(children: .combine)
-                                    .accessibilityIdentifier("client-email-information")
+                                Group {
+                                    if let url = ClientContactURL.email(email) {
+                                        Button { openURL(url) } label: { contactLabel("Email", value: email) }
+                                            .buttonStyle(.plain)
+                                            .accessibilityHint("Emails \(client.name)")
+                                    } else {
+                                        contactLabel("Email", value: email)
+                                    }
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("client-email-information")
                             }
                             if let notes = client.notes {
                                 RecordDetailField("Notes") {
@@ -82,7 +86,12 @@ struct ClientDetailView: View {
 
                     Section {
                         NavigationLink(value: ClientSharingRoute(clientID: clientID)) {
-                            Label("Client Sharing", systemImage: "person.crop.circle.badge.checkmark")
+                            Label {
+                                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                                    Text("Client Sharing")
+                                    Text(sharing.statusTitle).font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                                }
+                            } icon: { Image(systemName: "person.crop.circle.badge.checkmark") }
                         }
                         .navigationLinkIndicatorVisibility(.visible)
                         .accessibilityIdentifier("client-sharing-open")
@@ -151,11 +160,10 @@ struct ClientDetailView: View {
                         .listRowBackground(ColorTokens.surface)
                     }
                 }
-                // Native section headers already provide the separation here.
-                .listSectionSpacing(.custom(0))
+                .listSectionSpacing(.custom(SpacingTokens.standard))
                 .farrierFlowScrollBackground()
                 .navigationDestination(for: ClientSharingRoute.self) { route in ClientSharingView(clientID: route.clientID) }
-                .navigationTitle("Client")
+                .navigationTitle(client.name)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {
                     if subscription.allowsMutations {
@@ -198,6 +206,13 @@ struct ClientDetailView: View {
             }
         }
         .onAppear(perform: reload)
+        .task { await sharing.load(clientID, in: context.container, backup: backupSync) }
+        .onChange(of: backupSync?.accountState) { _, _ in
+            Task { await sharing.load(clientID, in: context.container, backup: backupSync) }
+        }
+        .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in
+            Task { await sharing.load(clientID, in: context.container, backup: backupSync) }
+        }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in reload() }
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))

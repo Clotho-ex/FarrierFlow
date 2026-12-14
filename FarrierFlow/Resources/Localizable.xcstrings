@@ -628,6 +628,16 @@
     "Add your first horse" : {
       "comment" : "Today empty state after clients exist but before any horses have been added."
     },
+    "Add your services and prices now, or later in Business Profile." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your services and prices now, or later in Business Profile."
+          }
+        }
+      }
+    },
     "Add your services and prices now, or later in My Business." : {
       "comment" : "Optional service setup during business onboarding.",
       "extractionState" : "manual",
@@ -692,6 +702,9 @@
     },
     "Already Scheduled" : {
       "comment" : "Next-Appointment state when a Horse already belongs to a future Appointment."
+    },
+    "Also scheduled: %@" : {
+
     },
     "Amount" : {
       "comment" : "Section header for a WorkItem's editable monetary amount."
@@ -857,6 +870,9 @@
     "Appointment saved." : {
       "comment" : "Accessibility announcement after an appointment is successfully persisted; paired with native success feedback."
     },
+    "Appointment Reminder" : {
+
+    },
     "Appointment Status" : {
       "localizations" : {
         "en" : {
@@ -868,6 +884,9 @@
       }
     },
     "Appointment Unavailable" : {
+
+    },
+    "Appointment time zone" : {
 
     },
     "Appointments" : {
@@ -2215,13 +2234,13 @@
       }
     },
     "backupSync.unavailable" : {
-      "comment" : "Backup & Sync account screen. Backup & Sync is not configured in this build. Your records remain on this iPhone.",
+      "comment" : "Backup & Sync account screen. Backup & Sync is unavailable. Your records remain on this iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backup & Sync is not configured in this build. Your records remain on this iPhone."
+            "value" : "Backup & Sync is unavailable. Your records remain on this iPhone."
           }
         }
       }
@@ -2322,6 +2341,12 @@
         }
       }
     },
+    "Backup & Sync is unavailable. Your records remain on this iPhone." : {
+
+    },
+    "Backup & Sync unavailable" : {
+
+    },
     "Bank Transfer" : {
 
     },
@@ -2355,6 +2380,9 @@
     },
     "Business" : {
       "comment" : "Business Profile editor section containing the required business or farrier name."
+    },
+    "Business Profile Unavailable" : {
+
     },
     "Business currency" : {
       "comment" : "Onboarding heading for choosing the business currency."
@@ -2406,8 +2434,14 @@
         }
       }
     },
+    "Call" : {
+
+    },
     "Call %@" : {
       "comment" : "VoiceOver label for the client phone link; the argument is the saved phone number."
+    },
+    "Calls %@" : {
+
     },
     "Camera" : {
       "comment" : "Photograph source action that opens the system camera."
@@ -2577,6 +2611,9 @@
     "Choose a service location above to see its horses." : {
 
     },
+    "Choose a valid appointment time zone." : {
+
+    },
     "Choose a work outcome for %lld horses." : {
       "localizations" : {
         "en" : {
@@ -2670,6 +2707,12 @@
           }
         }
       }
+    },
+    "Choose…" : {
+
+    },
+    "City or region" : {
+
     },
     "Clear Code" : {
       "localizations" : {
@@ -2803,6 +2846,9 @@
     "Complete" : {
       "comment" : "Compact visible action label for completing the current Visit at accessibility text sizes. VoiceOver retains the full Complete Visit label."
     },
+    "Complete a visit to create your first invoice." : {
+
+    },
     "Complete horse and visit history" : {
       "comment" : "A benefit included with FarrierFlow Pro."
     },
@@ -2823,6 +2869,9 @@
     },
     "Completed Visits" : {
       "comment" : "Invoice creation section listing the Client’s eligible completed Visits."
+    },
+    "Completed visits and saved work" : {
+
     },
     "Completed visits and their recorded work appear here." : {
       "localizations" : {
@@ -2859,6 +2908,9 @@
     },
     "Confirmation" : {
       "comment" : "Appointment-message template or draft validation."
+    },
+    "Confirming our appointment at %@ on %@ for %@." : {
+
     },
     "Confirming our appointment." : {
       "comment" : "Appointment message delivery or formatted draft text.",
@@ -3178,6 +3230,9 @@
     },
     "Create Invoice" : {
       "comment" : "Action to create a Client invoice."
+    },
+    "Create Invoice for %@" : {
+
     },
     "Create Message" : {
       "comment" : "Appointment message preparation screen control or retained-recipient context.",
@@ -3678,6 +3733,9 @@
         }
       }
     },
+    "Emails %@" : {
+
+    },
     "End sharing?" : {
       "localizations" : {
         "en" : {
@@ -4007,8 +4065,14 @@
       "comment" : "Business support and installed app information.",
       "extractionState" : "manual"
     },
+    "Get Horses Ready" : {
+
+    },
     "Get Started" : {
       "comment" : "Primary action on the first FarrierFlow onboarding screen."
+    },
+    "Handling & Safety Notes" : {
+
     },
     "Hello %@," : {
       "comment" : "Greeting to the explicitly selected client. Argument is the client’s name."
@@ -4024,6 +4088,12 @@
       "comment" : "Business support and installed app information.",
       "extractionState" : "manual"
     },
+    "Hi %@," : {
+
+    },
+    "Hi," : {
+
+    },
     "History" : {
       "comment" : "Horse Detail section containing completed Visit records."
     },
@@ -4031,6 +4101,9 @@
       "comment" : "Horse History unavailable state title."
     },
     "Horse" : {
+
+    },
+    "Horse Actions" : {
 
     },
     "Horse Default: %@" : {
@@ -4090,6 +4163,9 @@
     "Horses" : {
 
     },
+    "Horses that default to %@" : {
+
+    },
     "Horses to Share" : {
       "localizations" : {
         "en" : {
@@ -4126,6 +4202,9 @@
           }
         }
       }
+    },
+    "I’ll be at %@ on %@. Please have %@ ready." : {
+
     },
     "I’m a Farrier" : {
       "localizations" : {
@@ -4561,6 +4640,9 @@
     "Loading clients…" : {
 
     },
+    "Loading Business Profile…" : {
+
+    },
     "Loading FarrierFlow…" : {
 
     },
@@ -4661,6 +4743,9 @@
     "Locked" : {
       "comment" : "A button label that indicates that a currency is locked.",
       "isCommentAutoGenerated" : true
+    },
+    "Locked because services or financial records use this currency." : {
+
     },
     "Make it yours." : {
 
@@ -4784,6 +4869,9 @@
           }
         }
       }
+    },
+    "Move Horse Here" : {
+
     },
     "Move to Another Location?" : {
       "comment" : "Confirmation before changing an existing horse service location.",
@@ -4926,6 +5014,9 @@
     "No Completed Visits" : {
       "comment" : "Horse History empty state title."
     },
+    "No completed visits yet" : {
+
+    },
     "No completed, uninvoiced work is available for this client." : {
       "comment" : "A message displayed when a client has no completed, uninvoiced work.",
       "isCommentAutoGenerated" : true
@@ -4939,6 +5030,9 @@
           }
         }
       }
+    },
+    "No Default" : {
+
     },
     "No Due Date" : {
 
@@ -5161,9 +5255,18 @@
         }
       }
     },
+    "Open %@, %@" : {
+
+    },
+    "Open %@, %lld horses" : {
+
+    },
     "Open Appointment" : {
       "comment" : "Opens the appointment.",
       "isCommentAutoGenerated" : true
+    },
+    "Open Schedule" : {
+
     },
     "Opening FarrierFlow…" : {
 
@@ -5184,6 +5287,9 @@
     "Opens the appointment." : {
       "comment" : "A hint that opens the appointment.",
       "isCommentAutoGenerated" : true
+    },
+    "Opens the client record" : {
+
     },
     "Opens the service location details" : {
       "comment" : "A hint that describes the action of opening the service location details.",
@@ -5563,6 +5669,9 @@
     "Planned Services" : {
       "comment" : "Optional appointment-specific services for each selected horse.",
       "extractionState" : "manual"
+    },
+    "Planned service: %@" : {
+
     },
     "Plans Unavailable" : {
 
@@ -6169,6 +6278,9 @@
     "Review Arrival Time" : {
       "comment" : "Appointment-message template or draft validation."
     },
+    "Review Backup & Sync before sharing records." : {
+
+    },
     "Review Choices" : {
       "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",
       "localizations" : {
@@ -6179,6 +6291,12 @@
           }
         }
       }
+    },
+    "Review Email" : {
+
+    },
+    "Review Email to %@" : {
+
     },
     "Review Invoice %lld" : {
       "localizations" : {
@@ -6246,6 +6364,12 @@
     "Review the Visit details before completing it." : {
       "comment" : "Inline Visit guidance for a defensive completion-validation failure."
     },
+    "Review Text Message" : {
+
+    },
+    "Review Text to %@" : {
+
+    },
     "Review This Follow-up" : {
       "comment" : "Follow-up draft failed its fresh eligibility check at save."
     },
@@ -6290,6 +6414,9 @@
           }
         }
       }
+    },
+    "Running late for our appointment at %@ on %@ for %@. ETA: %@." : {
+
     },
     "Running late for our appointment." : {
       "comment" : "Appointment message delivery or formatted draft text.",
@@ -6484,6 +6611,9 @@
     "Service for %@" : {
       "comment" : "VoiceOver label for a horse’s appointment-specific service picker."
     },
+    "Service Actions" : {
+
+    },
     "Service History" : {
       "localizations" : {
         "en" : {
@@ -6539,7 +6669,13 @@
         }
       }
     },
+    "Set Up Backup & Sync" : {
+
+    },
     "Set Up My Business" : {
+
+    },
+    "Set up free Backup & Sync to share records privately with this client." : {
 
     },
     "Settings" : {
@@ -6602,6 +6738,15 @@
           }
         }
       }
+    },
+    "Sharing off" : {
+
+    },
+    "Sharing on" : {
+
+    },
+    "Sharing unavailable" : {
+
     },
     "Shorten the payment details and try again." : {
       "comment" : "Alert message when payment fields exceed their input limits.",
@@ -6818,6 +6963,9 @@
         }
       }
     },
+    "Support FarrierFlow’s development with an optional subscription. All features are free." : {
+
+    },
     "Switching keeps your local business records and accounts. Horse Owner mode only shows records your farrier has shared." : {
       "localizations" : {
         "en" : {
@@ -6827,6 +6975,9 @@
           }
         }
       }
+    },
+    "Syncing records…" : {
+
     },
     "Template" : {
       "comment" : "Appointment message preparation screen control or retained-recipient context.",
@@ -7003,6 +7154,9 @@
     "The service couldn’t be loaded. Try again." : {
       "comment" : "Recoverable record lookup error; keep the form or screen available and let the user choose another record or retry."
     },
+    "Thanks, %@" : {
+
+    },
     "The Service is still in the visit. Try again." : {
       "comment" : "Recovery guidance after a WorkItem draft action cannot be applied."
     },
@@ -7081,6 +7235,9 @@
     "There are no completed visits in this period." : {
       "comment" : "Business Overview metric or its native record destination.",
       "extractionState" : "manual"
+    },
+    "This appointment has no saved time zone. Edit the appointment to confirm the time zone at the service location before sending." : {
+
     },
     "This appointment is from a previous day and has no completed visit. Choose what to do next." : {
       "comment" : "Neutral explanation that does not infer a no-show or completion."
@@ -7201,6 +7358,9 @@
         }
       }
     },
+    "Time Zone" : {
+
+    },
     "To" : {
       "comment" : "Appointment message preparation screen control or retained-recipient context.",
       "localizations" : {
@@ -7255,6 +7415,9 @@
     "Total Unavailable" : {
       "comment" : "Fallback shown when a completed Visit total cannot be represented safely because historical recorded work is incomplete."
     },
+    "Try Again" : {
+
+    },
     "Try again later." : {
       "localizations" : {
         "en" : {
@@ -7264,6 +7427,9 @@
           }
         }
       }
+    },
+    "Try reopening Business Profile before changing its currency." : {
+
     },
     "Try reopening My Business before changing its currency." : {
       "comment" : "Business currency refresh failure guidance.",
@@ -7391,6 +7557,9 @@
     "Use the photo library to add a photo on this device." : {
 
     },
+    "Use the time zone at the service location. Changing the zone keeps the appointment’s exact moment; review the start time before saving." : {
+
+    },
     "Use your farrier’s invitation to see shared records." : {
       "localizations" : {
         "en" : {
@@ -7455,6 +7624,9 @@
     },
     "View Visit" : {
       "comment" : "Action that opens a completed Visit from its Appointment."
+    },
+    "View records shared by your farrier" : {
+
     },
     "Visit" : {
       "comment" : "Navigation title and section title for Visit editor and detail screens."
@@ -7525,6 +7697,9 @@
     "Visits Unavailable" : {
       "comment" : "Business Overview metric or its native record destination.",
       "extractionState" : "manual"
+    },
+    "We couldn’t check your subscription status" : {
+
     },
     "Welcome" : {
       "localizations" : {
@@ -7697,6 +7872,9 @@
         }
       }
     },
+    "Your completed work is ready to invoice. Choose a client." : {
+
+    },
     "Your day is clear." : {
       "comment" : "Today empty state for an existing workspace with no work today."
     },
@@ -7748,6 +7926,9 @@
           }
         }
       }
+    },
+    "Your records are syncing. Sharing will update automatically when they’re ready." : {
+
     },
     "Your saved business details remain available. Subscribe to make changes." : {
       "comment" : "A message displayed to a user who is subscribed to a subscription.",

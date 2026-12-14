@@ -27,7 +27,7 @@ struct ServiceDetailView: View {
                     }
                     .listRowBackground(ColorTokens.surface)
                     if !service.horsesUsingAsDefault.isEmpty {
-                        RecordSection(Text("Horse Defaults")) {
+                        RecordSection(Text("Horses that default to \(service.name)")) {
                             ForEach(
                                 service.horsesUsingAsDefault.sorted {
                                     $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -76,21 +76,6 @@ struct ServiceDetailView: View {
                         }
                         .listRowBackground(ColorTokens.surface)
                     }
-                    if subscription.allowsMutations {
-                        Section {
-                            Button(role: .destructive) {
-                                deletion.prepare(.service(serviceID), in: context.container)
-                                if deletion.impact != nil { showsDeleteConfirmation = true }
-                                else { model.alert = deletion.alert }
-                            } label: {
-                                Text("Delete Service")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .foregroundStyle(ColorTokens.destructive)
-                            .accessibilityIdentifier("service-delete-action")
-                        }
-                        .listRowBackground(ColorTokens.surface)
-                    }
                 }
                 .farrierFlowScrollBackground()
                 .navigationTitle(service.name)
@@ -101,21 +86,32 @@ struct ServiceDetailView: View {
                             Button("Edit Service", systemImage: "pencil") { showsEditor = true }
                                 .tint(ColorTokens.textSecondary)
                                 .accessibilityIdentifier("service-edit-action")
-                            if service.isArchived {
-                                Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
-                                    guard subscription.allowsMutations else { return }
-                                    _ = model.reactivate(in: ModelContext(context.container))
+                            Menu {
+                                if service.isArchived {
+                                    Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
+                                        guard subscription.allowsMutations else { return }
+                                        _ = model.reactivate(in: ModelContext(context.container))
+                                    }
+                                    .accessibilityIdentifier("service-reactivate-action")
+                                    .tint(ColorTokens.textSecondary)
+                                } else {
+                                    Button("Archive Service", systemImage: "archivebox") {
+                                        guard subscription.allowsMutations else { return }
+                                        if model.archive(in: ModelContext(context.container)) { dismiss() }
+                                    }
+                                    .accessibilityIdentifier("service-archive-action")
+                                    .tint(ColorTokens.textSecondary)
                                 }
-                                .accessibilityIdentifier("service-reactivate-action")
-                                .tint(ColorTokens.textSecondary)
-                            } else {
-                                Button("Archive Service", systemImage: "archivebox") {
-                                    guard subscription.allowsMutations else { return }
-                                    if model.archive(in: ModelContext(context.container)) { dismiss() }
+                                Divider()
+                                Button("Delete Service", systemImage: "trash", role: .destructive) {
+                                    deletion.prepare(.service(serviceID), in: context.container)
+                                    if deletion.impact != nil { showsDeleteConfirmation = true }
+                                    else { model.alert = deletion.alert }
                                 }
-                                .accessibilityIdentifier("service-archive-action")
-                                .tint(ColorTokens.textSecondary)
-                            }
+                                .accessibilityIdentifier("service-delete-action")
+                            } label: { Label("Service Actions", systemImage: "ellipsis") }
+                            .accessibilityIdentifier("service-actions-menu")
+
                         }
                     }
                 }

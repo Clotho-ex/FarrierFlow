@@ -23,7 +23,7 @@ final class ClientDeletionUITests: XCTestCase {
         capture(app, "Native client deletion alert standard text")
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Delete Me"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Delete Me"].exists)
 
         openConfirmation(in: app)
@@ -78,7 +78,7 @@ final class ClientDeletionUITests: XCTestCase {
 
     @MainActor
     private func openConfirmation(in app: XCUIApplication) {
-        let client = app.navigationBars["Client"]
+        let client = app.navigationBars.firstMatch
         XCTAssertTrue(client.waitForExistence(timeout: 5))
         let actions = client.buttons["Actions"]
         XCTAssertTrue(actions.waitForExistence(timeout: 5))

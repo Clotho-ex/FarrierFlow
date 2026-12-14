@@ -207,7 +207,7 @@ nonisolated struct SyncJournal: Codable, Equatable, Sendable {
             throw SyncJournalError.batchTooLarge
         }
         pending = batch
-        pendingProtocolVersion = .deletion
+        pendingProtocolVersion = .appointmentTimeZones
         return batch
     }
 

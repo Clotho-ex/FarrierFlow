@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-extension FarrierFlowSchemaV5 {
+extension FarrierFlowSchemaV6 {
     @Model
     final class InvoiceLineItem: SyncRecordIdentifying {
         private(set) var syncID: UUID?

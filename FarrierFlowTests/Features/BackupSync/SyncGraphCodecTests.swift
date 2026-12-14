@@ -7,6 +7,35 @@ import Testing
 @MainActor
 struct SyncGraphCodecTests {
     @Test
+    func appointmentTimeZoneRoundTripsAndOldRecordsDoNotInventAZone() throws {
+        let source = try makeGraph()
+        let appointment = try #require(source.mainContext.fetch(FetchDescriptor<Appointment>()).first)
+        appointment.timeZoneIdentifier = "America/New_York"
+        try DomainGraphValidator.save(source.mainContext)
+        let records = try SyncGraphCodec.capture(in: source.mainContext)
+        let destination = try ModelContainerFactory.inMemoryTest()
+        try SyncGraphCodec.apply(records, in: destination.mainContext)
+        let restored = try #require(destination.mainContext.fetch(FetchDescriptor<Appointment>()).first)
+        #expect(restored.timeZoneIdentifier == "America/New_York")
+        #expect(restored.startDate == appointment.startDate)
+        let legacy = records.map { record in
+            var fields = record.fields
+            if record.kind == .appointment { fields.removeValue(forKey: "timeZoneIdentifier") }
+            return SyncRecord(id: record.id, kind: record.kind, fields: fields)
+        }
+        let legacyDestination = try ModelContainerFactory.inMemoryTest()
+        try SyncGraphCodec.apply(legacy, in: legacyDestination.mainContext)
+        #expect(try legacyDestination.mainContext.fetch(FetchDescriptor<Appointment>()).first?.timeZoneIdentifier == nil)
+        let invalid = records.map { record in
+            var fields = record.fields
+            if record.kind == .appointment { fields["timeZoneIdentifier"] = .string("Invalid/Zone") }
+            return SyncRecord(id: record.id, kind: record.kind, fields: fields)
+        }
+        #expect(throws: (any Error).self) { try SyncGraphCodec.apply(invalid, in: destination.mainContext) }
+        #expect(restored.timeZoneIdentifier == "America/New_York")
+    }
+
+    @Test
     func scheduledServiceRoundTripsWithoutChangingHorseDefaultAndLegacyGraphStillLoads() throws {
         let source = try makeGraph()
         let context = source.mainContext

@@ -34,7 +34,7 @@ final class BusinessSupportUITests: XCTestCase {
         capture(app, "Business Support section")
         help.tap()
         XCTAssertTrue(app.navigationBars["Help & Support"].waitForExistence(timeout: 3))
-        for label in ["Help Center", "Contact Support", "Privacy Policy", "Terms of Use"] {
+        for label in ["Help Center", "Contact Support"] {
             let link = app.descendants(matching: .any).matching(
                 NSPredicate(
                     format: "(elementType == %d OR elementType == %d) AND label CONTAINS %@",
@@ -56,13 +56,11 @@ final class BusinessSupportUITests: XCTestCase {
         XCTAssertTrue(version.waitForExistence(timeout: 3))
         XCTAssertTrue(version.label.hasPrefix("Version "))
         XCTAssertFalse(version.label.contains("unavailable"))
-        let installedVersion = version.label
-        capture(app, "About installed version")
+        XCTAssertTrue(app.buttons["Privacy Policy"].exists || app.links["Privacy Policy"].exists)
+        capture(app, "About installed version and legal links")
         app.openBusinessRoot()
-        let footer = app.descendants(matching: .any)["business-app-version"].firstMatch
-        reveal(footer, in: app)
-        XCTAssertTrue(footer.label.contains(installedVersion), footer.label)
-        capture(app, "Business version footer")
+        XCTAssertFalse(app.descendants(matching: .any)["business-app-version"].exists)
+
     }
 
     @MainActor

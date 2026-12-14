@@ -18,9 +18,16 @@ extension View {
             .background(ColorTokens.background.ignoresSafeArea())
     }
 
+    @ViewBuilder
     func farrierFlowScrollBackground() -> some View {
-        scrollContentBackground(.hidden)
-            .background(ColorTokens.background)
+        if #available(iOS 26, *) {
+            scrollContentBackground(.hidden)
+                .background(ColorTokens.background)
+                .scrollEdgeEffectStyle(.hard, for: .all)
+        } else {
+            scrollContentBackground(.hidden)
+                .background(ColorTokens.background)
+        }
     }
 }
 

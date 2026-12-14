@@ -74,6 +74,8 @@ struct HorseEditorView: View {
                         .accessibilityHint(Text(requiredMessage(for: .name)), isEnabled: isMissing(.name))
                         .frame(minHeight: SpacingTokens.minimumTouchTarget)
                     }
+                    .contentShape(.rect)
+                    .simultaneousGesture(TapGesture().onEnded { focusedField = .name })
                     .focusedInputAnchor(Field.name)
 
                     if model.choicesLoadState == .loaded {
@@ -94,12 +96,9 @@ struct HorseEditorView: View {
                         .accessibilityIdentifier("horse-barn-picker")
 
                         DisclosureGroup(
-                            "More Details",
+                            "Care Defaults",
                             isExpanded: $showsMoreDetails
                         ) {
-                            Text("Care Defaults")
-                                .recordSectionHeading()
-
                             Stepper(
                                 value: $model.draft.appointmentIntervalWeeks,
                                 in: 1...52
@@ -136,17 +135,14 @@ struct HorseEditorView: View {
                             }
 
                             VStack(alignment: .leading, spacing: Layout.labelGap) {
-                                Text("Additional Notes")
+                                Text("Handling & Safety Notes")
                                     .font(.caption)
                                     .foregroundStyle(ColorTokens.textSecondary)
                                     .accessibilityHidden(true)
-                                Text("Behavior, handling, or safety details")
-                                    .font(.footnote)
-                                    .foregroundStyle(ColorTokens.textSecondary)
                                 TextEditor(text: $model.draft.safetyNotes)
-                                    .frame(minHeight: 88)
+                                    .frame(minHeight: 60)
                                     .focused($focusedField, equals: .safetyNotes)
-                                    .accessibilityLabel("Additional Notes")
+                                    .accessibilityLabel("Handling & Safety Notes")
                                     .inputLimit($model.draft.safetyNotes, maximum: InputLimits.notes)
                             }
                             .focusedInputAnchor(Field.safetyNotes)
@@ -179,7 +175,7 @@ struct HorseEditorView: View {
                     }
                     .fontWeight(.semibold)
                     .tint(ColorTokens.brandActionText)
-                    .disabled(!subscription.allowsMutations || model.choicesLoadState != .loaded)
+                    .disabled(!subscription.allowsMutations || !model.canSave)
                     .accessibilityIdentifier("horse-save-action")
                 }
             }
@@ -267,11 +263,11 @@ struct HorseEditorView: View {
         if dynamicTypeSize.isAccessibilitySize {
             return isMissing(.name)
                 ? String(localized: "Required", locale: locale)
-                : String(localized: "Enter name", locale: locale)
+                : String(localized: "Name", locale: locale)
         }
         return isMissing(.name)
             ? String(localized: "Horse name required", locale: locale)
-            : String(localized: "Enter horse name", locale: locale)
+            : String(localized: "Name", locale: locale)
     }
 
     private func requiredMessage(for field: HorseRequiredField) -> String {
@@ -296,18 +292,18 @@ struct HorseEditorView: View {
 
     private var selectedClientName: String {
         guard let id = model.draft.clientID else {
-            return String(localized: "Select Client", locale: locale)
+            return String(localized: "Choose…", locale: locale)
         }
         return model.clients.first { $0.id == id }?.name
-            ?? String(localized: "Select Client", locale: locale)
+            ?? String(localized: "Choose…", locale: locale)
     }
 
     private var selectedBarnName: String {
         guard let id = model.draft.barnID else {
-            return String(localized: "Select", locale: locale)
+            return String(localized: "Choose…", locale: locale)
         }
         return model.barns.first { $0.id == id }?.name
-            ?? String(localized: "Select", locale: locale)
+            ?? String(localized: "Choose…", locale: locale)
     }
 
     private func relationshipLink(
@@ -339,6 +335,7 @@ struct HorseEditorView: View {
                 }
             }
         }
+        .navigationLinkIndicatorVisibility(.visible)
         .accessibilityLabel(title)
         .accessibilityValue(displayedValue)
         .accessibilityHint(Text(requiredMessage(for: field)), isEnabled: hasError)

@@ -10,7 +10,9 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         reveal(appointment, in: app)
         appointment.tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Review linked appointments")).firstMatch.exists)
+        let note = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Review linked appointments")).firstMatch
+        reveal(note, in: app)
+        XCTAssertTrue(note.exists)
         app.navigationBars.buttons["Milo"].tap()
 
         let active = app.buttons["linked-visit-Milo"].firstMatch
@@ -18,7 +20,7 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         active.tap()
         XCTAssertTrue(app.buttons["visit-resume-action"].waitForExistence(timeout: 3))
         app.navigationBars.buttons["Milo"].tap()
-        app.navigationBars.buttons["Client"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons["Clients"].tap()
         app.openBusinessRoot()
         app.buttons["Services"].tap()
@@ -43,7 +45,7 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         app = launch(store)
         defer { app.terminate() }
         openHorse(in: app)
-        XCTAssertTrue(app.buttons["Delete"].exists)
+        XCTAssertTrue(app.buttons["horse-actions-menu"].exists)
         let linked = app.buttons["linked-appointment-Invoice Service Location"].firstMatch
         reveal(linked, in: app)
         XCTAssertTrue(linked.exists, "Inspection must not delete or rewrite the linked records")

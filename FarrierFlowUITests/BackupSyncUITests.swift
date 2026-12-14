@@ -110,7 +110,7 @@ final class BackupSyncUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.openBusinessRoot()
         app.buttons["Business Profile"].tap()
-        XCTAssertTrue(app.navigationBars["My Business"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Business Profile"].waitForExistence(timeout: 3))
         let note = app.textFields["business-profile-default-invoice-note-field"]
         let multiline = app.textViews["business-profile-default-invoice-note-field"]
         for _ in 0..<8 where !note.isHittable && !multiline.isHittable { app.swipeUp() }
@@ -499,7 +499,7 @@ final class BackupSyncUITests: XCTestCase {
         restore.tap()
         XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 3))
         if accessibility {
-            let benefits = app.staticTexts["backup-sync-benefits"]
+            let benefits = app.staticTexts["backup-sync-unavailable"]
             XCTAssertTrue(benefits.waitForExistence(timeout: 3))
             XCTAssertGreaterThan(benefits.frame.height, 80, "The restore sheet must inherit the presenting screen’s Dynamic Type size.")
         }
@@ -532,12 +532,8 @@ final class BackupSyncUITests: XCTestCase {
         guard backup.isHittable else { return }
         backup.tap()
         XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["backup-sync-benefits"].exists)
-        let signIn = app.buttons["backup-sync-sign-in"]
-        for _ in 0..<6 where !signIn.isHittable { app.swipeUp() }
-        XCTAssertTrue(signIn.exists)
-        XCTAssertFalse(signIn.isEnabled, "The isolated UI host must not authenticate against Dev.")
-        XCTAssertGreaterThanOrEqual(signIn.frame.height, 44)
+        XCTAssertTrue(app.staticTexts["backup-sync-unavailable"].exists)
+        XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
         let privacy = app.staticTexts["backup-sync-privacy"]
         for _ in 0..<6 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable)

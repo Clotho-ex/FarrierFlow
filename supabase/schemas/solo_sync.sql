@@ -13,7 +13,7 @@ create table ff_private.workspaces (
   invoicing_device_id uuid,
   invoicing_generation bigint not null default 1 check (invoicing_generation > 0),
   deleting boolean not null default false,
-  minimum_sync_protocol integer not null default 1 check (minimum_sync_protocol in (1,2,3))
+  minimum_sync_protocol integer not null default 1 check (minimum_sync_protocol in (1,2,3,4))
 );
 create table ff_private.memberships (
   workspace_id uuid not null references ff_private.workspaces(id),
@@ -44,7 +44,7 @@ create table ff_private.commits (
   revision bigint not null check (revision > 0),
   operation_id uuid not null,
   request_hash text not null,
-  protocol_version integer not null default 1 check (protocol_version in (1,2,3)),
+  protocol_version integer not null default 1 check (protocol_version in (1,2,3,4)),
   mutations jsonb not null check (jsonb_typeof(mutations) = 'array'),
   primary key (workspace_id, revision),
   unique (workspace_id, operation_id)
@@ -136,13 +136,16 @@ end $$;
 
 create function ff_private.kind_schema(p_kind text) returns jsonb
 language sql immutable set search_path = '' as $$
-  select '{"businessProfile":{"name":"string","phone":"string?","email":"string?","address":"string?","defaultInvoiceNote":"string?","defaultAppointmentDurationMinutes":"integer?","defaultInvoiceDueDays":"integer?","nextInvoiceNumber":"integer","currencyCode":"string"},"client":{"name":"string","phone":"string?","email":"string?","notes":"string?"},"barn":{"name":"string","address":"string?","contactNotes":"string?"},"service":{"name":"string","defaultAmountMinorUnits":"integer","currencyCode":"string","isArchived":"boolean"},"horse":{"name":"string","safetyNotes":"string?","appointmentIntervalWeeks":"integer","client":"uuid:client","currentBarn":"uuid:barn","defaultService":"uuid:service?"},"appointment":{"startDate":"date","notes":"string?","expectedDurationMinutes":"integer?","barn":"uuid:barn"},"appointmentHorse":{"appointment":"uuid:appointment","horse":"uuid:horse","plannedService":"uuid:service?"},"visit":{"startedAt":"date","completedAt":"date?","serviceLocationNameSnapshot":"string","serviceLocationAddressSnapshot":"string?","appointment":"uuid:appointment?","barn":"uuid:barn"},"visitHorse":{"outcomeRawValue":"string","workNotes":"string?","visit":"uuid:visit","horse":"uuid:horse"},"photograph":{"createdAt":"date","pixelWidth":"integer","pixelHeight":"integer","byteCount":"integer","visitHorse":"uuid:visitHorse"},"workItem":{"billingHoldID":"uuid?","serviceNameSnapshot":"string","amountMinorUnits":"integer","currencyCode":"string","service":"uuid:service?","visitHorse":"uuid:visitHorse"},"invoice":{"number":"integer","invoiceDate":"date","dueDate":"date?","note":"string?","statusRawValue":"string","clientNameSnapshot":"string","clientPhoneSnapshot":"string?","clientEmailSnapshot":"string?","businessNameSnapshot":"string","businessPhoneSnapshot":"string?","businessEmailSnapshot":"string?","businessAddressSnapshot":"string?","currencyCode":"string","client":"uuid:client?"},"invoiceVisit":{"visitDateSnapshot":"date","serviceLocationNameSnapshot":"string","serviceLocationAddressSnapshot":"string?","invoice":"uuid:invoice","sourceVisit":"uuid:visit?"},"invoiceLineItem":{"horseNameSnapshot":"string","serviceNameSnapshot":"string","amountMinorUnits":"integer","currencyCode":"string","invoiceVisit":"uuid:invoiceVisit","sourceWorkItem":"uuid:workItem?"},"payment":{"amountMinorUnits":"integer","currencyCode":"string","receivedAt":"date","methodRawValue":"string","sourceRawValue":"string","otherDescription":"string?","reference":"string?","note":"string?","invoice":"uuid:invoice"}}'::jsonb -> p_kind
+  select '{"businessProfile":{"name":"string","phone":"string?","email":"string?","address":"string?","defaultInvoiceNote":"string?","defaultAppointmentDurationMinutes":"integer?","defaultInvoiceDueDays":"integer?","nextInvoiceNumber":"integer","currencyCode":"string"},"client":{"name":"string","phone":"string?","email":"string?","notes":"string?"},"barn":{"name":"string","address":"string?","contactNotes":"string?"},"service":{"name":"string","defaultAmountMinorUnits":"integer","currencyCode":"string","isArchived":"boolean"},"horse":{"name":"string","safetyNotes":"string?","appointmentIntervalWeeks":"integer","client":"uuid:client","currentBarn":"uuid:barn","defaultService":"uuid:service?"},"appointment":{"startDate":"date","timeZoneIdentifier":"string?","notes":"string?","expectedDurationMinutes":"integer?","barn":"uuid:barn"},"appointmentHorse":{"appointment":"uuid:appointment","horse":"uuid:horse","plannedService":"uuid:service?"},"visit":{"startedAt":"date","completedAt":"date?","serviceLocationNameSnapshot":"string","serviceLocationAddressSnapshot":"string?","appointment":"uuid:appointment?","barn":"uuid:barn"},"visitHorse":{"outcomeRawValue":"string","workNotes":"string?","visit":"uuid:visit","horse":"uuid:horse"},"photograph":{"createdAt":"date","pixelWidth":"integer","pixelHeight":"integer","byteCount":"integer","visitHorse":"uuid:visitHorse"},"workItem":{"billingHoldID":"uuid?","serviceNameSnapshot":"string","amountMinorUnits":"integer","currencyCode":"string","service":"uuid:service?","visitHorse":"uuid:visitHorse"},"invoice":{"number":"integer","invoiceDate":"date","dueDate":"date?","note":"string?","statusRawValue":"string","clientNameSnapshot":"string","clientPhoneSnapshot":"string?","clientEmailSnapshot":"string?","businessNameSnapshot":"string","businessPhoneSnapshot":"string?","businessEmailSnapshot":"string?","businessAddressSnapshot":"string?","currencyCode":"string","client":"uuid:client?"},"invoiceVisit":{"visitDateSnapshot":"date","serviceLocationNameSnapshot":"string","serviceLocationAddressSnapshot":"string?","invoice":"uuid:invoice","sourceVisit":"uuid:visit?"},"invoiceLineItem":{"horseNameSnapshot":"string","serviceNameSnapshot":"string","amountMinorUnits":"integer","currencyCode":"string","invoiceVisit":"uuid:invoiceVisit","sourceWorkItem":"uuid:workItem?"},"payment":{"amountMinorUnits":"integer","currencyCode":"string","receivedAt":"date","methodRawValue":"string","sourceRawValue":"string","otherDescription":"string?","reference":"string?","note":"string?","invoice":"uuid:invoice"}}'::jsonb -> p_kind
 $$;
 create function ff_private.validate_fields(p_kind text, p_fields jsonb) returns void
 language plpgsql set search_path = '' as $$
 declare spec jsonb; key text; rule text; value jsonb; scalar text; optional boolean;
 begin
   spec := ff_private.kind_schema(p_kind);
+  if p_kind = 'appointment' and not (p_fields ? 'timeZoneIdentifier') then
+    spec := spec - 'timeZoneIdentifier';
+  end if;
   if p_kind = 'appointmentHorse' and not (p_fields ? 'plannedService') then
     spec := spec - 'plannedService';
   end if;
@@ -194,6 +197,9 @@ begin
     if key in ('name','clientNameSnapshot','businessNameSnapshot','serviceNameSnapshot',
                'horseNameSnapshot','serviceLocationNameSnapshot') and btrim(scalar) = '' then
       raise exception 'Required name is empty' using errcode = '22023';
+    end if;
+    if key = 'timeZoneIdentifier' and not exists (select 1 from pg_timezone_names where name = scalar) then
+      raise exception 'Invalid appointment time zone' using errcode = '22023';
     end if;
     if key = 'currencyCode' and scalar not in ('USD','TRY','GBP','EUR','CAD','AUD','NZD','ZAR') then
       raise exception 'Unsupported currency' using errcode = '22023';
@@ -505,7 +511,7 @@ declare actor uuid; workspace uuid; device uuid; operation uuid; fingerprint tex
         next_revision bigint; normalized jsonb := '[]'::jsonb;
         new_line_ids uuid[] := '{}'; constraint_name text; has_holds boolean;
 begin
-  if p_protocol is null or p_protocol not in (1,2,3) then
+  if p_protocol is null or p_protocol not in (1,2,3,4) then
     raise exception 'FF_PROTOCOL_UPGRADE_REQUIRED' using errcode = 'P0001';
   end if;
   if jsonb_typeof(p_batch) is distinct from 'object' or octet_length(p_batch::text) > 10485760
@@ -549,6 +555,9 @@ begin
   for mutation in select value from jsonb_array_elements(p_batch->'mutations') loop
     record_id := (mutation->>'id')::uuid;
     record_kind := mutation->>'kind';
+    if p_protocol < 4 and record_kind = 'appointment' and mutation->'record'->'fields' ? 'timeZoneIdentifier' then
+      raise exception 'FF_PROTOCOL_UPGRADE_REQUIRED' using errcode = 'P0001';
+    end if;
     expected := (mutation->>'expectedRevision')::bigint;
     record_value := mutation->'record';
     if record_id is null or record_kind is null or expected is null or expected < 0 then
@@ -616,7 +625,7 @@ begin
   select exists(select 1 from ff_private.records where workspace_id = workspace
     and kind = 'workItem' and fields->>'billingHoldID' is not null) into has_holds;
   update ff_private.workspaces set revision = next_revision,
-    minimum_sync_protocol = greatest(minimum_sync_protocol, case when p_protocol = 3 then 3 when has_holds then 2 else 1 end)
+    minimum_sync_protocol = greatest(minimum_sync_protocol, case when p_protocol >= 3 then p_protocol when has_holds then 2 else 1 end)
     where id = workspace;
   insert into ff_private.commits(workspace_id, revision, operation_id, request_hash, mutations, protocol_version)
     values(workspace, next_revision, operation, fingerprint, normalized, p_protocol);
@@ -662,7 +671,7 @@ begin
   perform ff_private.require_access(p_workspace);
   select * into w from ff_private.workspaces where id = p_workspace for share;
   perform ff_private.require_access(p_workspace);
-  if p_protocol is null or p_protocol not in (1,2,3) or p_protocol < w.minimum_sync_protocol then
+  if p_protocol is null or p_protocol not in (1,2,3,4) or p_protocol < w.minimum_sync_protocol then
     raise exception 'FF_PROTOCOL_UPGRADE_REQUIRED' using errcode = 'P0001';
   end if;
   if p_cursor is null or p_cursor < 0 or p_cursor > w.revision
@@ -866,6 +875,23 @@ language sql security invoker set search_path = '' as $$
   select ff_private.sync_pull_v3(p_workspace, p_cursor, p_limit)
 $$;
 
+create function ff_private.sync_push_v4(p_batch jsonb) returns jsonb
+language sql security definer set search_path = '' as $$
+  select ff_private.sync_push_versioned(p_batch, 4)
+$$;
+create function ff_private.sync_pull_v4(p_workspace uuid, p_cursor bigint, p_limit integer) returns jsonb
+language sql security definer set search_path = '' as $$
+  select ff_private.sync_pull_versioned(p_workspace, p_cursor, p_limit, 4)
+$$;
+create function public.ff_sync_push_v4(p_batch jsonb) returns jsonb
+language sql security invoker set search_path = '' as $$
+  select ff_private.sync_push_v4(p_batch)
+$$;
+create function public.ff_sync_pull_v4(p_workspace uuid, p_cursor bigint, p_limit integer) returns jsonb
+language sql security invoker set search_path = '' as $$
+  select ff_private.sync_pull_v4(p_workspace, p_cursor, p_limit)
+$$;
+
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
   values('farrierflow-photos', 'farrierflow-photos', false, 20971520, array['image/jpeg']);
 
@@ -918,4 +944,7 @@ grant execute on function public.ff_sync_bootstrap_v2(uuid), public.ff_sync_push
 grant execute on function ff_private.sync_push_v3(jsonb), ff_private.sync_pull_v3(uuid,bigint,integer) to authenticated;
 revoke all on function public.ff_sync_push_v3(jsonb), public.ff_sync_pull_v3(uuid,bigint,integer) from public, anon, authenticated;
 grant execute on function public.ff_sync_push_v3(jsonb), public.ff_sync_pull_v3(uuid,bigint,integer) to authenticated;
+revoke all on function public.ff_sync_push_v4(jsonb), public.ff_sync_pull_v4(uuid,bigint,integer) from public, anon, authenticated;
+grant execute on function public.ff_sync_push_v4(jsonb), public.ff_sync_pull_v4(uuid,bigint,integer) to authenticated;
+grant execute on function ff_private.sync_push_v4(jsonb), ff_private.sync_pull_v4(uuid,bigint,integer) to authenticated;
 commit;

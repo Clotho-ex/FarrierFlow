@@ -140,7 +140,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         }
         let toggle = app.buttons["visit-work-notes-toggle-Milo"]
         XCTAssertTrue(bringIntoView(toggle, in: app))
-        toggle.tap()
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let editor = app.descendants(matching: .any)["visit-work-notes-Milo"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 3))
         let note = "Gate code 1428. Front shoes checked; use the rear gate and keep the horse in the shaded aisle."
@@ -250,7 +250,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertFalse(historyText.contains("View Visit"))
         XCTAssertFalse(historyText.contains("Work Notes"))
         XCTAssertFalse(historyText.contains("Subtotal"))
-        history.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)).tap()
+        history.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         guard app.navigationBars["Visit"].waitForExistence(timeout: 3) else {
             XCTFail("Visit detail did not open")

@@ -54,7 +54,7 @@ struct InvoiceHistoryArchiveReader {
 
     private func journalData() throws -> Data? {
         let context = ModelContext(container)
-        let states = try context.fetch(FetchDescriptor<FarrierFlowSchemaV5.SyncState>())
+        let states = try context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>())
         guard states.count <= 1 else { throw SyncJournalStoreError.duplicateState }
         guard let state = states.first else { return nil }
         guard let data = state.journalData else {

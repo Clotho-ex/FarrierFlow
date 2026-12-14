@@ -66,19 +66,8 @@ struct SubscriptionView: View {
     private var standardSubscriptionList: some View {
         Form {
             Section {
-                VStack(alignment: .leading, spacing: SubscriptionLayout.rowGap) {
-                    VStack(alignment: .leading, spacing: SubscriptionLayout.subtitleGap) {
-                        Text("FarrierFlow Pro")
-                            .font(.headline)
-                        Text(
-                            "Choose Pro to support ongoing development. Every app feature remains free to use."
-                        )
-                    }
-                    Text("No subscription is required. Cancel Pro anytime and keep using the full app.")
-                        .font(.footnote)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
-                .padding(.vertical, 4)
+                Text("Support FarrierFlow’s development with an optional subscription. All features are free.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .listRowBackground(ColorTokens.surface)
 
@@ -95,8 +84,8 @@ struct SubscriptionView: View {
             } else if subscription.access == .unavailable {
                 Section {
                     standardAvailabilityMessage(
-                        title: "Subscription Status Unavailable",
-                        message: "FarrierFlow couldn’t verify your subscription. Try again."
+                        title: "We couldn’t check your subscription status",
+                        message: nil
                     )
                 }
                 .listRowBackground(ColorTokens.surface)
@@ -167,37 +156,15 @@ struct SubscriptionView: View {
             }
 
             Section {
-                VStack(spacing: SubscriptionLayout.contentGap) {
-                    Button {
-                        Task {
-                            await subscription.restorePurchases(
-                                analyticsClient: analyticsClient
-                            )
-                        }
-                    } label: {
-                        standardBorderedActionLabel(
-                            "Restore Purchases",
-                            systemImage: "arrow.clockwise"
-                        )
-                    }
-                    .farrierFlowBorderedAction()
-                    .disabled(subscription.operation != .idle)
-                    .accessibilityIdentifier("subscription-restore")
-
-                    if showsManageSubscriptionButton {
-                        Button {
-                            presentsManageSubscriptions = true
-                        } label: {
-                            standardBorderedActionLabel(
-                                "Manage Subscription",
-                                systemImage: "creditcard"
-                            )
-                        }
-                        .farrierFlowBorderedAction()
-                        .accessibilityIdentifier("subscription-manage")
-                    }
+                Button("Restore Purchases", systemImage: "arrow.clockwise") {
+                    Task { await subscription.restorePurchases(analyticsClient: analyticsClient) }
                 }
-                .padding(.vertical, 4)
+                .disabled(subscription.operation != .idle)
+                .accessibilityIdentifier("subscription-restore")
+                if showsManageSubscriptionButton {
+                    Button("Manage Subscription", systemImage: "creditcard") { presentsManageSubscriptions = true }
+                        .accessibilityIdentifier("subscription-manage")
+                }
             }
             .listRowBackground(ColorTokens.surface)
 
@@ -233,59 +200,18 @@ struct SubscriptionView: View {
 
     private func standardAvailabilityMessage(
         title: LocalizedStringKey,
-        message: LocalizedStringKey
+        message: LocalizedStringKey?
     ) -> some View {
-        VStack(alignment: .leading, spacing: SubscriptionLayout.contentGap) {
-            HStack(alignment: .top, spacing: SubscriptionLayout.contentGap) {
-                Image(systemName: "wifi.exclamationmark")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .frame(
-                        width: SubscriptionLayout.symbolSide,
-                        height: SubscriptionLayout.symbolSide
-                    )
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: SubscriptionLayout.subtitleGap) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(ColorTokens.textPrimary)
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            Button {
+        VStack(alignment: .leading, spacing: SubscriptionLayout.rowGap) {
+            Text(title).font(.headline)
+            if let message { Text(message).font(.subheadline).foregroundStyle(ColorTokens.textSecondary) }
+            Button("Try Again", systemImage: "arrow.clockwise") {
                 Task { await subscription.refresh() }
-            } label: {
-                standardBorderedActionLabel(
-                    "Retry",
-                    systemImage: "arrow.clockwise"
-                )
             }
-            .farrierFlowBorderedAction()
+            .frame(minHeight: SpacingTokens.minimumTouchTarget)
             .accessibilityIdentifier("subscription-retry")
         }
-        .padding(.vertical, 4)
-    }
-
-    private func standardBorderedActionLabel(
-        _ title: LocalizedStringKey,
-        systemImage: String
-    ) -> some View {
-        HStack(spacing: SubscriptionLayout.rowGap) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .frame(
-                    width: SubscriptionLayout.symbolSide,
-                    height: SubscriptionLayout.symbolSide
-                )
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.body.weight(.semibold))
-        }
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, SpacingTokens.tight)
     }
 
     private func standardLinkLabel(_ title: LocalizedStringKey) -> some View {

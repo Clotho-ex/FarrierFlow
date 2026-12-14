@@ -50,7 +50,7 @@ final class SyncInvoiceRecoveryModel {
         var deletedPhotoIDs: Set<UUID> = []
         var page: SyncPullPage
         repeat {
-            page = try await transport.pull(workspaceID: journal.workspaceID, cursor: cursor, protocolVersion: .deletion)
+            page = try await transport.pull(workspaceID: journal.workspaceID, cursor: cursor, protocolVersion: .appointmentTimeZones)
             try check(accountID, generation: generation)
             guard page.workspaceID == journal.workspaceID else { throw SyncJournalError.accountMismatch }
             for transaction in page.transactions {

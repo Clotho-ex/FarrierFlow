@@ -9,6 +9,8 @@ nonisolated struct FarrierSharingAccess: Sendable {
 
 @MainActor @Observable
 final class ClientSharingModel {
+    enum Readiness { case checking, backupUnavailable, setupRequired, syncing, retry, ready }
+    private(set) var readiness = Readiness.checking
     struct HorseChoice: Identifiable { let id: UUID; let name: String }
     private(set) var clientName = ""
     private(set) var horses: [HorseChoice] = []
@@ -22,6 +24,16 @@ final class ClientSharingModel {
     private var clientSyncID: UUID?
     private var epoch = UUID()
     var current: FarrierClientConnection? { connections.first { $0.status == "connected" || $0.status == "pending" } }
+    var statusTitle: LocalizedStringResource {
+        switch readiness {
+        case .checking: "Checking Sharing…"
+        case .backupUnavailable, .retry: "Sharing unavailable"
+        case .setupRequired: "Sharing off"
+        case .syncing: "Syncing records…"
+        case .ready:
+            current?.status == "connected" ? "Sharing on" : current?.status == "pending" ? "Invitation Pending" : "Sharing off"
+        }
+    }
 
     func load(_ id: PersistentIdentifier, in container: ModelContainer, backup: BackupSyncModel?) async {
         guard !busy else { return }
@@ -50,12 +62,30 @@ final class ClientSharingModel {
             else { publications = [] }
             guard epoch == generation else { return }
             available = true
+            readiness = .ready
             message = nil
         } catch {
             guard epoch == generation else { return }
             available = false
-            message = error as? ClientSharingError == .syncRequired ? String(localized: "Connect free Backup & Sync and wait for your records to finish syncing before sharing.") :
-                String(localized: "Client sharing is unavailable. Try again later.")
+            connections = []
+            publications = []
+            if backup?.isAvailable != true {
+                readiness = .backupUnavailable
+                message = String(localized: "Backup & Sync is unavailable. Your records remain on this iPhone.")
+            } else if error as? ClientSharingError == .syncRequired, backup?.accountState != .connected {
+                readiness = .setupRequired
+                message = String(localized: "Set up free Backup & Sync to share records privately with this client.")
+            } else if error as? ClientSharingError == .syncRequired,
+                      let state = backup?.runtime?.state,
+                      [.pending, .syncingRecords, .syncingPhotos].contains(state) {
+                readiness = .syncing
+                message = String(localized: "Your records are syncing. Sharing will update automatically when they’re ready.")
+            } else {
+                readiness = .retry
+                message = error as? ClientSharingError == .syncRequired
+                    ? String(localized: "Review Backup & Sync before sharing records.")
+                    : String(localized: "Client sharing is unavailable. Try again later.")
+            }
         }
     }
     func invite(backup: BackupSyncModel?) async {

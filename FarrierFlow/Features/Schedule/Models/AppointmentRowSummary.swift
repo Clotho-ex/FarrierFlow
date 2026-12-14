@@ -22,8 +22,10 @@ struct AppointmentRowSummary {
     let horseDetail: String
     let plannedServices: String?
     let state: State
+    let timeZoneIdentifier: String?
 
     init(appointment: Appointment, reviewBoundary: Date? = nil) {
+        timeZoneIdentifier = appointment.timeZoneIdentifier
         barnName = appointment.barn?.name ?? String(localized: "Service location unavailable")
         state = appointment.visit.map {
             $0.completedAt == nil ? .inProgress : .completed

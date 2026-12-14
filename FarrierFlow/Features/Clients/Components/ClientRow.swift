@@ -28,6 +28,8 @@ struct ClientRow: View {
                 .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text("Open \(client.name), \(String(localized: "\(client.horseCount) horses"))"))
+            .accessibilityHint("Opens the client record")
             .accessibilityIdentifier("client-row-\(client.name)")
 
             HStack(spacing: SpacingTokens.compact) {
@@ -38,14 +40,6 @@ struct ClientRow: View {
                     )
                         .accessibilityLabel(Text("Call \(client.name)"))
                         .accessibilityIdentifier("client-call-\(client.name)")
-                }
-                if let email = client.email, let url = ClientContactURL.email(email) {
-                    contactButton(
-                        url: url, systemImage: "envelope.fill",
-                        foreground: ColorTokens.textPrimary, background: ColorTokens.noteSurface
-                    )
-                        .accessibilityLabel(Text("Email \(client.name)"))
-                        .accessibilityIdentifier("client-email-\(client.name)")
                 }
             }
         }

@@ -30,6 +30,7 @@ nonisolated struct ClientVisitSummarySource: Hashable {
         let id: PersistentIdentifier
         let startDate: Date
         let location: String
+        var timeZoneIdentifier: String? = nil
     }
     struct Photo: Hashable, Identifiable {
         let id: UUID
@@ -98,7 +99,7 @@ nonisolated struct ClientVisitSummarySource: Hashable {
                 guard let barn = booking.barn, let location = TextNormalization.optional(barn.name) else {
                     throw VisitSummaryError.unavailable
                 }
-                next = Booking(id: booking.persistentModelID, startDate: booking.startDate, location: location)
+                next = Booking(id: booking.persistentModelID, startDate: booking.startDate, location: location, timeZoneIdentifier: booking.timeZoneIdentifier)
             } else { next = nil }
             return Horse(id: result.id, horseID: result.horseID, clientID: client.persistentModelID,
                          name: result.horseName, wasServiced: result.outcome == .serviced,

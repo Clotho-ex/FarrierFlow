@@ -57,6 +57,8 @@ try {
   for (const name of ['solo_sync', 'deletion_worker']) {
     await client.query(await readFile(`${root}/supabase/schemas/${name}.sql`, 'utf8'));
   }
+  // Exercise the reviewable time-zone rollout artifact as well as the declarative schema.
+  await client.query(await readFile(`${root}/supabase/updates/appointment_time_zones.sql`, 'utf8'));
   async function catalog() {
     const functions=(await client.query(`select n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')' as id,
       pg_get_functiondef(p.oid) as definition, p.proacl::text as privileges from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -74,6 +76,22 @@ try {
   const after=await catalog();
   for(const previous of catalogBefore.functions) assert.deepEqual(after.functions.find((item)=>item.id===previous.id),previous);
   for(const previous of catalogBefore.policies) assert.deepEqual(after.policies.find((item)=>item.schemaname===previous.schemaname && item.tablename===previous.tablename && item.policyname===previous.policyname),previous);
+  // Recreate the two legacy projections, then verify the incremental upgrade matches
+  // a fresh sharing schema without changing existing function privileges or policies.
+  for (const name of ['checked_next', 'client_feed']) {
+    const current = after.functions.find((item) => item.id.startsWith(`ff_shared_private.${name}(`));
+    assert.ok(current);
+    const legacy = current.definition
+      .replace(", 'timeZoneIdentifier', next_fields ->> 'timeZoneIdentifier'", '')
+      .replace(",'timeZoneIdentifier',next_fields->>'timeZoneIdentifier'", '')
+      .replace(", 'timeZoneIdentifier', a.fields ->> 'timeZoneIdentifier'", '')
+      .replace(",'timeZoneIdentifier',a.fields->>'timeZoneIdentifier'", '');
+    assert.notEqual(legacy, current.definition);
+    await client.query(legacy);
+  }
+  await client.query(await readFile(`${root}/supabase/updates/appointment_time_zones.sql`, 'utf8'));
+  assert.deepEqual(await catalog(), after);
+  console.log('Incremental time-zone upgrade matches fresh sharing projections and preserves permissions.');
   await writeFile(`${root}/output/client-companion/catalog-additions.json`,JSON.stringify({
     functions:after.functions.filter((item)=>!catalogBefore.functions.some((old)=>old.id===item.id)),
     policies:after.policies.filter((item)=>!catalogBefore.policies.some((old)=>old.schemaname===item.schemaname && old.tablename===item.tablename && old.policyname===item.policyname))
@@ -81,9 +99,10 @@ try {
   console.log('Catalog comparison: existing backup/deletion functions and policies are unchanged.');
   assert.equal((await client.query('select public.ff_sharing_capabilities() as value')).rows[0].value.ready,false);
   await client.query('update ff_shared_private.deployment_state set ready=true');
-  for (const name of ['deletion_worker_contract','user_controlled_deletion_contract']) {
+  for (const name of ['deletion_worker_contract','user_controlled_deletion_contract','appointment_time_zone_contract']) {
     await client.query(await readFile(`${root}/supabase/tests/${name}.sql`, 'utf8'));
   }
+  console.log('Appointment time-zone SQL contract and deployment update passed.');
   await client.query(await readFile(`${root}/supabase/tests/client_sharing_contract.sql`, 'utf8'));
   await client.query(await readFile(`${root}/supabase/tests/client_publication_contract.sql`, 'utf8'));
   console.log('Client sharing and publication SQL/RLS contracts passed.');

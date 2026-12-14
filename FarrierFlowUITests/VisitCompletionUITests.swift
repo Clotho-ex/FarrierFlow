@@ -671,27 +671,36 @@ final class VisitCompletionUITests: XCTestCase {
     @MainActor
     private func bringIntoView(
         _ element: XCUIElement,
-        in app: XCUIApplication
+        in app: XCUIApplication,
+        towardTop: Bool = false
     ) -> Bool {
-        let visibleFrame = app.frame.insetBy(dx: 0, dy: 100)
-        for _ in 0..<8 {
-            if element.exists,
-               element.isHittable,
-               visibleFrame.contains(
-                   CGPoint(x: element.frame.midX, y: element.frame.midY)
-               ) {
-                return true
+        for _ in 0..<12 {
+            let top = app.navigationBars.allElementsBoundByIndex.filter(\.isHittable)
+                .map { $0.frame.maxY }.max() ?? app.frame.minY + 100
+            var bottom = app.frame.maxY - 12
+            let tabBar = app.tabBars.firstMatch
+            if tabBar.exists && tabBar.isHittable { bottom = min(bottom, tabBar.frame.minY) }
+            let footer = app.otherElements["visit-footer"].firstMatch
+            if footer.exists && footer.frame.minY > top { bottom = min(bottom, footer.frame.minY) }
+            let keyboard = app.keyboards.firstMatch
+            if keyboard.exists && keyboard.frame.minY > top { bottom = min(bottom, keyboard.frame.minY) }
+            if element.exists, element.isHittable,
+               element.frame.midY > top + 8, element.frame.midY < bottom - 8 { return true }
+            let offset = element.exists
+                ? (top + bottom) / 2 - element.frame.midY
+                : (towardTop ? 1 : -1) * (bottom - top) * 0.45
+            let distance = min(max(abs(offset), 20), (bottom - top) * 0.45)
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let middle = (top + bottom) / 2
+            let upper = origin.withOffset(CGVector(dx: 18, dy: middle - distance / 2))
+            let lower = origin.withOffset(CGVector(dx: 18, dy: middle + distance / 2))
+            if offset > 0 {
+                upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.2)
+            } else {
+                lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.2)
             }
-            scrollFormSlowly(
-                in: app,
-                upward: !(element.exists && element.frame.midY < visibleFrame.minY)
-            )
         }
-        return element.exists
-            && element.isHittable
-            && visibleFrame.contains(
-                CGPoint(x: element.frame.midX, y: element.frame.midY)
-            )
+        return false
     }
 
     @MainActor
@@ -1044,6 +1053,7 @@ final class VisitCompletionUITests: XCTestCase {
                 || app.buttons["visit-resume-action"].waitForExistence(timeout: 2)
                 || app.buttons["visit-view-action"].waitForExistence(timeout: 2)
                 || app.buttons["visit-save-progress"].waitForExistence(timeout: 2)
+                || (app.navigationBars["Visit"].exists && app.buttons["visit-close"].exists)
             {
                 return true
             }
@@ -1097,11 +1107,12 @@ final class VisitCompletionUITests: XCTestCase {
 
     @MainActor
     private func expandHorse(_ horseName: String, in app: XCUIApplication) {
-        let outcome = app.buttons["visit-outcome-\(horseName)"]
-        if !outcome.exists {
-            let header = app.buttons["visit-horse-toggle-\(horseName)"]
-            tapAfterBringingIntoView(header, in: app)
+        let header = app.buttons["visit-horse-toggle-\(horseName)"]
+        guard bringIntoView(header, in: app) || bringIntoView(header, in: app, towardTop: true) else {
+            XCTFail("Expected the horse header to become visible: \(horseName)")
+            return
         }
+        if header.value as? String == "Collapsed" { header.tap() }
     }
 
     @MainActor
@@ -1271,6 +1282,7 @@ final class VisitCompletionUITests: XCTestCase {
         app.buttons["visit-start-action"].exists
             || app.buttons["visit-resume-action"].exists
             || app.buttons["visit-view-action"].exists
+            || (app.navigationBars["Visit"].exists && app.buttons["visit-close"].exists)
     }
 
     @MainActor

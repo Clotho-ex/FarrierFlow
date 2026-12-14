@@ -19,28 +19,17 @@ struct BarnDetailView: View {
         Group {
             if let barn = model.barn {
                 List {
-                    Section {
-                        VStack(
-                            alignment: .leading,
-                            spacing: SpacingTokens.tight
-                        ) {
-                            Text(barn.name)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(ColorTokens.textPrimary)
-                                .accessibilityAddTraits(.isHeader)
+                    if barn.address != nil || barn.contactNotes != nil {
+                        Section {
                             if let address = barn.address {
-                                ServiceLocationAddress(address: address)
-                                    .font(Typography.recordMetadata)
-                                    .foregroundStyle(ColorTokens.textSecondary)
+                                ServiceLocationAddress(address: address, title: "Directions")
+                            }
+                            if let contactNotes = barn.contactNotes {
+                                RecordDetailField("Contact Notes") { Text(verbatim: contactNotes) }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if let contactNotes = barn.contactNotes {
-                            LabeledContent("Contact Notes", value: contactNotes)
-                        }
+                        .listRowBackground(ColorTokens.surface)
                     }
-                    .listRowBackground(ColorTokens.surface)
 
                     Section {
                         if barn.horses.isEmpty {
@@ -79,18 +68,12 @@ struct BarnDetailView: View {
                     .custom(SpacingTokens.recordSection)
                 )
                 .farrierFlowScrollBackground()
-                .navigationTitle("Service Location")
+                .navigationTitle(barn.name)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {
                     if subscription.allowsMutations {
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu {
-                                Button(
-                                    "Add Existing Horse",
-                                    systemImage: "arrow.right"
-                                ) {
-                                    showsExistingHorsePicker = true
-                                }
                                 Button("Edit", systemImage: "pencil") {
                                     showsEditor = true
                                 }
@@ -161,9 +144,10 @@ struct BarnDetailView: View {
     @ViewBuilder
     private var addHorseButton: some View {
         if subscription.allowsMutations {
-            Button("Add Horse", systemImage: "plus") {
-                showsHorseEditor = true
-            }
+            Menu {
+                Button("New Horse", systemImage: "plus") { showsHorseEditor = true }
+                Button("Move Horse Here", systemImage: "arrow.right") { showsExistingHorsePicker = true }
+            } label: { Label("Add Horse", systemImage: "plus") }
             .font(.subheadline.weight(.semibold))
             .frame(minHeight: SpacingTokens.minimumTouchTarget)
         }

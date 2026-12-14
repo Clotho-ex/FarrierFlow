@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppointmentRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
     let startDate: Date
     let summary: AppointmentRowSummary
     var isInReview = false
@@ -11,7 +12,15 @@ struct AppointmentRow: View {
             headerLayout {
                 Text(startDate, format: .dateTime.hour().minute())
                     .font(.title2.weight(.semibold))
-                if !hidesReviewStatus {
+                    .accessibilityLabel(Text(verbatim: startDate.formatted(Date.FormatStyle(
+                        date: isInReview ? .abbreviated : .omitted,
+                        time: .shortened, locale: locale, timeZone: appointmentTimeZone
+                    ))))
+                if let identifier = summary.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != .current {
+                    Text(verbatim: zone.abbreviation(for: startDate) ?? identifier)
+                        .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                }
+                if summary.state != .scheduled && !hidesReviewStatus {
                     if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
                     Text(summary.state.title)
                         .font(Typography.recordMetadata)
@@ -31,19 +40,10 @@ struct AppointmentRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let services = summary.plannedServices {
-                Divider()
-                headerLayout {
-                    Text("Planned Services")
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
-                    Text(verbatim: services)
-                        .foregroundStyle(ColorTokens.textPrimary)
-                        .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(Typography.recordMetadata)
+                Text(verbatim: services)
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, SpacingTokens.tight)
@@ -54,6 +54,11 @@ struct AppointmentRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(hidesReviewStatus ? Text(summary.state.title) : Text(""))
         .accessibilityIdentifier("appointment-row-\(summary.barnName)")
+        .environment(\.timeZone, appointmentTimeZone)
+    }
+
+    private var appointmentTimeZone: TimeZone {
+        summary.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
     }
 
     private var hidesReviewStatus: Bool {

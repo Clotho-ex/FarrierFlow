@@ -97,6 +97,7 @@ struct NextAppointmentAssistantView: View {
                         ),
                         displayedComponents: [.date, .hourAndMinute]
                     )
+                    .environment(\.timeZone, model.appointmentTimeZone)
                     if !projection.hasFollowUpSuggestion {
                         Text("No selected Horse has a follow-up suggestion. Choose any available start.")
                             .font(.footnote)
@@ -115,6 +116,7 @@ struct NextAppointmentAssistantView: View {
                 .listRowBackground(ColorTokens.surface)
             }
             .farrierFlowScrollBackground()
+            .environment(\.timeZone, model.appointmentTimeZone)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ColorTokens.background)

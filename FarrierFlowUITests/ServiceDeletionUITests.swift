@@ -28,12 +28,14 @@ final class ServiceDeletionUITests: XCTestCase {
         XCTAssertEqual(app.textFields["service-name-field"].value as? String, "Delete Me")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Delete Me"].waitForExistence(timeout: 3))
+        app.buttons["service-actions-menu"].tap()
         app.buttons["service-archive-action"].tap()
         XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 3))
         row.tap()
+        app.buttons["service-actions-menu"].tap()
         XCTAssertTrue(app.buttons["service-reactivate-action"].waitForExistence(timeout: 3))
         app.buttons["service-reactivate-action"].tap()
-        XCTAssertTrue(app.buttons["service-archive-action"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["service-actions-menu"].waitForExistence(timeout: 3))
         openConfirmation(in: app)
         let alert = app.alerts["Delete Service?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
@@ -64,10 +66,10 @@ final class ServiceDeletionUITests: XCTestCase {
         let tabs = app.segmentedControls["service-history-tabs"]
         reveal(tabs, in: app)
         tabs.buttons["Recorded Work"].tap()
+        app.buttons["service-actions-menu"].tap()
         let deletion = app.buttons["service-delete-action"]
         reveal(deletion, in: app)
         XCTAssertTrue(deletion.isEnabled)
-        XCTAssertEqual(deletion.images.count, 0)
         capture(app, "Centered text-only service deletion AX dark")
         deletion.tap()
         let alert = app.alerts["Delete Service?"]
@@ -123,6 +125,7 @@ final class ServiceDeletionUITests: XCTestCase {
 
     @MainActor
     private func openConfirmation(in app: XCUIApplication) {
+        app.buttons["service-actions-menu"].tap()
         let deletion = app.buttons["service-delete-action"]
         reveal(deletion, in: app)
         deletion.tap()

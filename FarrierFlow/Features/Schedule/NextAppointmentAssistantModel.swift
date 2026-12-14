@@ -12,6 +12,7 @@ final class NextAppointmentAssistantModel {
 
     private let visitID: PersistentIdentifier
     private var projectionCalendar: Calendar?
+    var appointmentTimeZone: TimeZone { projectionCalendar?.timeZone ?? .current }
 
     private(set) var loadState: NextAppointmentAssistantLoadState = .loading
     private(set) var projection: NextAppointmentAssistantProjection?
@@ -36,6 +37,11 @@ final class NextAppointmentAssistantModel {
                 visitID: visitID,
                 in: context
             )
+            var calendar = calendar
+            if let identifier = source.appointment?.timeZoneIdentifier, let zone = TimeZone(identifier: identifier) {
+                calendar.timeZone = zone
+            }
+            projectionCalendar = calendar
             let options = try source.visitHorses.map { visitHorse in
                 try makeOption(
                     for: visitHorse,
@@ -133,7 +139,7 @@ final class NextAppointmentAssistantModel {
             startDate: projection.proposedStart,
             hasFollowUpSuggestion: projection.options.contains {
                 $0.isSelected && $0.suggestedStart != nil
-            }
+            }, timeZoneIdentifier: projectionCalendar?.timeZone.identifier
         )
     }
 

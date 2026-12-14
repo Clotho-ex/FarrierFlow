@@ -31,7 +31,8 @@ final class HorseDeletionUITests: XCTestCase {
         reveal(horse, in: app)
         guard horse.exists else { return }
         horse.tap()
-        app.buttons["Delete"].tap()
+        app.buttons["horse-actions-menu"].tap()
+        app.buttons["Delete Horse"].tap()
         let confirm = app.buttons["horse-delete-confirmation"].firstMatch
         guard confirm.waitForExistence(timeout: 3) else {
             XCTFail("Horse deletion must use a native alert")
@@ -44,13 +45,14 @@ final class HorseDeletionUITests: XCTestCase {
         XCTAssertFalse(confirm.exists)
         XCTAssertTrue(app.buttons["Edit"].exists)
 
-        app.buttons["Delete"].tap()
+        app.buttons["horse-actions-menu"].tap()
+        app.buttons["Delete Horse"].tap()
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         XCTAssertTrue(app.alerts["Delete Horse?"].exists)
         XCTAssertFalse(app.scrollViews["horse-delete-sheet"].exists)
         reveal(confirm, in: app)
         confirm.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Invoice Client"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["horse-row-Milo"].exists)
         let invoice = app.buttons["client-invoice-0001"]
         reveal(invoice, in: app)

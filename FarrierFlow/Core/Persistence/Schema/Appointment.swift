@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-extension FarrierFlowSchemaV5 {
+extension FarrierFlowSchemaV6 {
     @Model
     final class Appointment: SyncRecordIdentifying {
         private(set) var syncID: UUID?
@@ -11,6 +11,7 @@ extension FarrierFlowSchemaV5 {
         }
 
         var startDate: Date
+        var timeZoneIdentifier: String?
         var notes: String?
         var expectedDurationMinutes: Int?
         var barn: Barn?
@@ -29,11 +30,13 @@ extension FarrierFlowSchemaV5 {
             syncID: UUID = UUID(),
             startDate: Date,
             notes: String? = nil,
+            timeZoneIdentifier: String? = TimeZone.current.identifier,
             expectedDurationMinutes: Int? = nil,
             barn: Barn
         ) {
             self.syncID = syncID
             self.startDate = startDate
+            self.timeZoneIdentifier = timeZoneIdentifier
             self.notes = notes
             self.expectedDurationMinutes = expectedDurationMinutes
             self.barn = barn

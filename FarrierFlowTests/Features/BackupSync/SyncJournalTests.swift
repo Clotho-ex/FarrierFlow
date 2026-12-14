@@ -8,7 +8,7 @@ struct SyncJournalTests {
     func legacyPendingContractSurvivesUpgradeWithoutChangingBatch() throws {
         var journal = makeJournal()
         let batch = try #require(try journal.stage([record("Before")]))
-        #expect(journal.pendingProtocol == .deletion)
+        #expect(journal.pendingProtocol == .appointmentTimeZones)
         var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any])
         json.removeValue(forKey: "pendingProtocolVersion")
         var legacy = try JSONDecoder().decode(SyncJournal.self, from: JSONSerialization.data(withJSONObject: json))
@@ -17,7 +17,7 @@ struct SyncJournalTests {
         #expect(legacy.pendingProtocol == .legacy)
         try legacy.acknowledge(operationID: batch.operationID, revision: 1)
         _ = try legacy.stage([record("After")])
-        #expect(legacy.pendingProtocol == .deletion)
+        #expect(legacy.pendingProtocol == .appointmentTimeZones)
     }
     private let recordID = UUID()
     private let accountID = UUID()

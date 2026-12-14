@@ -192,7 +192,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         app.buttons["invoice-delete-action"].tap()
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Invoice Client"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["client-invoice-0001"].exists)
         app.buttons["horse-row-Milo"].tap()
         let history = app.buttons["horse-history-visit-Milo"].firstMatch
@@ -258,7 +258,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         let row = app.buttons["client-row-Invoice Client"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Invoice Client"].waitForExistence(timeout: 5))
     }
 
     @MainActor

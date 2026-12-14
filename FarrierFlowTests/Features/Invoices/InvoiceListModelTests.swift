@@ -7,6 +7,34 @@ import Testing
 @MainActor
 struct InvoiceListModelTests {
     @Test
+    func emptyListOffersClientsWithEligibleCompletedWorkOnly() throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let context = container.mainContext
+        let client = Client(name: "Ready Client")
+        let barn = Barn(name: "North Field")
+        let horse = Horse(name: "Milo", client: client, currentBarn: barn)
+        context.insert(client); context.insert(barn); context.insert(horse)
+        client.horses = [horse]; barn.horses = [horse]
+        let model = InvoiceListModel()
+        try DomainGraphValidator.save(context)
+        model.load(in: context)
+        #expect(model.summaries.isEmpty && model.readyClients.isEmpty)
+        let service = ModelFixtures.makeService(in: context)
+        let visit = try completedVisit(horse: horse, barn: barn, service: service, startedAt: 100, in: context)
+        try DomainGraphValidator.save(context)
+        model.load(in: context)
+        #expect(model.summaries.isEmpty)
+        #expect(model.readyClients.map(\.id) == [client.persistentModelID])
+        let profile = ModelFixtures.makeBusinessProfile(nextInvoiceNumber: 2, in: context)
+        let invoice = ModelFixtures.makeInvoice(number: 1, client: client, businessProfile: profile, in: context)
+        let group = ModelFixtures.makeInvoiceVisit(invoice: invoice, sourceVisit: visit, in: context)
+        _ = try ModelFixtures.makeInvoiceLineItem(invoiceVisit: group, sourceWorkItem: workItem(in: visit), in: context)
+        try DomainGraphValidator.save(context)
+        model.load(in: context)
+        #expect(model.summaries.count == 1 && model.readyClients.isEmpty)
+    }
+
+    @Test
     func summariesUseSnapshotsAndDescendingInvoiceNumbers() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext

@@ -6,6 +6,7 @@ struct AppointmentDetail: Equatable {
     struct Horse: Equatable, Identifiable {
         let id: PersistentIdentifier
         let name: String?
+        let clientID: PersistentIdentifier?
         let clientName: String?
         let clientPhone: String?
         let safetyNotes: String?
@@ -19,6 +20,7 @@ struct AppointmentDetail: Equatable {
 
     let id: PersistentIdentifier
     let startDate: Date
+    let timeZoneIdentifier: String?
     let barnName: String?
     let barnAddress: String?
     let barnContactNotes: String?
@@ -27,8 +29,15 @@ struct AppointmentDetail: Equatable {
     let horses: [Horse]
     let visit: Visit?
 
+    var sharedClientName: String? {
+        guard let first = horses.first, let clientID = first.clientID,
+              horses.allSatisfy({ $0.clientID == clientID }) else { return nil }
+        return first.clientName
+    }
+
     init(appointment: Appointment) {
         id = appointment.persistentModelID
+        timeZoneIdentifier = appointment.timeZoneIdentifier
         startDate = appointment.startDate
         barnName = appointment.barn?.name
         barnAddress = appointment.barn?.address
@@ -40,6 +49,7 @@ struct AppointmentDetail: Equatable {
             return Horse(
                 id: membership.persistentModelID,
                 name: horse?.name,
+                clientID: horse?.client?.persistentModelID,
                 clientName: horse?.client?.name,
                 clientPhone: horse?.client?.phone,
                 safetyNotes: horse?.safetyNotes,

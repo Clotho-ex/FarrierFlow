@@ -2,6 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct InvoiceListView: View {
+    @Environment(\.selectedAppTab) private var selectedAppTab
+    @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
@@ -29,7 +31,7 @@ struct InvoiceListView: View {
         .farrierFlowScreenBackground()
         .toolbarTitleDisplayMode(.inline)
         .navigationTitle(filter == .unpaid ? Text("Unpaid Invoices") : Text("Invoices"))
-        .searchable(text: $searchText, prompt: "Client or invoice number")
+        .modifier(InvoiceSearchModifier(searchText: $searchText, isVisible: !model.summaries.isEmpty))
         .sheet(isPresented: $showsHistory) {
             InvoiceHistorySheet(container: context.container).dynamicTypeSize(dynamicTypeSize)
         }
@@ -39,7 +41,8 @@ struct InvoiceListView: View {
         .onAppear(perform: reload)
         .onReceive(
             ModelSaveChanges.publisher(in: context.container, entities: [
-                "Invoice", "InvoiceVisit", "InvoiceLineItem", "Payment"
+                "Invoice", "InvoiceVisit", "InvoiceLineItem", "Payment",
+                "Visit", "VisitHorse", "WorkItem", "Horse", "Client"
             ])
         ) {
             reload()
@@ -62,7 +65,25 @@ struct InvoiceListView: View {
                 if filter == .unpaid {
                     Text("You have no unpaid invoices.")
                 } else {
-                    Text("Create an invoice from a client after recording completed work.")
+                    if model.readyClients.isEmpty {
+                        Text("Complete a visit to create your first invoice.")
+                    } else {
+                        Text("Your completed work is ready to invoice. Choose a client.")
+                    }
+                }
+            } actions: {
+                if filter == .all, subscription.allowsMutations {
+                    if model.readyClients.isEmpty {
+                        Button("Open Schedule", systemImage: "calendar") { selectedAppTab?.wrappedValue = .schedule }
+                            .accessibilityIdentifier("invoice-empty-open-schedule")
+                    } else {
+                        ForEach(model.readyClients) { client in
+                            NavigationLink(value: InvoiceRoute.create(client.id)) {
+                                Text("Create Invoice for \(client.name)")
+                            }
+                            .accessibilityIdentifier("invoice-empty-create-\(client.name)")
+                        }
+                    }
                 }
             }
         } else {
@@ -112,5 +133,14 @@ struct InvoiceListView: View {
             hasLocalHistory = true
             model.alert = FeatureAlert(title: InvoiceHistoryCopy.title, message: InvoiceHistoryCopy.failure)
         }
+    }
+}
+
+private struct InvoiceSearchModifier: ViewModifier {
+    @Binding var searchText: String
+    let isVisible: Bool
+    func body(content: Content) -> some View {
+        if isVisible { content.searchable(text: $searchText, prompt: "Client or invoice number") }
+        else { content }
     }
 }

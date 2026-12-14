@@ -38,9 +38,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         let history = app.descendants(matching: .any)["horse-history-visit-Milo"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 3))
         history.tap()
-        let hoofPhotos = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Photos")
-        ).firstMatch
+        let hoofPhotos = app.buttons["visit-result-photographs-Milo"]
         XCTAssertTrue(bringIntoView(hoofPhotos, in: app))
         hoofPhotos.tap()
         let thumbnail = app.buttons["Photo 1 of 1"]

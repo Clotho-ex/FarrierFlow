@@ -36,7 +36,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(longRow.label.contains("0 horses"))
         capture(app, name: "Clients — Dark, standard text")
         arthur.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Arthur Morgan"].waitForExistence(timeout: 3))
     }
 
     @MainActor
@@ -51,7 +51,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(row.label.contains("3 horses"))
         capture(app, name: "Clients — Dark, largest accessibility text")
         row.tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars[longName].waitForExistence(timeout: 3))
     }
 
     @MainActor
@@ -63,7 +63,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         }
         editSeededClient(name: "John Doe", email: "example@gmail.com", in: app)
         app.buttons["client-row-John Doe"].tap()
-        XCTAssertTrue(app.navigationBars["Client"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["John Doe"].waitForExistence(timeout: 3))
         capture(app, name: "Client profile — Light")
         XCTAssertTrue(app.staticTexts["Contact"].exists)
         XCTAssertFalse(app.staticTexts["Client profile"].exists)
@@ -160,7 +160,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(phone.isEnabled)
         XCTAssertTrue(phone.label.contains("555-0100"))
         XCTAssertNotEqual(phone.elementType, .link)
-        XCTAssertNotEqual(phone.elementType, .button)
+        XCTAssertEqual(phone.elementType, .button)
         XCTAssertGreaterThanOrEqual(phone.frame.height, 44)
         if !largestText {
             XCTAssertLessThan(phone.frame.height, 100, "A short phone number must retain a compact row.")
@@ -174,14 +174,14 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(phone.waitForExistence(timeout: 3))
         XCTAssertTrue(phone.label.filter(\.isNumber).contains("13625849"), phone.label)
         XCTAssertNotEqual(phone.elementType, .link)
-        XCTAssertNotEqual(phone.elementType, .button)
+        XCTAssertEqual(phone.elementType, .button)
         for _ in 0..<8 where !email.exists {
             app.collectionViews.firstMatch.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(email.exists)
         XCTAssertTrue(email.label.contains(address))
         XCTAssertNotEqual(email.elementType, .link)
-        XCTAssertNotEqual(email.elementType, .button)
+        XCTAssertEqual(email.elementType, .button)
     }
 
     @MainActor
@@ -212,7 +212,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         let row = app.buttons["client-row-Next Appointment Client"]
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()
-        app.navigationBars["Client"].buttons["Actions"].tap()
+        app.navigationBars["Next Appointment Client"].buttons["Actions"].tap()
         app.buttons["Edit"].tap()
         fillName(name, in: app)
         fillPhone(in: app)

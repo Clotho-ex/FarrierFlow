@@ -43,6 +43,7 @@ nonisolated struct SharedAppointment: Codable, Identifiable, Hashable, Sendable 
     let connectionID: UUID
     let appointmentID: UUID
     let startDate: Double
+    var timeZoneIdentifier: String? = nil
     let location: String?
     let horseIDs: [UUID]
     var id: String { "\(connectionID)/\(appointmentID)" }
@@ -51,6 +52,7 @@ nonisolated struct SharedAppointment: Codable, Identifiable, Hashable, Sendable 
 nonisolated struct SharedBooking: Codable, Hashable, Sendable {
     let appointmentID: UUID
     let startDate: Double
+    var timeZoneIdentifier: String? = nil
     let location: String?
 }
 nonisolated struct SharedPhoto: Codable, Identifiable, Hashable, Sendable {
@@ -123,7 +125,7 @@ nonisolated struct SharedClientFeed: Codable, Sendable {
               Set(horses.map(\.id)).count == horses.count,
               Set(appointments.map(\.id)).count == appointments.count, updatedAt.isFinite,
               horses.allSatisfy({ connections.contains($0.connectionID) && $0.summaryCount >= 0 }),
-              appointments.allSatisfy({ appointment in appointment.startDate.isFinite && connections.contains(appointment.connectionID) && !appointment.horseIDs.isEmpty &&
+              appointments.allSatisfy({ appointment in appointment.startDate.isFinite && (appointment.timeZoneIdentifier.map { TimeZone(identifier: $0) != nil } ?? true) && connections.contains(appointment.connectionID) && !appointment.horseIDs.isEmpty &&
                   appointment.horseIDs.allSatisfy { id in horses.contains { $0.connectionID == appointment.connectionID && $0.horseID == id } } }) else {
             throw ClientSharingError.invalidResponse
         }
@@ -134,7 +136,7 @@ nonisolated extension SharedVisitSummary {
     func validate() throws {
         guard startedAt.isFinite, !horses.isEmpty, horses.count <= 50, Set(horses.map(\.id)).count == horses.count,
               horses.allSatisfy({ $0.photos.count <= 100 && $0.services.count <= 5000 && ($0.note?.utf8.count ?? 0) <= 65536 &&
-                  $0.photos.allSatisfy(\.isValid) && ($0.nextAppointment?.startDate.isFinite ?? true) }) else {
+                  $0.photos.allSatisfy(\.isValid) && ($0.nextAppointment?.startDate.isFinite ?? true) && ($0.nextAppointment?.timeZoneIdentifier.map { TimeZone(identifier: $0) != nil } ?? true) }) else {
             throw ClientSharingError.invalidResponse
         }
     }
