@@ -268,22 +268,8 @@ struct VisitDetailView: View {
                 completedAt: detail.completedAt
             )
             if detail.isCorrectionLocked {
-                HStack(alignment: .top, spacing: SpacingTokens.compact) {
-                    Image(systemName: "info.circle")
-                        .font(.body)
-                        .foregroundStyle(ColorTokens.brandActionText)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                        Text("This visit has invoiced work.")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ColorTokens.textPrimary)
-                        Text("Corrections do not change saved invoices.")
-                            .font(.footnote)
-                            .foregroundStyle(ColorTokens.textSecondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
+                StatusNotice(title: Text("This visit has invoiced work."),
+                             message: Text("Corrections do not change saved invoices."), tone: .information)
                 .accessibilityIdentifier("visit-invoice-warning")
             }
         }

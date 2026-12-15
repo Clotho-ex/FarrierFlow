@@ -85,59 +85,118 @@ nonisolated struct SharedPhotoDerivative: Sendable {
 
 @MainActor @Observable
 final class SharedVisitPublicationModel {
+    enum Availability: Equatable {
+        case checking, backupUnavailable, setupRequired, syncing, backupAttention, serviceUnavailable
+        case clientDisconnected, invitationPending, horsesNotShared, connectionNeedsReview, reviewChoices, retry, ready
+    }
+
+    private(set) var availability = Availability.checking
     private(set) var destination: FarrierClientConnection?
     private(set) var clientName = ""
     private(set) var busy = false
     private(set) var published = false
     private(set) var needsReview = false
     private(set) var message: String?
+    var replacesEarlierVersion: Bool { (reviewedVersion ?? 0) > 0 }
     @ObservationIgnored private var input: SharedPublicationInput?
     @ObservationIgnored private var derivatives: [UUID: SharedPhotoDerivative] = [:]
     @ObservationIgnored private var stage: SharedPublicationStage?
     @ObservationIgnored private var operationID = UUID()
     @ObservationIgnored private var reviewedVersion: Int64?
+    @ObservationIgnored private var loadID = UUID()
+    @ObservationIgnored private var isPublishing = false
 
     func load(_ request: VisitSummaryRequest, in container: ModelContainer, backup: BackupSyncModel?) async {
-        guard !busy else { return }
+        guard !isPublishing, !published, !needsReview, input == nil else { return }
+        let generation = UUID()
+        loadID = generation
         busy = true
-        defer { busy = false }
+        availability = .checking
+        destination = nil
+        reviewedVersion = nil
+        message = nil
+        clientName = request.source.clients.first { request.selection.recipient == .client($0.id) }?.name ?? ""
+        defer { if loadID == generation { busy = false } }
         do {
+            let context = ModelContext(container)
             guard case .client(let id) = request.selection.recipient,
-                  let client = try ModelContext(container).existingModel(Client.self, for: id), let syncID = client.syncID,
-                  let backup else { throw ClientSharingError.syncRequired }
+                  let client = try context.existingModel(Client.self, for: id) else { throw ClientSharingError.changed }
             clientName = client.name
+            guard let backup else { throw ClientSharingError.syncRequired }
             let access = try backup.sharingAccess()
+            guard let syncID = client.syncID else { throw ClientSharingError.syncRequired }
             guard try await access.transport.capabilities().isSupported else { throw ClientSharingError.unavailable }
+            try Task.checkCancellation()
+            guard loadID == generation else { return }
             let connections = try await access.transport.connections(workspace: access.journal.workspaceID, client: syncID)
             try Task.checkCancellation()
+            guard loadID == generation else { return }
+            let connected = connections.filter { $0.status == "connected" }
+            guard !connected.isEmpty else {
+                availability = connections.contains { $0.status == "pending" } ? .invitationPending : .clientDisconnected
+                return
+            }
             let selected = try request.selectedHorses().map { choice -> UUID in
-                guard let horse = try ModelContext(container).existingModel(Horse.self, for: choice.horseID), let id = horse.syncID else {
+                guard let horse = try context.existingModel(Horse.self, for: choice.horseID) else {
                     throw ClientSharingError.changed
                 }
+                guard let id = horse.syncID else { throw ClientSharingError.syncRequired }
                 return id
             }
-            let matches = connections.filter { $0.status == "connected" && Set(selected).isSubset(of: Set($0.horseIDs)) }
-            guard matches.count == 1 else { throw ClientSharingError.invalidInvitation }
+            let selectedIDs = Set(selected)
+            let matches = connected.filter { selectedIDs.isSubset(of: Set($0.horseIDs)) }
+            guard matches.count == 1 else {
+                availability = matches.isEmpty ? .horsesNotShared : .connectionNeedsReview
+                return
+            }
             guard let matched = matches.first,
-                  let visit = try ModelContext(container).existingModel(Visit.self, for: request.source.visitID), let visitID = visit.syncID else {
+                  let visit = try context.existingModel(Visit.self, for: request.source.visitID) else {
                 throw ClientSharingError.changed
             }
+            guard let visitID = visit.syncID else { throw ClientSharingError.syncRequired }
             let state = try await access.transport.publicationState(connection: matched.id, visit: visitID)
             try Task.checkCancellation()
-            _ = try backup.sharingAccess()
+            guard loadID == generation else { return }
+            let current = try backup.sharingAccess()
+            guard current.journal.workspaceID == access.journal.workspaceID,
+                  current.journal.accountID == access.journal.accountID else { throw ClientSharingError.syncRequired }
             reviewedVersion = state.version
             destination = matched
-            message = nil
+            availability = .ready
         } catch {
-            destination = nil
-            message = String(localized: "Connect this client and share the selected horses from Client Sharing, then finish syncing and try again.")
+            guard loadID == generation, !Task.isCancelled, !(error is CancellationError) else { return }
+            availability = Self.availability(for: error, backup: backup)
         }
+    }
+
+    private static func availability(for error: Error, backup: BackupSyncModel?) -> Availability {
+        if error as? ClientSharingError == .syncRequired {
+            guard let backup, backup.isAvailable else { return .backupUnavailable }
+            switch backup.accountState {
+            case .localOnly: return .setupRequired
+            case .working: return .checking
+            case .waitingForConnection, .needsMatchingAccount, .failed, .signedOutWithUnconfirmedRevocation:
+                return .backupAttention
+            case .connected: break
+            }
+            if let state = backup.runtime?.state, [.pending, .syncingRecords, .syncingPhotos].contains(state) {
+                return .syncing
+            }
+            return .backupAttention
+        }
+        if error as? ClientSharingError == .changed || error is VisitSummaryError { return .reviewChoices }
+        let code = (error as? PostgrestError)?.code
+        if error as? ClientSharingError == .unavailable || code == "PGRST202" || code == "42883" {
+            return .serviceUnavailable
+        }
+        return .retry
     }
     func publish(_ request: VisitSummaryRequest, in container: ModelContainer, library: PhotographLibrary,
                  backup: BackupSyncModel?, now: Date, locale: Locale) async {
         guard !busy, !published, !needsReview, let reviewedVersion, let destination, let backup else { return }
         busy = true
-        defer { busy = false }
+        isPublishing = true
+        defer { busy = false; isPublishing = false }
         do {
             try request.checkCurrent(in: container, library: library, now: now, locale: locale)
             let access = try backup.sharingAccess()

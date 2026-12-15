@@ -66,8 +66,13 @@ final class ClientCompanionUITests: XCTestCase {
         defer { app.terminate() }
         let join = app.buttons["client-join"]
         XCTAssertTrue(join.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["No Shared Records Yet"].exists)
+        XCTAssertTrue(join.isHittable)
+        XCTAssertGreaterThanOrEqual(join.frame.height, 44)
+        XCTAssertGreaterThan(join.frame.width, app.frame.width * 0.80)
         XCTAssertFalse(app.staticTexts["Next Appointment"].exists)
-        join.tap()
+        let joinTarget = join.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        joinTarget.press(forDuration: 0.1)
         let field = app.secureTextFields["client-invitation-code"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let submit = app.navigationBars["Invitation"].buttons["Join"]
@@ -76,7 +81,11 @@ final class ClientCompanionUITests: XCTestCase {
         field.typeText("FF-00000000-0000-4000-8000-000000000001." + String(repeating: "b", count: 64))
         submit.tap()
         XCTAssertTrue(app.staticTexts["This invitation is invalid, expired or already used. Ask your farrier for a new one."].waitForExistence(timeout: 5))
-        app.buttons["client-clear-invitation"].tap()
+        app.navigationBars["Invitation"].buttons["Cancel"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(join.isHittable)
+        joinTarget.press(forDuration: 0.1)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("FF-00000000-0000-4000-8000-000000000001." + String(repeating: "a", count: 64))
         submit.tap()
@@ -176,28 +185,11 @@ final class ClientCompanionUITests: XCTestCase {
     @MainActor func testFarrierPublishesReviewedSummaryToConnectedClient() {
         let app = launch("farrier")
         defer { app.terminate() }
-        XCTAssertTrue(app.tabBars.buttons["Schedule"].waitForExistence(timeout: 15))
-        app.selectFarrierFlowTab("Schedule")
-        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
-        completed.press(forDuration: 0.1)
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
-        let row = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@",
-                                                   "appointment-row-North Field", "Completed")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5)); row.press(forDuration: 0.1)
-        let visit = app.buttons["visit-view-action"]
-        XCTAssertTrue(visit.waitForExistence(timeout: 5)); visit.press(forDuration: 0.1)
-        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
-        let summary = app.buttons["visit-summary-action"]
-        reveal(summary, in: app); summary.tap()
-        let recipient = app.buttons["visit-summary-recipient"]
-        XCTAssertTrue(recipient.waitForExistence(timeout: 5)); recipient.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Alex Carter")).firstMatch.tap()
-        app.buttons["visit-summary-preview"].tap()
+        openSummaryPreview(in: app)
         let publish = app.buttons["summary-publish-open"]
         XCTAssertTrue(publish.waitForExistence(timeout: 10))
-        // The identifier covers the preview footer, including its bottom safe area.
-        publish.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).press(forDuration: 0.1)
+        capture("Structured visit summary PDF preview")
+        publish.tap()
         let confirm = app.buttons["summary-publish-confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
@@ -214,6 +206,79 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["summary-publish-success"].waitForExistence(timeout: 10))
         XCTAssertFalse(confirm.exists)
         capture("Publication confirmed after server finalization")
+    }
+
+    @MainActor func testDisconnectedClientShowsSharingDetailsAndInvitationPath() {
+        let app = launch("farrier-invite")
+        defer { app.terminate() }
+        openSummaryPreview(in: app)
+        let details = app.buttons["summary-sharing-details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["visit-summary-share"].isEnabled)
+        XCTAssertFalse(app.buttons["summary-publish-open"].exists)
+        let status = app.descendants(matching: .any)["summary-sharing-status"].firstMatch
+        XCTAssertTrue(status.label.contains("Client not connected"))
+        capture("Preview explains why publishing to this client is unavailable")
+        details.tap()
+        XCTAssertTrue(app.navigationBars["Review Sharing"].waitForExistence(timeout: 5))
+        let openSharing = app.buttons["summary-open-client-sharing"]
+        XCTAssertTrue(openSharing.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.label.contains("Client not connected"))
+        XCTAssertFalse(app.buttons["summary-sharing-retry"].exists)
+        XCTAssertFalse(app.buttons["summary-publish-confirm"].exists)
+        capture("Review Sharing gives the client invitation path")
+        openSharing.tap()
+        XCTAssertTrue(app.navigationBars["Client Sharing"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sharing-create-invitation"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testReviewSharingRetryChecksTheConnectionAgain() {
+        let app = launch("farrier-review-retry")
+        defer { app.terminate() }
+        openSummaryPreview(in: app)
+        let publish = app.buttons["summary-publish-open"]
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
+        publish.tap()
+
+        let retry = app.buttons["summary-sharing-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        let confirm = app.buttons["summary-publish-confirm"]
+        XCTAssertFalse(confirm.exists)
+        retry.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(retry.exists)
+    }
+
+    @MainActor private func openSummaryPreview(in app: XCUIApplication) {
+        XCTAssertTrue(app.tabBars.buttons["Schedule"].waitForExistence(timeout: 15))
+        app.selectFarrierFlowTab("Schedule")
+        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+        completed.press(forDuration: 0.1)
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
+        let row = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@",
+                                                   "appointment-row-North Field", "Completed")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5)); row.press(forDuration: 0.1)
+        let visit = app.buttons["visit-view-action"]
+        XCTAssertTrue(visit.waitForExistence(timeout: 5)); visit.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        let summary = app.buttons["visit-summary-action"]
+        reveal(summary, in: app); summary.tap()
+        let recipient = app.buttons.matching(identifier: "visit-summary-recipient").firstMatch
+        XCTAssertTrue(recipient.waitForExistence(timeout: 5)); recipient.tap()
+        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Alex Carter")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.press(forDuration: 0.1)
+        let chosen = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Alex Carter", "Alex Carter"),
+            object: recipient
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 5), .completed, app.debugDescription)
+        let preview = app.navigationBars["Visit Summary"].buttons["visit-summary-preview"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: preview)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, app.debugDescription)
+        preview.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Preview"].waitForExistence(timeout: 5))
     }
     @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<12 {

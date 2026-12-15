@@ -146,11 +146,7 @@ struct PhotographCollectionView: View {
         } else if model.hasInitialLoadFailure {
             unavailableContent
         } else if model.items.isEmpty {
-            ContentUnavailableView(
-                "No Photos",
-                systemImage: "photo.on.rectangle",
-                description: Text("Add a photo with the camera or photo library.")
-            )
+            emptyPhotos
         } else {
             VStack(spacing: 0) {
                 if model.loadState == .failed {
@@ -192,16 +188,48 @@ struct PhotographCollectionView: View {
         }
     }
 
-    private var unavailableContent: some View {
-        ContentUnavailableView {
-            Label("Photos Unavailable", systemImage: "exclamationmark.triangle")
-        } description: {
-            loadFailureMessage
-        } actions: {
-            Button("Retry") {
-                model.load()
+    private var emptyPhotos: some View {
+        let canAdd = subscription.allowsMutations && model.canAdd
+        let cameraAvailable = canAdd && cameraCanBeOffered
+        let description: Text? = canAdd
+            ? (cameraAvailable ? Text("Add a photo with the camera or photo library.") : Text("Add a photo from your photo library."))
+            : nil
+
+        return List {
+            RecordEmptyStateRow("No Photos", description: description) {
+                if cameraAvailable {
+                    addPhotoMenu(identifier: "photograph-empty-add-action") {
+                        Label("Add Photo", systemImage: "plus")
+                            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                    }
+                    .farrierFlowPrimaryAction()
+                    .controlSize(.large)
+                } else if canAdd {
+                    Button { showsPhotoPicker = true } label: {
+                        Label("Photo Library", systemImage: "photo.on.rectangle")
+                            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                    }
+                    .farrierFlowPrimaryAction()
+                    .controlSize(.large)
+                    .accessibilityIdentifier("photograph-empty-add-action")
+                }
             }
         }
+        .farrierFlowScrollBackground()
+    }
+
+    private var unavailableContent: some View {
+        List {
+            RecordEmptyStateRow("Photos Unavailable", description: loadFailureMessage) {
+                Button { model.load() } label: {
+                    Label("Retry", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                }
+                .farrierFlowPrimaryAction()
+                .controlSize(.large)
+            }
+        }
+        .farrierFlowScrollBackground()
     }
 
     private var refreshFailure: some View {
@@ -222,8 +250,7 @@ struct PhotographCollectionView: View {
         .background(.bar)
     }
 
-    @ViewBuilder
-    private var loadFailureMessage: some View {
+    private var loadFailureMessage: Text {
         if let loadFailure = model.loadFailure {
             Text(loadFailure.message)
         } else {
@@ -232,6 +259,12 @@ struct PhotographCollectionView: View {
     }
 
     private var addMenu: some View {
+        addPhotoMenu(identifier: "photograph-add-menu") {
+            Label("Add Photo", systemImage: "plus")
+        }
+    }
+
+    private func addPhotoMenu<MenuLabel: View>(identifier: String, @ViewBuilder label: () -> MenuLabel) -> some View {
         Menu {
             Button {
                 requestCamera()
@@ -244,11 +277,9 @@ struct PhotographCollectionView: View {
             } label: {
                 Label("Photo Library", systemImage: "photo.on.rectangle")
             }
-        } label: {
-            Label("Add Photo", systemImage: "plus")
-        }
+        } label: { label() }
         .disabled(!model.canAdd)
-        .accessibilityIdentifier("photograph-add-menu")
+        .accessibilityIdentifier(identifier)
         .accessibilityValue(addMenuAccessibilityValue)
     }
 
@@ -297,6 +328,10 @@ struct PhotographCollectionView: View {
         }
         #endif
         return UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+
+    private var cameraCanBeOffered: Bool {
+        cameraIsAvailable && [.authorized, .notDetermined].contains(AVCaptureDevice.authorizationStatus(for: .video))
     }
 
     private func showCameraPermissionError() {

@@ -166,14 +166,7 @@ final class BlockedMutationUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["No upcoming appointments"].waitForExistence(timeout: 3)
         )
-        XCTAssertTrue(
-            app.staticTexts["Use + to schedule work."].exists
-        )
-        XCTAssertEqual(
-            app.buttons.matching(identifier: "Schedule Appointment").count,
-            1,
-            "The empty Schedule should expose only the toolbar creation action."
-        )
+        XCTAssertTrue(app.buttons["schedule-empty-create"].isHittable)
     }
 
     @MainActor

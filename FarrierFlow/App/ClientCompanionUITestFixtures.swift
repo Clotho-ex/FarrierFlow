@@ -31,7 +31,8 @@ import UIKit
         let records = try SyncGraphCodec.capture(in: ModelContext(container))
         var journal = SyncJournal(accountID: UUID(), workspaceID: UUID(), deviceID: UUID())
         while let batch = try journal.stage(records) { try journal.acknowledge(operationID: batch.operationID, revision: journal.cursor + 1) }
-        let transport = try ClientCompanionFixtureTransport(records: records, ownerConnected: mode != "farrier-invite")
+        let transport = try ClientCompanionFixtureTransport(records: records, ownerConnected: mode != "farrier-invite",
+            failReviewCheck: mode == "farrier-review-retry")
         return FarrierSharingAccess(journal: journal, transport: transport)
     }
 }
@@ -47,6 +48,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     let connection = UUID(), secondConnection = UUID(), horse = UUID(), secondHorse = UUID(), appointment = UUID(), visit = UUID()
     let revision = UUID(), assetID = UUID(), workspace = UUID()
     var ownerConnected: Bool
+    var capabilityFailures = 0
     var ownerInvitation: [UUID]?
     var empty: Bool
     let bytes: Data
@@ -62,6 +64,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var stageConflict = false
     var finalizeConflict = false
     var publicationVersion: Int64 = 0
+    private var publicationChecksUntilFailure: Int?
     var stagedOperation: UUID?
     var stageCalls = 0
     var verifiedCount = 0
@@ -71,8 +74,9 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var delaysPhoto = false
     var photoDelay: CheckedContinuation<Void, Never>?
     var photoWasCancelled = false
-    init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true) throws {
+    init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true, failReviewCheck: Bool = false) throws {
         self.empty = empty; self.records = records; self.ownerConnected = ownerConnected
+        self.publicationChecksUntilFailure = failReviewCheck ? 1 : nil
         // A synthetic hoof-care image generated entirely in the isolated test process.
         bytes = try MainActor.assumeIsolated {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
@@ -94,7 +98,14 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     func setHistoryCount(_ value: Int) { historyCount = value }
     func setPhotoDelay(_ value: Bool) { delaysPhoto = value }
     func releasePhoto() { delaysPhoto = false; photoDelay?.resume(); photoDelay = nil }
-    func capabilities() async throws -> SharingCapabilities { .init(protocolVersion: 1, invitationLifetimeDays: 7, ready: true, deletionCleanupVersion: 1) }
+    func failNextCapabilityCheck() { capabilityFailures += 1 }
+    func capabilities() async throws -> SharingCapabilities {
+        if capabilityFailures > 0 {
+            capabilityFailures -= 1
+            throw URLError(.notConnectedToInternet)
+        }
+        return .init(protocolVersion: 1, invitationLifetimeDays: 7, ready: true, deletionCleanupVersion: 1)
+    }
     private func photoValue(index: Int = 0) -> SharedPhoto {
         let id = index == 0 ? assetID : extraAssets[index - 1]
         return .init(id: id, path: "\(workspace.uuidString.lowercased())/\(id.uuidString.lowercased()).jpg",
@@ -153,7 +164,13 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
         return .init(connectionID: connection, code: "FF-\(UUID().uuidString)." + String(repeating: "a", count: 64), expiresAt: Date().addingTimeInterval(604800).timeIntervalSince1970)
     }
     func revoke(_ connection: UUID) async throws { empty = true; ownerConnected = false; ownerInvitation = nil; revokeCount += 1 }
-    func publicationState(connection: UUID, visit: UUID) async throws -> SharedPublicationState { .init(version: publicationVersion) }
+    func publicationState(connection: UUID, visit: UUID) async throws -> SharedPublicationState {
+        if let remaining = publicationChecksUntilFailure {
+            publicationChecksUntilFailure = remaining > 0 ? remaining - 1 : nil
+            if remaining == 0 { throw URLError(.notConnectedToInternet) }
+        }
+        return .init(version: publicationVersion)
+    }
     func publications(_ connection: UUID) async throws -> [SharedPublicationListing] { [] }
     func unpublish(_ listing: SharedPublicationListing, connection: UUID) async throws {}
     func stage(_ input: SharedPublicationInput) async throws -> SharedPublicationStage {

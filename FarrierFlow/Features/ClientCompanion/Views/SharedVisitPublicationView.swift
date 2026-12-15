@@ -9,17 +9,25 @@ struct SharedVisitPublicationView: View {
     @Environment(\.locale) private var locale
     @Environment(PhotographLibrary.self) private var library
     let request: VisitSummaryRequest
+    @Binding var requiresFreshReview: Bool
     @State private var model = SharedVisitPublicationModel()
     @State private var attempt = 0
+    @State private var checkRevision = 0
 
     var body: some View {
         VStack(spacing: 0) {
             reviewContent
             reviewActions
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .farrierFlowScreenBackground()
         .navigationTitle("Review Sharing").navigationBarTitleDisplayMode(.inline)
-        .task { await loadDestination() }
+        .toolbar(.hidden, for: .tabBar)
+        .task(id: checkRevision) { await loadDestination() }
+        .onChange(of: backup?.accountState) { _, _ in checkRevision += 1 }
+        .onChange(of: backup?.runtime?.state) { _, _ in checkRevision += 1 }
+        .onChange(of: model.needsReview || model.availability == .reviewChoices) { _, needsReview in
+            if needsReview { requiresFreshReview = true }
+        }
         .task(id: attempt) {
             guard attempt > 0 else { return }
             await model.publish(request, in: context.container, library: library, backup: backup, now: clock.now(), locale: locale)
@@ -29,6 +37,15 @@ struct SharedVisitPublicationView: View {
 
     private var reviewContent: some View {
         List {
+            if model.availability == .checking {
+                ProgressView("Checking Sharing…")
+            } else if model.availability != .ready {
+                Section {
+                    SharingAvailabilityNotice(availability: model.availability)
+                    availabilityAction
+                }
+                .listRowBackground(Color.clear)
+            }
             Section {
                 ForEach(request.source.horses.filter { request.selection.visitHorseIDs.contains($0.id) }) { horse in
                     includedContent(for: horse)
@@ -52,33 +69,63 @@ struct SharedVisitPublicationView: View {
                     .font(.headline).foregroundStyle(ColorTokens.success)
                     .accessibilityIdentifier("summary-publish-success")
             }
-            if let message = model.message {
-                Text(message).foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
+            if model.availability == .ready, model.replacesEarlierVersion, !model.published {
+                StatusNotice(title: Text("Replacing a shared summary"),
+                             message: Text("Replaces any earlier version."), tone: .information)
+                    .listRowBackground(Color.clear)
             }
-            if model.busy { ProgressView(attempt == 0 ? "Checking Access…" : "Publishing…") }
+            if let message = model.message {
+                StatusNotice(title: Text(model.needsReview ? "Review Choices" : model.published ? "Photo Cleanup" : "Publishing Interrupted"),
+                             message: Text(verbatim: message), tone: .warning)
+                    .listRowBackground(Color.clear)
+            }
+            if model.busy, model.availability == .ready { ProgressView("Publishing…") }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .farrierFlowScrollBackground()
+    }
+
+    @ViewBuilder private var availabilityAction: some View {
+        switch model.availability {
+        case .setupRequired, .backupAttention:
+            NavigationLink {
+                BackupSyncView()
+            } label: {
+                Label(model.availability == .setupRequired ? "Set Up Backup & Sync" : "Open Backup & Sync", systemImage: "icloud")
+            }
+            .navigationLinkIndicatorVisibility(.visible)
+        case .clientDisconnected, .invitationPending, .horsesNotShared, .connectionNeedsReview:
+            if case .client(let clientID) = request.selection.recipient {
+                NavigationLink {
+                    ClientSharingView(clientID: clientID)
+                } label: {
+                    Label("Open Client Sharing", systemImage: "person.crop.circle.badge.checkmark")
+                }
+                .navigationLinkIndicatorVisibility(.visible)
+                .accessibilityIdentifier("summary-open-client-sharing")
+            }
+        case .retry:
+            Button("Try Again") { checkRevision += 1 }
+                .accessibilityIdentifier("summary-sharing-retry")
+        case .reviewChoices:
+            Button("Back to Preview") { dismiss() }
+        case .checking, .syncing, .backupUnavailable, .serviceUnavailable, .ready:
+            EmptyView()
+        }
     }
 
     @ViewBuilder private var reviewActions: some View {
-        if !model.published, !model.busy, model.destination != nil || model.message != nil {
+        if !model.published, !model.busy, model.availability == .ready {
             VStack(spacing: 6) {
                 if model.needsReview {
-                    Button("Review Choices") { dismiss() }
-                } else if model.destination != nil {
-                    Text("Replaces any earlier version.")
-                        .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Back to Preview") { dismiss() }
+                } else {
                     Button { attempt += 1 } label: {
                         Text(attempt > 0 ? "Retry" : "Publish")
                             .frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .controlSize(.regular)
                     .accessibilityIdentifier("summary-publish-confirm")
-                } else if model.message != nil {
-                    Button("Retry") { Task { await loadDestination() } }
                 }
             }
             .farrierFlowPrimaryAction()
@@ -115,5 +162,44 @@ struct SharedVisitPublicationView: View {
 
     private func loadDestination() async {
         await model.load(request, in: context.container, backup: backup)
+    }
+}
+
+struct SharingAvailabilityNotice: View {
+    let availability: SharedVisitPublicationModel.Availability
+
+    var body: some View {
+        let (title, message, tone) = content
+        StatusNotice(title: Text(title), message: Text(message), tone: tone)
+            .accessibilityIdentifier("summary-sharing-status")
+    }
+
+    private var content: (LocalizedStringResource, LocalizedStringResource, StatusTone) {
+        switch availability {
+        case .backupUnavailable:
+            ("Publishing unavailable", "Backup & Sync is unavailable. Your records remain on this iPhone.", .warning)
+        case .setupRequired:
+            ("Backup & Sync is off", "Set up Backup & Sync to publish summaries privately.", .information)
+        case .syncing:
+            ("Syncing records…", "You can publish when Backup & Sync is up to date.", .information)
+        case .backupAttention:
+            ("Backup & Sync needs attention", "Open Backup & Sync to review the sync status.", .warning)
+        case .serviceUnavailable:
+            ("Publishing unavailable", "Client Sharing isn’t available right now. You can still share the PDF.", .warning)
+        case .clientDisconnected:
+            ("Client not connected", "Invite this client from Client Sharing before publishing.", .information)
+        case .invitationPending:
+            ("Invitation Pending", "This client needs to accept your invitation before you can publish.", .information)
+        case .horsesNotShared:
+            ("Horse access required", "Publishing requires the client to have access to every selected horse.", .information)
+        case .connectionNeedsReview:
+            ("Review Client Sharing", "More than one connection matches this summary. Review the client’s access before publishing.", .warning)
+        case .reviewChoices:
+            ("Review Choices", "The visit or client changed. Review your choices before publishing again.", .warning)
+        case .retry:
+            ("Couldn’t check sharing", "Check your connection and try again.", .warning)
+        case .checking, .ready:
+            ("Client Sharing", "Publish this summary to the client’s library.", .information)
+        }
     }
 }

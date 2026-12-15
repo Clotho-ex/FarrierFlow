@@ -23,10 +23,19 @@ struct ClientCompanionView: View {
                             }
                             if model.isConnected {
                                 if model.feed.horses.isEmpty {
-                                    ContentUnavailableView("No Shared Records Yet", systemImage: "tray",
-                                        description: Text("Ask your farrier for an invitation."))
-                                    Button("Join Farrier", systemImage: "person.badge.plus") { joins = true }
-                                        .accessibilityIdentifier("client-join")
+                                    if model.hasLoadedFeed {
+                                        RecordEmptyStateRow("No Shared Records Yet", description: Text("Ask your farrier for an invitation.")) {
+                                            Button { joins = true } label: {
+                                                Label("Join Farrier", systemImage: "person.badge.plus")
+                                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                            }
+                                            .farrierFlowPrimaryAction()
+                                            .controlSize(.large)
+                                            .accessibilityIdentifier("client-join")
+                                        }
+                                    } else if model.message == nil {
+                                        ProgressView("Loading Shared Records…")
+                                    }
                                 } else {
                                     Section {
                                         ForEach(model.feed.horses) { horse in

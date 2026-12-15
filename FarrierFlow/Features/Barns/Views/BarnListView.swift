@@ -22,17 +22,20 @@ struct BarnListView: View {
                     Button("Retry", action: reload)
                 }
             } else if model.barns.isEmpty {
-                ContentUnavailableView {
-                    Label("No Service Locations", systemImage: "mappin.and.ellipse")
-                } description: {
-                    Text("Add a barn, stable, or customer stop before assigning horses.")
-                } actions: {
-                    if subscription.allowsMutations {
-                        Button("Add Service Location", systemImage: "plus") {
-                            showsEditor = true
+                List {
+                    RecordEmptyStateRow("No Service Locations", description: subscription.allowsMutations ? Text("Add a barn, stable, or customer stop before assigning horses.") : nil) {
+                        if subscription.allowsMutations {
+                            Button { showsEditor = true } label: {
+                                Label("New Service Location", systemImage: "plus")
+                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                            }
+                            .farrierFlowPrimaryAction()
+                            .controlSize(.large)
+                            .accessibilityIdentifier("service-location-empty-add-action")
                         }
                     }
                 }
+                .farrierFlowScrollBackground()
             } else {
                 List {
                     Section {

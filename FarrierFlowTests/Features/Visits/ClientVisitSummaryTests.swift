@@ -282,6 +282,27 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
+    func pdfCentersTitleAndLabelsVisitContextBeforeEachHorse() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let request = try #require(model.request)
+        let content = try request.content(calendar: graph.calendar, locale: graph.locale)
+        let pdf = try #require(PDFDocument(data: VisitSummaryPDFRenderer().render(content, fileStore: graph.fileStore)))
+        let page = try #require(pdf.page(at: 0))
+        let title = try #require(pdf.findString("Visit Summary", withOptions: []).first)
+        #expect(abs(title.bounds(for: page).midX - page.bounds(for: .mediaBox).midX) < 3)
+
+        let text = try #require(page.string)
+        for label in ["Prepared by:", "Client: Alex Carter", "Visit date:", "Location:"] {
+            let metadata = try #require(text.range(of: label))
+            let horse = try #require(text.range(of: "Milo"))
+            #expect(metadata.lowerBound < horse.lowerBound)
+        }
+        #expect(text.contains("Work performed") && text.contains("Next Appointment"))
+    }
+
+    @Test
     func pdfPaginatesCompleteApprovedTextAndOnlySelectedPhotos() throws {
         let graph = try Graph()
         let model = graph.model()

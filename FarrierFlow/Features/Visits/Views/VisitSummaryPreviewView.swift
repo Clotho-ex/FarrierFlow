@@ -8,15 +8,23 @@ struct VisitSummaryPreviewView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
+    @Environment(\.backupSync) private var backup
     @Environment(PhotographLibrary.self) private var library
     let request: VisitSummaryRequest
     @State private var model = VisitSummaryPreviewModel()
+    @State private var publication = SharedVisitPublicationModel()
+    @State private var sharingCheckRevision = 0
     @State private var sharing: VisitSummaryDocument?
     @State private var preparationRevision = 0
     @State private var sharingFailed = false
     @State private var publishes = false
+    @State private var requiresFreshReview = false
 
     var body: some View {
+        sharingPresentation(for: previewContent)
+    }
+
+    private var previewContent: some View {
         Group {
             if model.isPreparing { ProgressView("Preparing Summary…") }
             else if let document = model.document {
@@ -40,6 +48,8 @@ struct VisitSummaryPreviewView: View {
         .farrierFlowScreenBackground()
         .navigationTitle("Preview")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(ColorTokens.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -53,12 +63,16 @@ struct VisitSummaryPreviewView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if case .client = request.selection.recipient, model.document != nil {
-                Button("Publish to Client", systemImage: "person.crop.circle.badge.checkmark") { publishes = true }
-                    .buttonStyle(.borderedProminent).padding().frame(maxWidth: .infinity).background(ColorTokens.surface)
-                    .accessibilityIdentifier("summary-publish-open")
+                sharingFooter
             }
         }
-        .navigationDestination(isPresented: $publishes) { [request] in SharedVisitPublicationView(request: request) }
+        .task(id: sharingCheckRevision) {
+            if case .client = request.selection.recipient {
+                await publication.load(request, in: context.container, backup: backup)
+            }
+        }
+        .onChange(of: backup?.accountState) { _, _ in sharingCheckRevision += 1 }
+        .onChange(of: backup?.runtime?.state) { _, _ in sharingCheckRevision += 1 }
         .task(id: preparationRevision) {
             if model.document == nil {
                 await model.prepare(request, in: context.container, library: library,
@@ -77,8 +91,72 @@ struct VisitSummaryPreviewView: View {
             }
         }
         .alert(item: $model.alert) { Alert(title: Text($0.title), message: Text($0.message)) }
-        .onChange(of: publishes) { _, value in if !value { preparationRevision += 1 } }
-        .onDisappear { if sharing == nil { model.clear() } }
+        .onChange(of: publishes) { _, value in
+            if !value {
+                model.clear()
+                preparationRevision += 1
+                sharingCheckRevision += 1
+            }
+        }
+        .onDisappear { if sharing == nil, !publishes { model.clear() } }
+    }
+
+    @ViewBuilder
+    private func sharingPresentation(for content: some View) -> some View {
+        if #available(iOS 26, *) {
+            content.navigationDestination(isPresented: $publishes) { [request, freshReview = $requiresFreshReview] in
+                SharedVisitPublicationView(request: request, requiresFreshReview: freshReview)
+            }
+        } else {
+            // A separate stack avoids iOS 18's layout loop when pushing from the PDF preview.
+            content.sheet(isPresented: $publishes) { [request, freshReview = $requiresFreshReview, presented = $publishes] in
+                NavigationStack {
+                    SharedVisitPublicationView(request: request, requiresFreshReview: freshReview)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close") { presented.wrappedValue = false }
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    private var sharingFooter: some View {
+        let availability = requiresFreshReview ? SharedVisitPublicationModel.Availability.reviewChoices : publication.availability
+        return VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            switch availability {
+            case .checking:
+                ProgressView("Checking Sharing…")
+                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+            case .ready:
+                Button { publishes = true } label: {
+                    Label("Publish to Client", systemImage: "person.crop.circle.badge.checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .farrierFlowPrimaryAction()
+                .controlSize(.large)
+                .accessibilityIdentifier("summary-publish-open")
+            case .backupUnavailable, .serviceUnavailable, .syncing:
+                SharingAvailabilityNotice(availability: availability)
+            case .reviewChoices:
+                SharingAvailabilityNotice(availability: availability)
+                Button { dismiss() } label: {
+                    Text("Review Choices").frame(maxWidth: .infinity)
+                }
+                .farrierFlowBorderedAction()
+            default:
+                SharingAvailabilityNotice(availability: availability)
+                Button { publishes = true } label: {
+                    Text("Sharing Details").frame(maxWidth: .infinity)
+                }
+                .farrierFlowBorderedAction()
+                .accessibilityIdentifier("summary-sharing-details")
+            }
+        }
+        .padding(.horizontal, SpacingTokens.standard)
+        .padding(.vertical, SpacingTokens.compact)
+        .background(ColorTokens.background)
     }
 }
 
@@ -93,7 +171,9 @@ private struct VisitSummaryPDFPreview: UIViewRepresentable {
         view.document = PDFDocument(url: url)
         return view
     }
-    func updateUIView(_ view: PDFView, context: Context) {}
+    func updateUIView(_ view: PDFView, context: Context) {
+        if view.document?.documentURL != url { view.document = PDFDocument(url: url) }
+    }
 }
 
 struct VisitSummaryShareSheet: UIViewControllerRepresentable {

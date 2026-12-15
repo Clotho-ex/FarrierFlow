@@ -12,56 +12,17 @@ struct ClientListView: View {
     @State private var searchText = ""
 
     var body: some View {
-        let matchingClients = model.clients.filter { $0.matchesSearch(searchText) }
         NavigationStack(path: $path) {
             Group {
-                if model.clients.isEmpty, model.loadState == .loading {
-                    ProgressView("Loading clients…")
-                } else if model.clients.isEmpty, model.loadState == .failed {
-                    ContentUnavailableView {
-                        Label("Couldn’t Load Clients", systemImage: "exclamationmark.circle")
-                    } description: {
-                        Text("FarrierFlow couldn’t load your clients.")
-                    } actions: {
-                        Button("Retry", action: reload)
-                    }
-                } else if model.clients.isEmpty {
-                    ContentUnavailableView {
-                        Label("No clients", systemImage: "person.2")
-                    } description: {
-                        Text("Add a client to begin keeping connected horse records.")
-                    } actions: {
-                        if subscription.allowsMutations {
-                            Button("Add Client", systemImage: "plus") {
-                                showsEditor = true
-                            }
-                        }
-                    }
-                } else if matchingClients.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
+                if model.clients.isEmpty {
+                    emptyDirectory
                 } else {
-                    List {
-                        Section {
-                            ForEach(
-                                matchingClients,
-                                id: \.id
-                            ) { client in
-                                ClientRow(client: client)
-                                .listRowBackground(ColorTokens.surface)
-                            }
-                        } header: {
-                            Text(clientCountLabel(matchingClients.count))
-                                .rollingStateText(value: matchingClients.count)
-                                .recordSectionHeading()
-                        }
-                    }
-                    .listSectionSpacing(.custom(SpacingTokens.related))
-                    .farrierFlowScrollBackground()
+                    searchableDirectory
+                        .searchable(text: $searchText, prompt: "Name, phone, or horse")
                 }
             }
             .farrierFlowScreenBackground()
             .navigationTitle("Clients")
-            .searchable(text: $searchText, prompt: "Name, phone, or horse")
             .toolbarTitleDisplayMode(
                 dynamicTypeSize.isAccessibilitySize ? .inline : .inlineLarge
             )
@@ -85,10 +46,67 @@ struct ClientListView: View {
                 reload()
             }
             .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in reload() }
+            .onChange(of: model.clients.isEmpty) { _, isEmpty in
+                if isEmpty { searchText = "" }
+            }
             .alert(item: $model.alert) {
                 Alert(title: Text($0.title), message: Text($0.message),
                     primaryButton: .default(Text("Retry"), action: reload), secondaryButton: .cancel())
             }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyDirectory: some View {
+        switch model.loadState {
+        case .loading:
+            ProgressView("Loading clients…")
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn’t Load Clients", systemImage: "exclamationmark.circle")
+            } description: {
+                Text("FarrierFlow couldn’t load your clients.")
+            } actions: {
+                Button("Retry", action: reload)
+            }
+        case .loaded:
+            List {
+                RecordEmptyStateRow("No clients", description: subscription.allowsMutations ? Text("Add a client to begin keeping connected horse records.") : nil) {
+                    if subscription.allowsMutations {
+                        Button { showsEditor = true } label: {
+                            Label("New Client", systemImage: "plus")
+                                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        }
+                        .farrierFlowPrimaryAction()
+                        .controlSize(.large)
+                        .accessibilityIdentifier("client-empty-add-action")
+                    }
+                }
+            }
+            .farrierFlowScrollBackground()
+        }
+    }
+
+    @ViewBuilder
+    private var searchableDirectory: some View {
+        let matchingClients = model.clients.filter { $0.matchesSearch(searchText) }
+        if matchingClients.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+        } else {
+            List {
+                Section {
+                    ForEach(matchingClients, id: \.id) { client in
+                        ClientRow(client: client)
+                            .listRowBackground(ColorTokens.surface)
+                    }
+                } header: {
+                    Text(clientCountLabel(matchingClients.count))
+                        .rollingStateText(value: matchingClients.count)
+                        .recordSectionHeading()
+                }
+            }
+            .listSectionSpacing(.custom(SpacingTokens.related))
+            .farrierFlowScrollBackground()
         }
     }
 

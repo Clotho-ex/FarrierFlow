@@ -4,10 +4,11 @@ import ImageIO
 import UIKit
 
 nonisolated struct VisitSummaryPDFContent: Sendable {
-    enum Style: Equatable, Sendable { case title, heading, body, caption }
+    enum Style: Equatable, Sendable { case title, heading, metadata, body, caption }
     struct Paragraph: Sendable {
         let text: String
         let style: Style
+        var label: String? = nil
     }
     struct PhotoPage: Sendable {
         let id: UUID
@@ -26,20 +27,24 @@ extension VisitSummaryRequest {
         func append(_ text: String, _ style: VisitSummaryPDFContent.Style = .body) {
             paragraphs.append(.init(text: text, style: style))
         }
+        func field(_ label: String, _ value: String, style: VisitSummaryPDFContent.Style = .metadata) {
+            paragraphs.append(.init(text: String(localized: "\(label): \(value)", locale: locale), style: style, label: label))
+        }
         func date(_ value: Date, timeZoneIdentifier: String? = nil) -> String {
             value.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale,
                 calendar: calendar, timeZone: timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone).timeZone(.specificName(.short)))
         }
         append(String(localized: "Visit Summary", locale: locale), .title)
-        if let name = source.businessName { append(name, .heading) }
+        if let name = source.businessName { field(String(localized: "Prepared by", locale: locale), name) }
         if let client = source.clients.first(where: { selection.recipient == .client($0.id) }) {
-            append(String(localized: "For: \(client.name)", locale: locale))
+            field(String(localized: "Client", locale: locale), client.name)
         }
-        append(String(localized: "Visit: \(date(source.startedAt))", locale: locale))
-        append(source.location)
+        field(String(localized: "Visit date", locale: locale), date(source.startedAt))
+        field(String(localized: "Location", locale: locale), source.location)
         for horse in horses {
             append(horse.name, .heading)
             if horse.wasServiced {
+                append(String(localized: "Work performed", locale: locale), .caption)
                 if horse.services.isEmpty { append(String(localized: "No services recorded", locale: locale)) }
                 else { for service in horse.services { append("• \(service)") } }
             } else { append(String(localized: "Not Serviced", locale: locale)) }
@@ -49,13 +54,18 @@ extension VisitSummaryRequest {
             }
             if selection.includesNextAppointment {
                 append(String(localized: "Next Appointment", locale: locale), .caption)
-                if let next = horse.nextAppointment { append("\(date(next.startDate, timeZoneIdentifier: next.timeZoneIdentifier))\n\(next.location)") }
+                if let next = horse.nextAppointment {
+                    append(date(next.startDate, timeZoneIdentifier: next.timeZoneIdentifier))
+                    field(String(localized: "Location", locale: locale), next.location, style: .body)
+                }
                 else { append(String(localized: "No upcoming appointment", locale: locale)) }
             }
-            for photo in horse.photographs where selection.photographIDs.contains(photo.id) {
+            let selectedPhotos = horse.photographs.filter { selection.photographIDs.contains($0.id) }
+            if !selectedPhotos.isEmpty { append(String(localized: "Photos", locale: locale), .caption) }
+            for photo in selectedPhotos {
                 let number = photographs.count + 1
                 let title = String(localized: "Photo \(number)", locale: locale)
-                append("\(title) · \(horse.name)\n\(date(photo.createdAt))", .caption)
+                append("\(title) · \(horse.name)\n\(date(photo.createdAt))", .body)
                 photographs.append(.init(id: photo.id, caption: "\(horse.name) · \(title)\n\(date(photo.createdAt))"))
             }
         }
@@ -65,24 +75,65 @@ extension VisitSummaryRequest {
 
 nonisolated struct VisitSummaryPDFRenderer: Sendable {
     static let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+    private static let ink = UIColor(white: 0.14, alpha: 1)
+    private static let accent = UIColor(red: 0.48, green: 0.23, blue: 0.07, alpha: 1)
+    private static let rule = UIColor(red: 0.88, green: 0.82, blue: 0.75, alpha: 1)
+    private static let textBounds = CGRect(x: 48, y: 60, width: 516, height: 682)
 
     func render(_ content: VisitSummaryPDFContent, fileStore: PhotographFileStore) throws -> Data {
         let text = NSMutableAttributedString()
-        for paragraph in content.paragraphs {
+        var horseHeadings: Set<Int> = []
+        var keepWithNext: [Range<Int>] = []
+        var groupStart: Int?
+        for (index, paragraph) in content.paragraphs.enumerated() {
             let font: UIFont
-            switch paragraph.style {
-            case .title: font = .systemFont(ofSize: 25, weight: .bold)
-            case .heading: font = .systemFont(ofSize: 18, weight: .semibold)
-            case .body: font = .systemFont(ofSize: 13)
-            case .caption: font = .systemFont(ofSize: 12, weight: .semibold)
-            }
+            let color: UIColor
             let style = NSMutableParagraphStyle()
             style.lineSpacing = 3
-            style.paragraphSpacing = paragraph.style == .heading ? 12 : 8
             style.lineBreakMode = .byWordWrapping
-            text.append(NSAttributedString(string: paragraph.text + "\n", attributes: [
-                .font: font, .paragraphStyle: style, .foregroundColor: UIColor(white: 0.12, alpha: 1)
-            ]))
+            switch paragraph.style {
+            case .title:
+                font = .systemFont(ofSize: 28, weight: .bold)
+                color = Self.ink
+                style.alignment = .center
+                style.paragraphSpacing = 24
+            case .heading:
+                font = .systemFont(ofSize: 19, weight: .bold)
+                color = Self.ink
+                style.paragraphSpacingBefore = 21
+                style.paragraphSpacing = 8
+                horseHeadings.insert(text.length)
+            case .metadata:
+                font = .systemFont(ofSize: 12)
+                color = Self.ink
+                style.paragraphSpacing = 5
+            case .body:
+                font = .systemFont(ofSize: 13)
+                color = Self.ink
+                style.paragraphSpacing = 4
+            case .caption:
+                font = .systemFont(ofSize: 11, weight: .bold)
+                color = Self.accent
+                style.paragraphSpacingBefore = index > 0 && content.paragraphs[index - 1].style == .heading ? 0 : 7
+                style.paragraphSpacing = 3
+            }
+            let start = text.length
+            if paragraph.style == .heading || paragraph.style == .caption {
+                if groupStart == nil { groupStart = start }
+            } else if let first = groupStart {
+                keepWithNext.append(first..<(start + 1))
+                groupStart = nil
+            }
+            let styled = NSMutableAttributedString(string: paragraph.text + "\n", attributes: [
+                .font: font, .paragraphStyle: style, .foregroundColor: color
+            ])
+            if let label = paragraph.label {
+                let range = (paragraph.text as NSString).range(of: label)
+                if range.location != NSNotFound {
+                    styled.addAttribute(.font, value: UIFont.systemFont(ofSize: font.pointSize, weight: .semibold), range: range)
+                }
+            }
+            text.append(styled)
         }
         let framesetter = CTFramesetterCreateWithAttributedString(text)
         let format = UIGraphicsPDFRendererFormat()
@@ -104,8 +155,12 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
                 var offset = 0
                 while offset < text.length {
                     try Task.checkCancellation()
-                    let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: offset, length: 0),
-                        CGPath(rect: CGRect(x: 40, y: 60, width: 532, height: 692), transform: nil), nil)
+                    let path = CGPath(rect: Self.textBounds, transform: nil)
+                    var frame = CTFramesetterCreateFrame(framesetter, CFRange(location: offset, length: 0), path, nil)
+                    let end = offset + CTFrameGetVisibleStringRange(frame).length
+                    if let split = keepWithNext.last(where: { offset < $0.lowerBound && $0.lowerBound < end && end < $0.upperBound }) {
+                        frame = CTFramesetterCreateFrame(framesetter, CFRange(location: offset, length: split.lowerBound - offset), path, nil)
+                    }
                     let visible = CTFrameGetVisibleStringRange(frame)
                     guard visible.length > 0 else { throw VisitSummaryError.renderingFailed }
                     beginPage()
@@ -114,6 +169,7 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
                     cg.textMatrix = .identity
                     cg.translateBy(x: 0, y: Self.pageBounds.height)
                     cg.scaleBy(x: 1, y: -1)
+                    drawHorseDividers(in: frame, headings: horseHeadings, context: cg)
                     CTFrameDraw(frame, cg)
                     cg.restoreGState()
                     offset += visible.length
@@ -177,5 +233,22 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
         if let failure { throw failure }
         try Task.checkCancellation()
         return data
+    }
+
+    private func drawHorseDividers(in frame: CTFrame, headings: Set<Int>, context: CGContext) {
+        let lines = CTFrameGetLines(frame) as NSArray
+        var origins = Array(repeating: CGPoint.zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        context.setStrokeColor(Self.rule.cgColor)
+        context.setLineWidth(0.8)
+        for (index, line) in (lines as? [CTLine] ?? []).enumerated()
+        where headings.contains(CTLineGetStringRange(line).location) {
+            var ascent: CGFloat = 0
+            CTLineGetTypographicBounds(line, &ascent, nil, nil)
+            let y = min(Self.textBounds.maxY + 5, Self.textBounds.minY + origins[index].y + ascent + 6)
+            context.move(to: CGPoint(x: Self.textBounds.minX, y: y))
+            context.addLine(to: CGPoint(x: Self.textBounds.maxX, y: y))
+        }
+        context.strokePath()
     }
 }

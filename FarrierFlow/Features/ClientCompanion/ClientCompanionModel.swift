@@ -16,6 +16,7 @@ final class ClientCompanionModel {
     private(set) var ready = false
     private(set) var isBusy = false
     private(set) var isRefreshing = false
+    private(set) var hasLoadedFeed = false
     private(set) var refreshID = UUID()
     private(set) var navigationResetID = UUID()
     private(set) var message: String?
@@ -138,6 +139,7 @@ final class ClientCompanionModel {
     func clear() {
         epoch = UUID()
         feed = .empty
+        hasLoadedFeed = false
         histories = [:]
         openSummaries = [:]
         photos = [:]
@@ -190,6 +192,7 @@ final class ClientCompanionModel {
                 request.task.cancel(); photoRequests[path] = nil
             }
             feed = result; histories = refreshedHistories; openSummaries = refreshedSummaries
+            hasLoadedFeed = true
             refreshID = UUID()
             message = nil
         } catch {

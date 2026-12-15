@@ -7,6 +7,30 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
+    func testEmptyPhotosOffersTheLibraryWhenTheCameraIsUnavailable() {
+        let app = launch(forcesCameraUnavailable: true)
+        defer { app.terminate() }
+        openPendingVisit(in: app)
+        expand("Milo", in: app)
+        let photos = app.buttons["visit-photographs-Milo"]
+        reveal(photos, in: app)
+        photos.tap()
+
+        XCTAssertTrue(app.staticTexts["Add a photo from your photo library."].waitForExistence(timeout: 5))
+        let add = app.buttons["photograph-empty-add-action"]
+        XCTAssertEqual(add.label, "Photo Library")
+        XCTAssertTrue(add.isHittable)
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+        XCTAssertGreaterThan(add.frame.width, app.frame.width * 0.80)
+        add.tap()
+
+        let cancel = app.navigationBars.matching(identifier: "Photos").buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testPendingVisitPreservesCollapsedDraftPhotosAndCompletionAcrossRelaunch() {
         let app = launch()
         defer { app.terminate() }
@@ -321,11 +345,12 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false, scenario: String = "app-store-showcase") -> XCUIApplication {
+    private func launch(largestText: Bool = false, scenario: String = "app-store-showcase", forcesCameraUnavailable: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitExecution-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
+        if forcesCameraUnavailable { app.launchEnvironment["FARRIERFLOW_UI_TEST_CAMERA_UNAVAILABLE"] = "1" }
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"

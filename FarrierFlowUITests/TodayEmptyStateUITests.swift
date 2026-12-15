@@ -74,7 +74,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         app.navigationBars["New Appointment"].buttons["Cancel"].tap()
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.staticTexts["No upcoming appointments"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Use + to schedule work."].exists)
+        XCTAssertTrue(app.buttons["schedule-empty-create"].isHittable)
         XCTAssertTrue(app.navigationBars["Schedule"].buttons["Schedule Appointment"].isHittable)
         capture(app, "Schedule empty light")
     }
@@ -160,8 +160,12 @@ final class TodayEmptyStateUITests: XCTestCase {
         capture(app, "Today empty without subscription")
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.staticTexts["No upcoming appointments"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Schedule Appointment"].exists)
-        XCTAssertTrue(app.staticTexts["Use + to schedule work."].exists)
+        let schedule = app.buttons["schedule-empty-create"]
+        XCTAssertTrue(schedule.isHittable)
+        XCTAssertGreaterThanOrEqual(schedule.frame.height, 44)
+        XCTAssertGreaterThan(schedule.frame.width, app.frame.width * 0.80)
+        schedule.tap()
+        XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 5))
     }
 
     @MainActor

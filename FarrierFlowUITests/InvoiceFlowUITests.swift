@@ -7,10 +7,31 @@ final class InvoiceFlowUITests: XCTestCase {
         let app = launch(storeName: "InvoiceEmptyReady-\(UUID())")
         defer { app.terminate() }
         openInvoices(in: app)
-        XCTAssertTrue(app.staticTexts["No Invoices"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Ready to Invoice"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.searchFields.firstMatch.exists)
         let create = app.buttons["invoice-empty-create-Invoice Client"]
         XCTAssertTrue(create.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.buttons["invoice-empty-create-Mixed Client"].isHittable)
+        XCTAssertGreaterThanOrEqual(create.frame.height, 44)
+        create.tap()
+        XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Create Invoice"].exists)
+    }
+
+    @MainActor
+    func testEmptyInvoiceListWithOneEligibleClientShowsFullWidthCreateAction() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceEmptyOneClient-\(UUID())", scenario: "next-appointment")
+        defer { app.terminate() }
+        openInvoices(in: app)
+
+        let create = app.buttons["invoice-empty-create-Next Appointment Client"]
+        XCTAssertTrue(create.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Completed work for Next Appointment Client"].exists)
+        XCTAssertTrue(create.isHittable)
+        XCTAssertGreaterThanOrEqual(create.frame.height, 44)
+        XCTAssertGreaterThan(create.frame.width, app.frame.width * 0.80)
+
         create.tap()
         XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Create Invoice"].exists)
@@ -24,7 +45,11 @@ final class InvoiceFlowUITests: XCTestCase {
         openInvoices(in: app)
         XCTAssertTrue(app.staticTexts["Complete a visit to create your first invoice."].waitForExistence(timeout: 3))
         XCTAssertFalse(app.searchFields.firstMatch.exists)
-        app.buttons["invoice-empty-open-schedule"].tap()
+        let schedule = app.buttons["invoice-empty-open-schedule"]
+        XCTAssertTrue(schedule.isHittable)
+        XCTAssertGreaterThanOrEqual(schedule.frame.height, 44)
+        XCTAssertGreaterThan(schedule.frame.width, app.frame.width * 0.80)
+        schedule.tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))
     }
 
@@ -438,7 +463,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(invoices.exists)
         XCTAssertTrue(app.buttons["Business Profile"].exists)
         openInvoices(in: app)
-        XCTAssertTrue(app.staticTexts["No Invoices"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Ready to Invoice"].waitForExistence(timeout: 3))
         let invoicesBackButton = app.tabBars.buttons["Clients"]
         invoicesBackButton.tap()
 

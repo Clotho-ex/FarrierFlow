@@ -54,40 +54,13 @@ struct InvoiceListView: View {
         let matchingInvoices = model.summaries.filter {
             RecordSearch.matches(searchText, fields: [$0.clientName, $0.number])
         }
-        if model.summaries.isEmpty && !hasLocalHistory {
-            ContentUnavailableView {
-                if filter == .unpaid {
-                    Label("No Unpaid Invoices", systemImage: "doc.text")
-                } else {
-                    Label("No Invoices", systemImage: "doc.text")
-                }
-            } description: {
-                if filter == .unpaid {
-                    Text("You have no unpaid invoices.")
-                } else {
-                    if model.readyClients.isEmpty {
-                        Text("Complete a visit to create your first invoice.")
-                    } else {
-                        Text("Your completed work is ready to invoice. Choose a client.")
-                    }
-                }
-            } actions: {
-                if filter == .all, subscription.allowsMutations {
-                    if model.readyClients.isEmpty {
-                        Button("Open Schedule", systemImage: "calendar") { selectedAppTab?.wrappedValue = .schedule }
-                            .accessibilityIdentifier("invoice-empty-open-schedule")
-                    } else {
-                        ForEach(model.readyClients) { client in
-                            NavigationLink(value: InvoiceRoute.create(client.id)) {
-                                Text("Create Invoice for \(client.name)")
-                            }
-                            .accessibilityIdentifier("invoice-empty-create-\(client.name)")
-                        }
-                    }
-                }
-            }
+        if model.summaries.isEmpty && filter == .unpaid {
+            ContentUnavailableView("No Unpaid Invoices", systemImage: "doc.text")
         } else {
             List {
+                if model.summaries.isEmpty && (!hasLocalHistory || canCreateFromCompletedWork) {
+                    firstInvoiceSections
+                }
                 if hasLocalHistory {
                     Section {
                         if #available(iOS 26, *) {
@@ -112,6 +85,78 @@ struct InvoiceListView: View {
                 }
             }
             .farrierFlowScrollBackground()
+        }
+    }
+
+    private var canCreateFromCompletedWork: Bool {
+        subscription.allowsMutations && !model.readyClients.isEmpty
+    }
+
+    @ViewBuilder
+    private var firstInvoiceSections: some View {
+        let readyClients = subscription.allowsMutations ? model.readyClients : []
+        let onlyClient = readyClients.count == 1 ? readyClients.first : nil
+
+        Section {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                Text(readyClients.isEmpty ? LocalizedStringKey("No Invoices") : LocalizedStringKey("Ready to Invoice"))
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+
+                if let onlyClient {
+                    Text("Completed work for \(onlyClient.name)")
+                        .foregroundStyle(ColorTokens.textSecondary)
+                } else if !readyClients.isEmpty {
+                    Text("Choose a client to create an invoice.")
+                        .foregroundStyle(ColorTokens.textSecondary)
+                } else if subscription.allowsMutations {
+                    Text("Complete a visit to create your first invoice.")
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: SpacingTokens.related, leading: 0, bottom: SpacingTokens.related, trailing: 0))
+
+            if let onlyClient {
+                NavigationLink(value: InvoiceRoute.create(onlyClient.id)) {
+                    Label("Create Invoice", systemImage: "doc.text")
+                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .farrierFlowPrimaryAction()
+                .controlSize(.large)
+                .listRowInsets(EdgeInsets())
+                .accessibilityLabel("Create Invoice for \(onlyClient.name)")
+                .accessibilityIdentifier("invoice-empty-create-\(onlyClient.name)")
+            } else if readyClients.isEmpty, subscription.allowsMutations, let selectedAppTab {
+                Button {
+                    selectedAppTab.wrappedValue = .schedule
+                } label: {
+                    Label("Open Schedule", systemImage: "calendar")
+                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                }
+                .farrierFlowPrimaryAction()
+                .controlSize(.large)
+                .listRowInsets(EdgeInsets())
+                .accessibilityIdentifier("invoice-empty-open-schedule")
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+
+        if readyClients.count > 1 {
+            Section {
+                ForEach(readyClients) { client in
+                    NavigationLink(value: InvoiceRoute.create(client.id)) {
+                        Text(client.name)
+                            .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                    }
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityLabel("Create Invoice for \(client.name)")
+                    .accessibilityIdentifier("invoice-empty-create-\(client.name)")
+                }
+            }
+            .listSectionSpacing(.custom(SpacingTokens.related))
+            .listRowBackground(ColorTokens.surface)
         }
     }
 

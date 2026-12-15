@@ -44,17 +44,12 @@ struct ServiceListView: View {
     @ViewBuilder
     private var catalogContent: some View {
         if model.services.isEmpty {
-            ContentUnavailableView {
-                Label("No Services", systemImage: "wrench.and.screwdriver")
-            } description: {
-                Text("Add the work you charge for, such as a trim or full set.")
-            } actions: {
-                if subscription.allowsMutations {
-                Button("Add Service", systemImage: "plus") {
-                    showsEditor = true
-                }
+            List {
+                RecordEmptyStateRow("No Services", description: subscription.allowsMutations ? Text("Add the work you charge for, such as a trim or full set.") : nil) {
+                    if subscription.allowsMutations { addServiceAction }
                 }
             }
+            .farrierFlowScrollBackground()
         } else {
             List {
                 if model.loadState == .failed {
@@ -73,11 +68,11 @@ struct ServiceListView: View {
                 }
 
                 if model.activeServices.isEmpty {
-                    RecordSection(Text("Active")) {
-                        Text("No active services. Reactivate an archived service or add a new one.")
-                            .foregroundStyle(ColorTokens.textSecondary)
+                    Section {
+                        RecordEmptyStateRow("No Active Services", description: subscription.allowsMutations ? Text("Reactivate an archived service or add a new one.") : nil) {
+                            if subscription.allowsMutations { addServiceAction }
+                        }
                     }
-                    .listRowBackground(ColorTokens.surface)
                 } else {
                     RecordSection(Text("Active")) {
                         serviceRows(model.activeServices)
@@ -94,6 +89,16 @@ struct ServiceListView: View {
             }
             .farrierFlowScrollBackground()
         }
+    }
+
+    private var addServiceAction: some View {
+        Button { showsEditor = true } label: {
+            Label("New Service", systemImage: "plus")
+                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+        }
+        .farrierFlowPrimaryAction()
+        .controlSize(.large)
+        .accessibilityIdentifier("service-empty-add-action")
     }
 
     private var unavailableContent: some View {

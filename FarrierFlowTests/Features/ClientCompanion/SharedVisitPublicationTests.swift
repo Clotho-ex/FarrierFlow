@@ -72,6 +72,42 @@ struct SharedVisitPublicationTests {
                 derivatives: [:], in: f.container, operationID: UUID())
         }
     }
+
+    @Test func unavailableBackupAndUnconnectedClientsHaveDistinctReasons() async throws {
+        let f = try Fixture()
+        defer { f.remove() }
+        let request = try #require(f.model.request)
+        let model = SharedVisitPublicationModel()
+        await model.load(request, in: f.container, backup: nil)
+        #expect(model.availability == .backupUnavailable && model.destination == nil)
+
+        let backup = BackupSyncModel()
+        backup.sharingFixture = try f.access()
+        try await f.transport.revoke(f.transport.connection)
+        await model.load(request, in: f.container, backup: backup)
+        #expect(model.availability == .clientDisconnected && model.destination == nil)
+
+        let journal = try f.journal()
+        _ = try await f.transport.invite(workspace: journal.workspaceID, client: try #require(f.client.syncID), horses: [])
+        await model.load(request, in: f.container, backup: backup)
+        #expect(model.availability == .invitationPending && model.destination == nil)
+    }
+
+    @Test func retryRechecksTransientFailureAndRestoresVerifiedDestination() async throws {
+        let f = try Fixture()
+        defer { f.remove() }
+        let request = try #require(f.model.request)
+        let backup = BackupSyncModel()
+        backup.sharingFixture = try f.access()
+        let model = SharedVisitPublicationModel()
+        await f.transport.failNextCapabilityCheck()
+        await model.load(request, in: f.container, backup: backup)
+        #expect(model.availability == .retry && model.destination == nil)
+        await model.load(request, in: f.container, backup: backup)
+        let connection = await f.transport.connection
+        #expect(model.availability == .ready && model.destination?.id == connection)
+    }
+
     @Test func publicationReportsSuccessOnlyAfterFinalize() async throws {
         let f = try Fixture()
         defer { f.remove() }

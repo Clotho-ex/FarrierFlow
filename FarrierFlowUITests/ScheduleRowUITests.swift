@@ -499,6 +499,29 @@ final class ScheduleRowUITests: XCTestCase {
     }
 
     @MainActor
+    func testEmptyFilteredScheduleOffersToClearTheFilter() {
+        let app = launch()
+        defer { app.terminate() }
+        app.buttons["schedule-service-filter"].tap()
+        app.buttons["Full Set"].firstMatch.tap()
+
+        openAppointment(row("River Barn", in: app), in: app)
+        app.buttons["appointment-delete-action"].tap()
+        let confirm = app.alerts.firstMatch.buttons.matching(identifier: "appointment-delete-confirmation").firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        XCTAssertTrue(app.staticTexts["No Matching Appointments"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["schedule-empty-create"].exists)
+        let clear = app.buttons["schedule-empty-clear-filter"]
+        XCTAssertTrue(clear.isHittable)
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
+        clear.tap()
+        XCTAssertTrue(row("The Old Barn", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(clear.exists)
+    }
+
+    @MainActor
     func testCompletingVisitMovesItsScheduleRowWithoutRelaunch() {
         let app = launch()
         defer { app.terminate() }
