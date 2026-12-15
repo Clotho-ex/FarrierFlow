@@ -260,36 +260,25 @@ struct AppointmentDetailView: View {
                                     )
                                 }
                             }
+                            .farrierFlowToolbarAction()
                             .accessibilityIdentifier(
                                 subscription.allowsMutations ? "visit-resume-action" : "visit-view-action"
                             )
                         }
                         if subscription.allowsMutations {
-                            if detail.visit?.completedAt == nil {
-                                Button("Edit") { showsEditor = true }
-                                    .accessibilityIdentifier("appointment-edit-action")
+                            Button("Edit Appointment", systemImage: "pencil") { showsEditor = true }
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction()
+                                .accessibilityIdentifier("appointment-edit-action")
+                            Button(
+                                requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
+                                systemImage: "trash"
+                            ) {
+                                showsDeleteConfirmation = true
                             }
-                            Menu {
-                                if detail.visit?.completedAt != nil {
-                                    Button("Edit Appointment", systemImage: "pencil") { showsEditor = true }
-                                        .accessibilityIdentifier("appointment-edit-action")
-                                }
-                                Button(
-                                    requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
-                                    systemImage: "trash",
-                                    role: .destructive
-                                ) {
-                                    showsDeleteConfirmation = true
-                                }
-                                .accessibilityIdentifier("appointment-delete-action")
-                            } label: {
-                                Label(
-                                    "Appointment Actions",
-                                    systemImage: "ellipsis"
-                                )
-                            }
-                            .tint(ColorTokens.textSecondary)
-                            .accessibilityIdentifier("appointment-actions-menu")
+                            .labelStyle(.iconOnly)
+                            .farrierFlowToolbarAction()
+                            .accessibilityIdentifier("appointment-delete-action")
                         }
                     }
                 }

@@ -66,7 +66,6 @@ final class ServiceDeletionUITests: XCTestCase {
         let tabs = app.segmentedControls["service-history-tabs"]
         reveal(tabs, in: app)
         tabs.buttons["Recorded Work"].tap()
-        app.buttons["service-actions-menu"].tap()
         let deletion = app.buttons["service-delete-action"]
         reveal(deletion, in: app)
         XCTAssertTrue(deletion.isEnabled)
@@ -125,7 +124,6 @@ final class ServiceDeletionUITests: XCTestCase {
 
     @MainActor
     private func openConfirmation(in app: XCUIApplication) {
-        app.buttons["service-actions-menu"].tap()
         let deletion = app.buttons["service-delete-action"]
         reveal(deletion, in: app)
         deletion.tap()

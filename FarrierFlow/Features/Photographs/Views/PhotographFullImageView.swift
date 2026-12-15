@@ -46,6 +46,7 @@ struct PhotographFullImageView: View {
                     Button("Done") {
                         dismiss()
                     }
+                    .farrierFlowToolbarAction()
                 }
             }
         }

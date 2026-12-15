@@ -45,7 +45,7 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         app = launch(store)
         defer { app.terminate() }
         openHorse(in: app)
-        XCTAssertTrue(app.buttons["horse-actions-menu"].exists)
+        XCTAssertTrue(app.buttons["horse-delete-action"].isHittable)
         let linked = app.buttons["linked-appointment-Invoice Service Location"].firstMatch
         reveal(linked, in: app)
         XCTAssertTrue(linked.exists, "Inspection must not delete or rewrite the linked records")

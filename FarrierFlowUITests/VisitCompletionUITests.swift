@@ -543,7 +543,6 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(bringIntoView(appointment, in: app))
         appointment.tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
         let appointmentConfirmation = app.alerts["Delete Appointment?"]
         XCTAssertTrue(appointmentConfirmation.waitForExistence(timeout: 3))

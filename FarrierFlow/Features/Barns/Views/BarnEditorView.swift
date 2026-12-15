@@ -90,6 +90,7 @@ struct BarnEditorView: View {
                             dismiss()
                         }
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canSave)
                 }
             }

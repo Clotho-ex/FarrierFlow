@@ -71,6 +71,7 @@ struct ClientListView: View {
                         Button("Add Client", systemImage: "plus") {
                             showsEditor = true
                         }
+                        .farrierFlowToolbarAction()
                         .disabled(model.loadState != .loaded && model.clients.isEmpty)
                     }
                 }

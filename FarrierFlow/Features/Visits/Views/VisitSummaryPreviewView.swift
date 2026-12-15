@@ -46,6 +46,7 @@ struct VisitSummaryPreviewView: View {
                 Button("Share PDF", systemImage: "square.and.arrow.up") {
                     sharing = model.prepareShare(request, in: context.container, library: library, now: appClock.now(), locale: locale)
                 }
+                .farrierFlowToolbarAction()
                 .disabled(model.document == nil || model.isPreparing)
                 .accessibilityIdentifier("visit-summary-share")
             }

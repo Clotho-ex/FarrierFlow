@@ -15,27 +15,24 @@ final class BlockedMutationUITests: XCTestCase {
         app.buttons["client-row-Safe Client"].tap()
         createHorse("Safe Horse", barnName: "Safe Barn", in: app)
         app.buttons["horse-row-Safe Horse"].tap()
-        app.buttons["Edit"].tap()
+        app.buttons["horse-edit-action"].tap()
         let horseName = app.textFields["horse-name-field"]
         XCTAssertTrue(horseName.waitForExistence(timeout: 3))
         guard focusAndType(" Edited", in: horseName) else { return }
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Safe Horse Edited"].waitForExistence(timeout: 3))
-        app.buttons["horse-actions-menu"].tap()
-        app.buttons["Delete Horse"].tap()
+        app.buttons["horse-delete-action"].tap()
         app.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Safe Client"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["No horses yet"].waitForExistence(timeout: 3))
 
-        app.buttons["Actions"].tap()
-        app.buttons["Edit"].tap()
+        app.buttons["client-edit-action"].tap()
         let clientName = app.textFields["client-name-field"]
         XCTAssertTrue(clientName.waitForExistence(timeout: 3))
         guard focusAndType(" Edited", in: clientName) else { return }
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Safe Client Edited"].waitForExistence(timeout: 3))
-        app.buttons["Actions"].tap()
-        app.buttons["Delete"].tap()
+        app.buttons["client-delete-action"].tap()
         let deleteClient = app.buttons["client-delete-confirmation"].firstMatch
         XCTAssertTrue(deleteClient.waitForExistence(timeout: 3))
         deleteClient.tap()
@@ -45,15 +42,13 @@ final class BlockedMutationUITests: XCTestCase {
         app.openBusinessRoot()
         app.buttons["Service Locations"].tap()
         app.buttons["barn-row-Safe Barn"].tap()
-        app.buttons["Actions"].tap()
-        app.buttons["Edit"].tap()
+        app.buttons["barn-edit-action"].tap()
         let barnName = app.textFields["barn-name-field"]
         XCTAssertTrue(barnName.waitForExistence(timeout: 3))
         guard focusAndType(" Edited", in: barnName) else { return }
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Safe Barn Edited"].waitForExistence(timeout: 3))
-        app.buttons["Actions"].tap()
-        app.buttons["Delete"].tap()
+        app.buttons["barn-delete-action"].tap()
         app.buttons.matching(identifier: "barn-delete-confirmation").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No Service Locations"].waitForExistence(timeout: 3))
         app.terminate()
@@ -100,11 +95,11 @@ final class BlockedMutationUITests: XCTestCase {
         )
         guard tapUntilDestinationAppears(
             horseRow,
-            destination: app.buttons["Edit"]
+            destination: app.buttons["horse-edit-action"]
         ) else { return }
 
         guard tapUntilDestinationAppears(
-            app.buttons["Edit"],
+            app.buttons["horse-edit-action"],
             destination: app.buttons["horse-barn-picker"]
         ) else { return }
         app.buttons["horse-barn-picker"].tap()
@@ -117,8 +112,7 @@ final class BlockedMutationUITests: XCTestCase {
             app.descendants(matching: .any)["horse-detail-service-location"].exists
         )
 
-        app.buttons["horse-actions-menu"].tap()
-        app.buttons["Delete Horse"].tap()
+        app.buttons["horse-delete-action"].tap()
         let horseDeletion = app.alerts["Delete Horse?"]
         XCTAssertTrue(horseDeletion.waitForExistence(timeout: 3))
         XCTAssertTrue(horseDeletion.buttons.matching(identifier: "horse-delete-confirmation").firstMatch.isHittable)
@@ -128,10 +122,9 @@ final class BlockedMutationUITests: XCTestCase {
 
         guard tapUntilDestinationAppears(
             app.navigationBars.buttons.firstMatch,
-            destination: app.buttons["Actions"]
+            destination: app.buttons["client-delete-action"]
         ) else { return }
-        app.buttons["Actions"].tap()
-        app.buttons["Delete"].tap()
+        app.buttons["client-delete-action"].tap()
         let clientDeletion = app.alerts["Delete Client?"]
         XCTAssertTrue(clientDeletion.waitForExistence(timeout: 3))
         XCTAssertTrue(clientDeletion.buttons.matching(identifier: "client-delete-confirmation").firstMatch.isHittable)
@@ -146,10 +139,9 @@ final class BlockedMutationUITests: XCTestCase {
         ) else { return }
         guard tapUntilDestinationAppears(
             app.buttons["barn-row-\(firstBarn)"],
-            destination: app.buttons["Actions"]
+            destination: app.buttons["barn-delete-action"]
         ) else { return }
-        app.buttons["Actions"].tap()
-        app.buttons["Delete"].tap()
+        app.buttons["barn-delete-action"].tap()
         let locationDeletion = app.alerts["Delete Service Location?"]
         XCTAssertTrue(locationDeletion.waitForExistence(timeout: 3))
         XCTAssertTrue(locationDeletion.buttons.matching(identifier: "barn-delete-confirmation").firstMatch.isHittable)
@@ -165,9 +157,8 @@ final class BlockedMutationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["appointment-row-\(firstBarn)"].waitForExistence(timeout: 3))
         guard tapUntilDestinationAppears(
             app.buttons["appointment-row-\(firstBarn)"],
-            destination: app.buttons["appointment-actions-menu"]
+            destination: app.buttons["appointment-delete-action"]
         ) else { return }
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
         let deleteAppointment = app.buttons["appointment-delete-confirmation"].firstMatch
         XCTAssertTrue(deleteAppointment.waitForExistence(timeout: 3))

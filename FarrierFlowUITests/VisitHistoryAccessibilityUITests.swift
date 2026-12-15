@@ -128,7 +128,6 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
         guard openInvoicedVisit(in: app) else { return }
-        app.buttons["visit-detail-actions"].tap()
         XCTAssertTrue(app.buttons["visit-edit-action"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["visit-delete-action"].exists)
         capture("Completed Visit native actions menu", in: app)
@@ -148,7 +147,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         editor.typeText(note)
         app.buttons["visit-dismiss-keyboard"].tap()
         app.buttons["visit-save-correction"].tap()
-        XCTAssertTrue(app.buttons["visit-detail-actions"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["visit-edit-action"].waitForExistence(timeout: 5))
         let savedNotes = app.descendants(matching: .any)["visit-result-notes-Milo"].firstMatch
         XCTAssertTrue(bringIntoView(savedNotes, in: app))
         XCTAssertTrue(accessibilityText(of: savedNotes).contains(note))
@@ -205,7 +204,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         let total = app.descendants(matching: .any)["visit-detail-total"].firstMatch
         XCTAssertTrue(bringIntoView(total, in: app))
         XCTAssertTrue(app.buttons["visit-result-photographs-Scout"].exists)
-        XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
+        XCTAssertTrue(app.buttons["visit-edit-action"].exists)
         capture("Free Visit allows adding Photos", in: app)
     }
 

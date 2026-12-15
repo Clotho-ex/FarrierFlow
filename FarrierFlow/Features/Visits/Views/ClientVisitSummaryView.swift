@@ -88,6 +88,7 @@ struct ClientVisitSummaryView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 NavigationLink("Preview", value: model.request)
+                    .farrierFlowToolbarAction()
                     .disabled(model.request == nil)
                     .accessibilityIdentifier("visit-summary-preview")
             }

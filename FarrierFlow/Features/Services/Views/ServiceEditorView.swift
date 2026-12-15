@@ -52,6 +52,7 @@ struct ServiceEditorView: View {
                             dismiss()
                         }
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canSave)
                 }
             }

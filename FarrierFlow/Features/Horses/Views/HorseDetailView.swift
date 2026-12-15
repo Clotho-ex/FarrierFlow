@@ -90,17 +90,18 @@ struct HorseDetailView: View {
                 .navigationTitle(horse.name)
                 .toolbar {
                     if subscription.allowsMutations {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Edit", systemImage: "pencil") { showsEditor = true }
-                            .tint(ColorTokens.textSecondary)
-                        Menu {
-                            Button("Delete Horse", systemImage: "trash", role: .destructive) {
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            Button("Edit", systemImage: "pencil") { showsEditor = true }
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction()
+                                .accessibilityIdentifier("horse-edit-action")
+                            Button("Delete Horse", systemImage: "trash") {
                                 showsDeleteConfirmation = true
                             }
-                        } label: { Label("Horse Actions", systemImage: "ellipsis") }
-                        .tint(ColorTokens.textSecondary)
-                        .accessibilityIdentifier("horse-actions-menu")
-                    }
+                            .labelStyle(.iconOnly)
+                            .farrierFlowToolbarAction()
+                            .accessibilityIdentifier("horse-delete-action")
+                        }
                     }
                 }
                 .sheet(isPresented: $showsEditor, onDismiss: reload) {

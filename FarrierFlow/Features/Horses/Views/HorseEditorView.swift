@@ -174,7 +174,7 @@ struct HorseEditorView: View {
                         save()
                     }
                     .fontWeight(.semibold)
-                    .tint(ColorTokens.brandActionText)
+                    .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canSave)
                     .accessibilityIdentifier("horse-save-action")
                 }

@@ -74,6 +74,7 @@ struct TodayView: View {
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { showsProUpgrade = false }
+                                    .farrierFlowToolbarAction()
                                     .accessibilityIdentifier("subscription-dismiss")
                             }
                         }
@@ -390,16 +391,23 @@ struct TodayView: View {
                 .listRowBackground(ColorTokens.featuredSurface)
                 .listRowSeparator(.hidden)
                 .accessibilityIdentifier("today-run-sheet-scheduled")
-                if subscription.allowsMutations {
-                    Button("Start Visit", systemImage: "arrow.right") {
+            }
+            if subscription.allowsMutations {
+                Section {
+                    Button {
                         path.append(TodayRoute.startVisit(appointment.id))
+                    } label: {
+                        Label("Start Visit", systemImage: "arrow.right")
+                            .frame(maxWidth: .infinity)
                     }
                     .farrierFlowPrimaryAction()
                     .controlSize(.large)
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier("today-start-visit")
                 }
+                .listSectionSpacing(.custom(SpacingTokens.related))
             }
         case .addClient, .addHorse, .scheduleAppointment:
             if let emptyState = model.emptyState {

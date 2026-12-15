@@ -102,7 +102,7 @@ struct VisitEditorView: View {
                         } label: {
                             Label("Actions", systemImage: "ellipsis")
                         }
-                        .tint(ColorTokens.textSecondary)
+                        .farrierFlowToolbarAction()
                         .accessibilityIdentifier("visit-actions-menu")
                     }
                 } else if subscription.allowsMutations, model.mode == .correction {
@@ -114,6 +114,7 @@ struct VisitEditorView: View {
                                 dismiss()
                             }
                         }
+                        .farrierFlowToolbarAction()
                         .accessibilityIdentifier("visit-save-correction")
                         .disabled(!model.canSaveCorrection)
                     }

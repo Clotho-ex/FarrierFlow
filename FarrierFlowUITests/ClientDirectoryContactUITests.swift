@@ -15,8 +15,7 @@ final class ClientDirectoryContactUITests: XCTestCase {
         app.buttons["client-row-Jeremy Clarkson"].tap()
         XCTAssertTrue(app.navigationBars["Jeremy Clarkson"].waitForExistence(timeout: 3))
 
-        app.buttons["Actions"].tap()
-        app.buttons["Edit"].tap()
+        app.buttons["client-edit-action"].tap()
         let editor = app.navigationBars["Edit Client"]
         XCTAssertTrue(editor.waitForExistence(timeout: 3))
         let name = app.textFields["client-name-field"]
@@ -40,8 +39,7 @@ final class ClientDirectoryContactUITests: XCTestCase {
         XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Jeremy Clarkson"].exists)
 
-        app.buttons["Actions"].tap()
-        app.buttons["Edit"].tap()
+        app.buttons["client-edit-action"].tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 3))
         XCTAssertEqual(name.value as? String, "Jeremy Clarkson")
         cancel.tap()

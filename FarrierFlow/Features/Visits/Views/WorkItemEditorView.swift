@@ -108,6 +108,7 @@ struct WorkItemEditorView: View {
                     Button("Save") {
                         save()
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(
                         !subscription.allowsMutations
                             || !model.isValidPriceInput(

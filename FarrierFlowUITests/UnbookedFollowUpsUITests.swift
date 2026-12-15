@@ -114,7 +114,6 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         defer { app.terminate() }
         app.buttons["appointment-row-North Field"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
         let confirmation = app.alerts.firstMatch.buttons.matching(identifier: "appointment-delete-confirmation").firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))

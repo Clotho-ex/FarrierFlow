@@ -44,6 +44,7 @@ struct OnboardingFlowView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(BackupSyncCopy.restoreBusiness) { showsBackup = true }
+                            .farrierFlowToolbarAction()
                             .accessibilityIdentifier("backup-sync-restore")
                     }
                 }

@@ -339,7 +339,6 @@ final class ScheduleRowUITests: XCTestCase {
         reveal(linked, in: app)
         linked.tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
         let confirmation = app.alerts["Delete Appointment?"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))

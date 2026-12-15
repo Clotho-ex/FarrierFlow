@@ -46,6 +46,7 @@ struct PhotographCollectionView: View {
                 if subscription.allowsMutations {
                 ToolbarItem(placement: .topBarTrailing) {
                     addMenu
+                        .farrierFlowToolbarAction()
                 }
                 }
             }

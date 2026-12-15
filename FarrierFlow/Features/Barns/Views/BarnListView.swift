@@ -69,6 +69,7 @@ struct BarnListView: View {
                     Button("Add Service Location", systemImage: "plus") {
                         showsEditor = true
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(model.loadState != .loaded && model.barns.isEmpty)
                 }
             }

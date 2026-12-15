@@ -19,8 +19,14 @@ final class NativeEditingRefinementUITests: XCTestCase {
         defer { app.terminate() }
         app.buttons["today-run-sheet-scheduled"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
-        app.buttons["appointment-actions-menu"].tap()
-        app.buttons["appointment-delete-action"].tap()
+        let edit = app.buttons["appointment-edit-action"]
+        let delete = app.buttons["appointment-delete-action"]
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertTrue(delete.isHittable)
+        XCTAssertEqual(edit.frame.midY, delete.frame.midY, accuracy: 2)
+        XCTAssertLessThan(edit.frame.midX, delete.frame.midX)
+        capture("Direct Edit and Delete actions dark", in: app)
+        delete.tap()
         let alert = app.alerts["Delete Appointment?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts[
@@ -31,6 +37,7 @@ final class NativeEditingRefinementUITests: XCTestCase {
         capture("Concise native deletion colors dark", in: app)
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].exists)
+        XCTAssertTrue(delete.isHittable)
     }
 
     @MainActor

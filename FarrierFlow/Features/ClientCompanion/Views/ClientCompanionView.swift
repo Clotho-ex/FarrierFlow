@@ -64,7 +64,9 @@ struct ClientCompanionView: View {
                             ToolbarItem(placement: .topBarTrailing) {
                                 NavigationLink { ClientAccountView(model: model) } label: {
                                     Label("Account", systemImage: "person.crop.circle")
-                                }.accessibilityIdentifier("client-account")
+                                }
+                                .farrierFlowToolbarAction()
+                                .accessibilityIdentifier("client-account")
                             }
                             if model.isConnected, !model.feed.horses.isEmpty {
                                 ToolbarItem(placement: .topBarLeading) {
@@ -196,6 +198,7 @@ struct ClientJoinView: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { code = ""; dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Join") { Task { if await model.join(code) { code = ""; dismiss() } } }
+                            .farrierFlowToolbarAction()
                             .disabled(!ClientInvitation.isValid(code.trimmingCharacters(in: .whitespacesAndNewlines)) || model.isBusy)
                     }
                 }

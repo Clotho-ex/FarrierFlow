@@ -10,7 +10,12 @@ struct SyncConflictReviewSheet: View {
     var body: some View {
         NavigationStack {
             SyncConflictReviewView(container: container)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .farrierFlowToolbarAction()
+                    }
+                }
                 .navigationDestination(for: SyncReviewRoute.self) { route in
                     switch route {
                     case .review: SyncConflictReviewView(container: container)

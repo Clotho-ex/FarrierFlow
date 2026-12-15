@@ -52,6 +52,7 @@ struct InvoiceCreationView: View {
             if subscription.allowsMutations {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Generate", action: generate)
+                        .farrierFlowToolbarAction()
                         .disabled(!model.canGenerate)
                         .accessibilityIdentifier("invoice-generate-action")
                 }

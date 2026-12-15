@@ -80,10 +80,7 @@ final class ClientDeletionUITests: XCTestCase {
     private func openConfirmation(in app: XCUIApplication) {
         let client = app.navigationBars.firstMatch
         XCTAssertTrue(client.waitForExistence(timeout: 5))
-        let actions = client.buttons["Actions"]
-        XCTAssertTrue(actions.waitForExistence(timeout: 5))
-        actions.tap()
-        let delete = app.buttons["Delete"]
+        let delete = client.buttons["client-delete-action"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
         delete.tap()
         XCTAssertTrue(app.buttons["client-delete-confirmation"].firstMatch.waitForExistence(timeout: 5))

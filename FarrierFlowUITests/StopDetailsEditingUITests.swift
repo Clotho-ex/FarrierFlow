@@ -45,7 +45,6 @@ final class StopDetailsEditingUITests: XCTestCase {
 
     @MainActor
     private func openDeletion(in app: XCUIApplication) {
-        app.buttons["appointment-actions-menu"].tap()
         app.buttons["appointment-delete-action"].tap()
         XCTAssertTrue(app.buttons["appointment-delete-confirmation"].firstMatch.waitForExistence(timeout: 3))
     }

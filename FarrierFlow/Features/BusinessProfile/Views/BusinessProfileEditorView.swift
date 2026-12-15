@@ -77,6 +77,7 @@ struct BusinessProfileEditorView: View {
                mode == .full {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(mode == .identity ? "Continue" : "Save", action: save)
+                        .farrierFlowToolbarAction()
                         .disabled(!model.canSave)
                         .accessibilityIdentifier("business-profile-save-action")
                 }

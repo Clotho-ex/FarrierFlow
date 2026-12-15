@@ -10,7 +10,12 @@ struct InvoiceHistorySheet: View {
     var body: some View {
         NavigationStack {
             InvoiceHistoryView(container: container)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .farrierFlowToolbarAction()
+                    }
+                }
                 .navigationDestination(for: InvoiceHistoryRoute.self) { route in
                     switch route {
                     case .list: InvoiceHistoryView(container: container)

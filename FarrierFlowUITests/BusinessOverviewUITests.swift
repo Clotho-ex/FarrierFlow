@@ -66,7 +66,6 @@ final class BusinessOverviewUITests: XCTestCase {
         capture(app, "Current month completed visits")
         rows.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
-        app.buttons["visit-detail-actions"].tap()
         app.buttons["visit-delete-action"].tap()
         let deletion = app.alerts["Delete Visit?"]
         XCTAssertTrue(deletion.waitForExistence(timeout: 3))
@@ -74,7 +73,6 @@ final class BusinessOverviewUITests: XCTestCase {
         deletion.buttons["Cancel"].tap()
         XCTAssertTrue(deletion.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Visit"].exists)
-        app.buttons["visit-detail-actions"].tap()
         app.buttons["visit-delete-action"].tap()
         let confirm = app.buttons["visit-delete-confirmation"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
@@ -116,10 +114,8 @@ final class BusinessOverviewUITests: XCTestCase {
         visitRows(in: app).firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["visit-detail-work-dates"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
-        app.buttons["visit-detail-actions"].tap()
-        XCTAssertTrue(app.buttons["visit-edit-action"].exists)
-        XCTAssertTrue(app.buttons["visit-delete-action"].exists)
+        XCTAssertTrue(app.buttons["visit-edit-action"].isHittable)
+        XCTAssertTrue(app.buttons["visit-delete-action"].isHittable)
         capture(app, "Existing free Visit actions")
     }
 

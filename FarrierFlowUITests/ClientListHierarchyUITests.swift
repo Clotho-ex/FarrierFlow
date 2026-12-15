@@ -212,8 +212,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         let row = app.buttons["client-row-Next Appointment Client"]
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()
-        app.navigationBars["Next Appointment Client"].buttons["Actions"].tap()
-        app.buttons["Edit"].tap()
+        app.navigationBars["Next Appointment Client"].buttons["client-edit-action"].tap()
         fillName(name, in: app)
         fillPhone(in: app)
         if let email {

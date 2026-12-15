@@ -5,9 +5,16 @@ final class TodayRunSheetUITests: XCTestCase {
     func testStartVisitFromTodayOpensRecordingAndKeepsAppointmentContext() {
         let app = launch(storeName: "TodayStartVisit-\(UUID())", scenario: "today-stops")
         defer { app.terminate() }
+        let featured = app.buttons["today-run-sheet-scheduled"]
         let start = app.buttons["today-start-visit"]
+        XCTAssertTrue(featured.waitForExistence(timeout: 5))
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         XCTAssertTrue(start.isHittable)
+        XCTAssertEqual(start.frame.minX, featured.frame.minX, accuracy: 2)
+        XCTAssertEqual(start.frame.maxX, featured.frame.maxX, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(start.frame.height, 44)
+        XCTAssertGreaterThan(start.frame.minY, featured.frame.maxY)
+        capture(app, name: "Today full-width Start Visit below the featured appointment")
         start.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         app.buttons["visit-close"].tap()

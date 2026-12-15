@@ -22,7 +22,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
             app.buttons["appointment-row-Invoice Service Location"].waitForExistence(timeout: 3)
         )
         app.buttons["appointment-row-Invoice Service Location"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["appointment-actions-menu"].exists)
+        XCTAssertTrue(app.buttons["appointment-edit-action"].isHittable)
 
         openClients(in: app)
         let client = app.buttons["client-row-Invoice Client"]

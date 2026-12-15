@@ -131,6 +131,7 @@ struct ScheduleView: View {
                     } label: {
                         Label("Filter by Service", systemImage: selectedServiceID == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
                     }
+                    .farrierFlowToolbarAction()
                     .accessibilityIdentifier("schedule-service-filter")
                 }
                 if subscription.allowsMutations {
@@ -138,6 +139,7 @@ struct ScheduleView: View {
                         Button("Schedule Appointment", systemImage: "plus") {
                             showsEditor = true
                         }
+                        .farrierFlowToolbarAction()
                     }
                 }
             }

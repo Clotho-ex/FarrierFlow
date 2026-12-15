@@ -78,29 +78,19 @@ struct VisitDetailView: View {
         }
         .toolbar {
             if subscription.allowsMutations, model.loadState == .loaded {
-                if model.editorMode == .correction {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("Edit", systemImage: "pencil") { showsEditor = true }
-                                .accessibilityIdentifier("visit-edit-action")
-                            if allowsDeletingRecordedWork || model.hasScheduledAppointment {
-                                Divider()
-                                deleteButton
-                            }
-                        } label: {
-                            Label("Actions", systemImage: "ellipsis")
-                        }
-                        .tint(ColorTokens.textSecondary)
-                        .accessibilityIdentifier("visit-detail-actions")
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if model.editorMode == .correction {
+                        Button("Edit", systemImage: "pencil") { showsEditor = true }
+                            .labelStyle(.iconOnly)
+                            .farrierFlowToolbarAction()
+                            .accessibilityIdentifier("visit-edit-action")
                     }
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if allowsDeletingRecordedWork || model.hasScheduledAppointment {
-                            deleteButton
-                        }
+                    if allowsDeletingRecordedWork || model.hasScheduledAppointment {
+                        deleteButton
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
+                    if model.editorMode != .correction {
                         Button("Resume Visit") { showsEditor = true }
+                            .farrierFlowToolbarAction()
                             .accessibilityIdentifier("visit-resume-action")
                     }
                 }
@@ -151,9 +141,11 @@ struct VisitDetailView: View {
     }
 
     private var deleteButton: some View {
-        Button(allowsDeletingRecordedWork ? LocalizedStringKey("Delete Recorded Work") : LocalizedStringKey("Delete Visit"), systemImage: "trash", role: .destructive) {
+        Button(allowsDeletingRecordedWork ? LocalizedStringKey("Delete Recorded Work") : LocalizedStringKey("Delete Visit"), systemImage: "trash") {
             showsDeleteConfirmation = true
         }
+        .labelStyle(.iconOnly)
+        .farrierFlowToolbarAction()
         .accessibilityIdentifier("visit-delete-action")
     }
 

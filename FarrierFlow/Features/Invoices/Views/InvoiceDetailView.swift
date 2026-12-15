@@ -68,6 +68,7 @@ struct InvoiceDetailView: View {
                     Button("Mark as Paid", systemImage: "checkmark.circle") {
                         beginPaymentRecording()
                     }
+                    .farrierFlowToolbarAction()
                     .accessibilityIdentifier("invoice-mark-paid-action")
                 }
 
@@ -75,12 +76,20 @@ struct InvoiceDetailView: View {
                     preparePDF()
                 }
                 .disabled(shareModel.isPreparing)
+                .farrierFlowToolbarAction()
                 .accessibilityIdentifier("invoice-share-pdf-action")
 
-                if subscription.allowsMutations,
-                   model.canDelete || model.detail?.status == .paid {
-                    Menu("More", systemImage: "ellipsis.circle") {
-                        if model.detail?.status == .paid {
+                if subscription.allowsMutations {
+                    if model.canDelete {
+                        Button("Delete Invoice", systemImage: "trash") {
+                            showsDeleteConfirmation = true
+                        }
+                        .labelStyle(.iconOnly)
+                        .farrierFlowToolbarAction()
+                        .accessibilityIdentifier("invoice-delete-action")
+                    }
+                    if model.detail?.status == .paid {
+                        Menu("More", systemImage: "ellipsis.circle") {
                             Button(
                                 "Mark as Unpaid",
                                 systemImage: "arrow.uturn.backward"
@@ -89,15 +98,9 @@ struct InvoiceDetailView: View {
                             }
                             .accessibilityIdentifier("invoice-mark-unpaid-action")
                         }
-
-                        if model.canDelete {
-                            Button("Delete Invoice", systemImage: "trash", role: .destructive) {
-                                showsDeleteConfirmation = true
-                            }
-                            .accessibilityIdentifier("invoice-delete-action")
-                        }
+                        .farrierFlowToolbarAction()
+                        .accessibilityIdentifier("invoice-more-actions")
                     }
-                    .accessibilityIdentifier("invoice-more-actions")
                 }
             }
         }
@@ -544,6 +547,7 @@ private struct PaymentRecordingView: View {
                         )
                         if model.didRecord { onRecorded() }
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canConfirm)
                     .accessibilityLabel("Record Payment")
                     .accessibilityIdentifier("payment-confirm")

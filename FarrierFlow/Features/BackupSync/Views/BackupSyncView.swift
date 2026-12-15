@@ -21,7 +21,12 @@ struct BackupSyncSheet: View {
     var body: some View {
         NavigationStack {
             BackupSyncView()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .farrierFlowToolbarAction()
+                    }
+                }
                 .navigationDestination(for: InvoiceHistoryRoute.self) { route in
                     switch route {
                     case .list: InvoiceHistoryView(container: context.container)

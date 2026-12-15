@@ -190,7 +190,7 @@ struct ClientEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
                         .fontWeight(.semibold)
-                        .tint(ColorTokens.brandActionText)
+                        .farrierFlowToolbarAction()
                         .disabled(
                             !subscription.allowsMutations || !model.canSave
                         )

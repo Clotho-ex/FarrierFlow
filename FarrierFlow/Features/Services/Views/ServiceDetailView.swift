@@ -84,8 +84,17 @@ struct ServiceDetailView: View {
                     if subscription.allowsMutations {
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             Button("Edit Service", systemImage: "pencil") { showsEditor = true }
-                                .tint(ColorTokens.textSecondary)
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("service-edit-action")
+                            Button("Delete Service", systemImage: "trash") {
+                                deletion.prepare(.service(serviceID), in: context.container)
+                                if deletion.impact != nil { showsDeleteConfirmation = true }
+                                else { model.alert = deletion.alert }
+                            }
+                            .labelStyle(.iconOnly)
+                            .farrierFlowToolbarAction()
+                            .accessibilityIdentifier("service-delete-action")
                             Menu {
                                 if service.isArchived {
                                     Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
@@ -102,16 +111,9 @@ struct ServiceDetailView: View {
                                     .accessibilityIdentifier("service-archive-action")
                                     .tint(ColorTokens.textSecondary)
                                 }
-                                Divider()
-                                Button("Delete Service", systemImage: "trash", role: .destructive) {
-                                    deletion.prepare(.service(serviceID), in: context.container)
-                                    if deletion.impact != nil { showsDeleteConfirmation = true }
-                                    else { model.alert = deletion.alert }
-                                }
-                                .accessibilityIdentifier("service-delete-action")
                             } label: { Label("Service Actions", systemImage: "ellipsis") }
+                            .farrierFlowToolbarAction()
                             .accessibilityIdentifier("service-actions-menu")
-
                         }
                     }
                 }

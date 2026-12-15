@@ -272,7 +272,7 @@ struct AppointmentEditorView: View {
                         }
                     }
                     .fontWeight(.semibold)
-                    .tint(ColorTokens.brandActionText)
+                    .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canSave)
                 }
             }

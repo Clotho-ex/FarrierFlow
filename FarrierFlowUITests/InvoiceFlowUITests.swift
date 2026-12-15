@@ -150,9 +150,6 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         selectAllVisits(firstVisit: first, in: app)
         app.buttons["invoice-generate-action"].tap()
-        let more = app.buttons["invoice-more-actions"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
-        more.tap()
         let delete = app.buttons["invoice-delete-action"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
         delete.tap()
@@ -242,11 +239,10 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
         confirmation.buttons["invoice-mark-unpaid-confirmation"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Status, Unpaid"].waitForExistence(timeout: 5))
-        more.tap()
-        XCTAssertTrue(app.buttons["invoice-delete-action"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["invoice-delete-action"].isHittable)
         XCTAssertFalse(markUnpaid.exists)
         let deleteCapture = XCTAttachment(screenshot: app.screenshot())
-        deleteCapture.name = "Destructive Delete Invoice menu \(colorScheme)"
+        deleteCapture.name = "Direct Delete Invoice action \(colorScheme)"
         deleteCapture.lifetime = .keepAlways
         add(deleteCapture)
 
@@ -289,7 +285,7 @@ final class InvoiceFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testInvoiceToolbarKeepsPrimaryActionsAtTopAndDeleteInMore() {
+    func testInvoiceToolbarKeepsPrimaryActionsAndDeleteAtTop() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
             "InvoiceToolbar-\(UUID().uuidString)"
@@ -311,16 +307,10 @@ final class InvoiceFlowUITests: XCTestCase {
         )
         let markPaid = app.buttons["invoice-mark-paid-action"]
         let share = app.buttons["invoice-share-pdf-action"]
-        let more = app.buttons["invoice-more-actions"]
         XCTAssertTrue(markPaid.waitForExistence(timeout: 3))
         XCTAssertTrue(share.waitForExistence(timeout: 3))
-        XCTAssertTrue(more.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["invoice-delete-action"].isHittable)
         XCTAssertLessThan(markPaid.frame.midY, app.frame.height * 0.2)
-
-        more.tap()
-        XCTAssertTrue(app.buttons["Delete Invoice"].waitForExistence(timeout: 3))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Delete Invoice"].waitForNonExistence(timeout: 3))
 
         markPaid.tap()
         XCTAssertTrue(app.navigationBars["Record Payment"].waitForExistence(timeout: 3))
@@ -492,12 +482,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(markPaid.waitForExistence(timeout: 3))
         XCTAssertTrue(markPaid.isHittable)
         XCTAssertLessThan(markPaid.frame.midY, app.frame.height * 0.2)
-        let moreActions = app.buttons["invoice-more-actions"]
-        XCTAssertTrue(moreActions.waitForExistence(timeout: 3))
-        moreActions.tap()
-        XCTAssertTrue(app.buttons["Delete Invoice"].waitForExistence(timeout: 3))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Delete Invoice"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["invoice-delete-action"].isHittable)
         XCTAssertTrue(app.staticTexts["Milo"].exists)
         XCTAssertTrue(app.staticTexts["Trim"].exists)
         XCTAssertFalse(app.staticTexts["Scout"].exists)
@@ -603,7 +588,7 @@ final class InvoiceFlowUITests: XCTestCase {
         let warningText = accessibilityText(of: invoiceWarning)
         XCTAssertTrue(warningText.contains("This visit has invoiced work."), warningText)
         XCTAssertTrue(warningText.contains("Corrections do not change saved invoices."), warningText)
-        XCTAssertTrue(app.buttons["visit-detail-actions"].exists)
+        XCTAssertTrue(app.buttons["visit-edit-action"].isHittable)
         let visitInvoice = app.buttons["visit-invoice-0001"]
         for _ in 0..<8 where !visitInvoice.isHittable { app.swipeUp() }
         XCTAssertTrue(visitInvoice.isHittable)

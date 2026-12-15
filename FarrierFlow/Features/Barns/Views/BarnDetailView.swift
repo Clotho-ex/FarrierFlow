@@ -72,24 +72,17 @@ struct BarnDetailView: View {
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {
                     if subscription.allowsMutations {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Menu {
-                                Button("Edit", systemImage: "pencil") {
-                                    showsEditor = true
-                                }
-                                .tint(ColorTokens.textSecondary)
-                                Divider()
-                                Button(
-                                    "Delete",
-                                    systemImage: "trash",
-                                    role: .destructive
-                                ) {
-                                    showsDeleteConfirmation = true
-                                }
-                            } label: {
-                                Label("Actions", systemImage: "ellipsis.circle")
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            Button("Edit", systemImage: "pencil") { showsEditor = true }
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction()
+                                .accessibilityIdentifier("barn-edit-action")
+                            Button("Delete Service Location", systemImage: "trash") {
+                                showsDeleteConfirmation = true
                             }
-                            .tint(ColorTokens.textSecondary)
+                            .labelStyle(.iconOnly)
+                            .farrierFlowToolbarAction()
+                            .accessibilityIdentifier("barn-delete-action")
                         }
                     }
                 }

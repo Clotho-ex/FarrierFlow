@@ -57,6 +57,7 @@ struct ExistingHorsePickerView: View {
                     Button("Move Horse Here") {
                         move()
                     }
+                    .farrierFlowToolbarAction()
                     .disabled(
                         model.loadState != .loaded
                             || model.selectedHorseID == nil

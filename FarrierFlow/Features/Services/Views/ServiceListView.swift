@@ -29,6 +29,7 @@ struct ServiceListView: View {
                 Button("Add Service", systemImage: "plus") {
                     showsEditor = true
                 }
+                .farrierFlowToolbarAction()
                 .accessibilityIdentifier("service-add-action")
             }
             }

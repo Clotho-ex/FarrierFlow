@@ -5,6 +5,10 @@ extension View {
         modifier(FarrierFlowPrimaryActionModifier())
     }
 
+    func farrierFlowToolbarAction() -> some View {
+        modifier(FarrierFlowToolbarActionModifier())
+    }
+
     func farrierFlowBorderedAction(tint: Color = ColorTokens.textSecondary) -> some View {
         buttonStyle(.bordered)
             .controlSize(.regular)
@@ -23,11 +27,22 @@ extension View {
         if #available(iOS 26, *) {
             scrollContentBackground(.hidden)
                 .background(ColorTokens.background)
-                .scrollEdgeEffectStyle(.hard, for: .all)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectStyle(.hard, for: .bottom)
         } else {
             scrollContentBackground(.hidden)
                 .background(ColorTokens.background)
         }
+    }
+}
+
+private struct FarrierFlowToolbarActionModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .tint(ColorTokens.brandActionText)
+            .foregroundStyle(isEnabled ? ColorTokens.brandActionText : ColorTokens.textSecondary)
     }
 }
 
