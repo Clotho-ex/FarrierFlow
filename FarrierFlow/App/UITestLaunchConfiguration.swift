@@ -194,6 +194,7 @@ enum UITestScenario: String {
     case appointmentMessages = "appointment-messages"
     case appointmentMessagesSingleClient = "appointment-messages-single-client"
     case visitSummary = "visit-summary"
+    case visitSummaryBilling = "visit-summary-billing"
     case ownerSetup = "owner-setup"
 }
 

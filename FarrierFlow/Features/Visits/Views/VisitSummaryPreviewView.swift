@@ -32,16 +32,20 @@ struct VisitSummaryPreviewView: View {
                     .accessibilityIdentifier("visit-summary-pdf")
             } else {
                 ContentUnavailableView {
-                    Label(model.failure == .changed ? "Visit Changed" : "Summary Unavailable", systemImage: "doc.badge.ellipsis")
+                    Label(failureTitle, systemImage: "doc.badge.ellipsis")
                 } description: {
                     if model.failure == .changed {
                         Text("Return to your choices and review the current visit before sharing.")
+                    } else if model.failure == .billingChanged {
+                        Text("Review Billing to confirm the current invoice before sharing.")
                     } else if model.failure == .photographUnavailable {
                         Text("A selected photo couldn’t be opened. Unlock your device or restore the photo, then try again.")
                     } else { Text("Review your choices or try again.") }
                 } actions: {
                     Button("Review Choices") { dismiss() }
-                    if model.failure != .changed { Button("Retry") { preparationRevision += 1 } }
+                    if model.failure != .changed, model.failure != .billingChanged {
+                        Button("Retry") { preparationRevision += 1 }
+                    }
                 }
             }
         }
@@ -68,7 +72,7 @@ struct VisitSummaryPreviewView: View {
         }
         .task(id: sharingCheckRevision) {
             if case .client = request.selection.recipient {
-                await publication.load(request, in: context.container, backup: backup)
+                await publication.load(request.withoutBilling, in: context.container, backup: backup)
             }
         }
         .onChange(of: backup?.accountState) { _, _ in sharingCheckRevision += 1 }
@@ -101,15 +105,23 @@ struct VisitSummaryPreviewView: View {
         .onDisappear { if sharing == nil, !publishes { model.clear() } }
     }
 
+    private var failureTitle: LocalizedStringKey {
+        switch model.failure {
+        case .changed: "Visit Changed"
+        case .billingChanged: "Invoice Updated"
+        default: "Summary Unavailable"
+        }
+    }
+
     @ViewBuilder
     private func sharingPresentation(for content: some View) -> some View {
         if #available(iOS 26, *) {
-            content.navigationDestination(isPresented: $publishes) { [request, freshReview = $requiresFreshReview] in
+            content.navigationDestination(isPresented: $publishes) { [request = request.withoutBilling, freshReview = $requiresFreshReview] in
                 SharedVisitPublicationView(request: request, requiresFreshReview: freshReview)
             }
         } else {
             // A separate stack avoids iOS 18's layout loop when pushing from the PDF preview.
-            content.sheet(isPresented: $publishes) { [request, freshReview = $requiresFreshReview, presented = $publishes] in
+            content.sheet(isPresented: $publishes) { [request = request.withoutBilling, freshReview = $requiresFreshReview, presented = $publishes] in
                 NavigationStack {
                     SharedVisitPublicationView(request: request, requiresFreshReview: freshReview)
                         .toolbar {
@@ -130,6 +142,11 @@ struct VisitSummaryPreviewView: View {
                 ProgressView("Checking Sharing…")
                     .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
             case .ready:
+                if request.billing != nil {
+                    Text("Billing is only in the PDF.")
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
                 Button { publishes = true } label: {
                     Label("Publish to Client", systemImage: "person.crop.circle.badge.checkmark")
                         .frame(maxWidth: .infinity)

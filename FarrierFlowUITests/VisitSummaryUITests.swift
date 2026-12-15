@@ -14,6 +14,151 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
+    func testInvoiceShortcutPreservesDraftWhenCancelledAndGenerated() {
+        let app = launch()
+        defer { app.terminate() }
+        openSummary(in: app)
+        let shortcut = app.buttons["visit-summary-create-invoice"]
+        XCTAssertFalse(shortcut.exists)
+        chooseRecipient("Alex Carter", in: app)
+        XCTAssertTrue(shortcut.isHittable)
+        XCTAssertFalse(app.switches["visit-summary-billing"].exists)
+
+        let horses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horses")).firstMatch
+        reveal(horses, in: app)
+        horses.press(forDuration: 0.1)
+        let peanut = app.switches["visit-summary-horse-Peanut"]
+        reveal(peanut, in: app)
+        let nativeSwitch = peanut.switches.firstMatch
+        if nativeSwitch.isHittable {
+            nativeSwitch.press(forDuration: 0.1)
+        } else {
+            peanut.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).press(forDuration: 0.1)
+        }
+        let excluded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: peanut)
+        XCTAssertEqual(XCTWaiter.wait(for: [excluded], timeout: 5), .completed)
+
+        let review = app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch
+        reveal(review, in: app)
+        review.press(forDuration: 0.1)
+        let editor = app.textViews["visit-summary-note-editor-Milo"]
+        reveal(editor, in: app)
+        editor.tap()
+        editor.typeText("Client copy kept. ")
+        app.buttons["visit-summary-keyboard-done"].tap()
+        setToggle(app.switches["visit-summary-notes-Milo"], in: app)
+        let stack = app.buttons["visit-summary-photo-stack-Milo"]
+        reveal(stack, in: app)
+        stack.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+        setToggle(app.switches["visit-summary-gallery-include"], in: app)
+        back(in: app, title: "Milo").press(forDuration: 0.1)
+
+        let invoice = app.navigationBars["Create Invoice"]
+        let generate = app.buttons["invoice-generate-action"]
+        for save in [false, true] {
+            reveal(shortcut, in: app, upwards: true)
+            shortcut.press(forDuration: 0.1)
+            XCTAssertTrue(invoice.waitForExistence(timeout: 5), app.debugDescription)
+            let visit = app.buttons["invoice-visit-choice-0"]
+            XCTAssertTrue(visit.waitForExistence(timeout: 5))
+            XCTAssertEqual(visit.value as? String, "Selected")
+            XCTAssertTrue(app.staticTexts["Alex Carter"].exists)
+            XCTAssertTrue(app.staticTexts["$100.00"].exists, "The invoice includes all eligible work for Alex, including the horse left out of the PDF draft.")
+            if save {
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: generate)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+                generate.press(forDuration: 0.1)
+            } else {
+                capture("Create Invoice preselects the visit and can be cancelled")
+                invoice.buttons["Cancel"].press(forDuration: 0.1)
+            }
+            XCTAssertTrue(invoice.waitForNonExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(app.navigationBars["Visit Summary"].waitForExistence(timeout: 5))
+            XCTAssertEqual(shortcut.exists, !save)
+            XCTAssertFalse(app.staticTexts["visit-summary-service-Peanut"].exists)
+            reveal(stack, in: app)
+            XCTAssertTrue((stack.value as? String ?? "").contains("1 of 3"))
+            reveal(editor, in: app, upwards: true)
+            XCTAssertTrue((editor.value as? String ?? "").contains("Client copy kept."))
+            XCTAssertEqual(app.switches["visit-summary-notes-Milo"].value as? String, "1")
+        }
+
+        let billing = app.switches["visit-summary-billing"]
+        reveal(billing, in: app, upwards: true)
+        XCTAssertEqual(billing.value as? String, "0")
+        let amount = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR value CONTAINS %@", "$100.00 USD", "$100.00 USD"
+        )).firstMatch
+        reveal(amount, in: app)
+        XCTAssertTrue(amount.exists, app.debugDescription)
+        capture("Saved invoice makes optional Billing available in the original summary")
+        includeBilling(in: app)
+        preview(in: app)
+    }
+
+    @MainActor
+    func testBillingStartsOffAndResetsWhenTheRecipientChanges() {
+        let app = launch(includesBilling: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+        let billing = app.switches["visit-summary-billing"]
+        XCTAssertFalse(billing.exists)
+
+        chooseRecipient("Alex Carter", in: app)
+        reveal(billing, in: app)
+        XCTAssertEqual(billing.value as? String, "0")
+        XCTAssertTrue(app.staticTexts["This invoice also covers other visits."].exists)
+        XCTAssertTrue(app.staticTexts["Invoice Balance"].exists)
+        XCTAssertTrue(app.staticTexts["$150.00 USD"].exists)
+        capture("Optional billing shows the saved invoice balance and scope")
+        includeBilling(in: app)
+
+        chooseRecipient("Someone Else", in: app)
+        let horses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horses")).firstMatch
+        reveal(horses, in: app)
+        horses.tap()
+        setToggle(app.switches["visit-summary-horse-Milo"], in: app)
+        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        XCTAssertFalse(billing.exists)
+        chooseRecipient("Casey Morgan", in: app)
+        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        XCTAssertFalse(billing.exists)
+        chooseRecipient("Alex Carter", in: app)
+        reveal(billing, in: app)
+        XCTAssertEqual(billing.value as? String, "0")
+    }
+
+    @MainActor
+    func testApprovedBillingStaysInThePDFWhenPublishing() {
+        let app = launch(includesBilling: true, sharingFixture: "farrier")
+        defer { app.terminate() }
+        openSummary(in: app)
+        chooseRecipient("Alex Carter", in: app)
+        includeBilling(in: app)
+        preview(in: app)
+
+        let publish = app.buttons["summary-publish-open"]
+        XCTAssertTrue(publish.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Billing is only in the PDF."].exists)
+        capture("PDF preview identifies billing as PDF-only")
+        publish.tap()
+        XCTAssertTrue(app.navigationBars["Review Sharing"].waitForExistence(timeout: 5))
+        let confirm = app.buttons["summary-publish-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Invoice Balance"].exists)
+        XCTAssertFalse(app.staticTexts["This invoice also covers other visits."].exists)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+        confirm.press(forDuration: 0.1)
+        let success = app.staticTexts["summary-publish-success"]
+        if !success.waitForExistence(timeout: 4), confirm.isHittable, confirm.label == "Publish" {
+            confirm.press(forDuration: 0.1)
+        }
+        XCTAssertTrue(success.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
     func testThumbnailStackOpensGalleryAndPreviewStaysReachable() {
         let app = launch()
         defer { app.terminate() }
@@ -201,12 +346,17 @@ final class VisitSummaryUITests: XCTestCase {
     private func chooseRecipient(_ name: String, in app: XCUIApplication) {
         let picker = app.buttons.matching(identifier: "visit-summary-recipient").firstMatch
         reveal(picker, in: app, upwards: true)
-        picker.tap()
+        let pickerValue = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
         let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
-        choice.press(forDuration: 0.1)
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", name, name), object: picker)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        let selected = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", name, name)
+        for _ in 0..<2 {
+            if !choice.isHittable { pickerValue.press(forDuration: 0.1) }
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            choice.press(forDuration: 0.1)
+            let changed = XCTNSPredicateExpectation(predicate: selected, object: picker)
+            if XCTWaiter.wait(for: [changed], timeout: 3) == .completed { return }
+        }
+        XCTFail("The recipient picker did not select \(name). \(app.debugDescription)")
     }
 
     @MainActor
@@ -236,6 +386,21 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
+    private func includeBilling(in app: XCUIApplication) {
+        let billing = app.switches["visit-summary-billing"]
+        reveal(billing, in: app)
+        XCTAssertEqual(billing.value as? String, "0")
+        let nativeSwitch = billing.switches.firstMatch
+        if nativeSwitch.exists {
+            nativeSwitch.press(forDuration: 0.1)
+        } else {
+            billing.tap()
+        }
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: billing)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
+    }
+
+    @MainActor
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -244,12 +409,13 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false) -> XCUIApplication {
+    private func launch(largestText: Bool = false, includesBilling: Bool = false, sharingFixture: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitSummary-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "visit-summary"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = includesBilling ? "visit-summary-billing" : "visit-summary"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-22T18:00:00Z"
+        app.launchEnvironment["FARRIERFLOW_CLIENT_FIXTURE"] = sharingFixture
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"

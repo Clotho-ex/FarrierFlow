@@ -112,7 +112,8 @@ final class VisitDetailModel {
     static func loadDetail(
         visitID: PersistentIdentifier,
         in context: ModelContext,
-        locale: Locale = .current
+        locale: Locale = .current,
+        includesInvoices: Bool = true
     ) throws -> VisitDetail {
         guard let visit = try context.existingModel(Visit.self, for: visitID) else {
             throw VisitDetailLoadError.visitUnavailable
@@ -173,7 +174,8 @@ final class VisitDetailModel {
         }
 
         var invoiceIDs = Set<PersistentIdentifier>()
-        let invoices = try visit.invoiceVisits.compactMap { invoiceVisit -> InvoiceSummary? in
+        let invoiceVisits = includesInvoices ? visit.invoiceVisits : []
+        let invoices = try invoiceVisits.compactMap { invoiceVisit -> InvoiceSummary? in
             guard invoiceVisit.sourceVisit === visit, let invoice = invoiceVisit.invoice,
                   invoice.invoiceVisits.contains(where: { $0 === invoiceVisit })
             else {

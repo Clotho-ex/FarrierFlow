@@ -225,8 +225,9 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
-        case .visitSummary:
-            try seedVisitSummary(in: container, now: now, photographRootURL: photographRootURL)
+        case .visitSummary, .visitSummaryBilling:
+            try seedVisitSummary(in: container, now: now, photographRootURL: photographRootURL,
+                includesBilling: scenario == .visitSummaryBilling)
         case .appointmentMessages:
             try seedAppointmentMessages(in: container, now: now)
         case .appointmentMessagesSingleClient:
@@ -603,7 +604,9 @@ enum UITestFixtures {
         )
     }
 
-    private static func seedVisitSummary(in container: ModelContainer, now: Date, photographRootURL: URL) throws {
+    private static func seedVisitSummary(
+        in container: ModelContainer, now: Date, photographRootURL: URL, includesBilling: Bool
+    ) throws {
         try seedAppointmentMessages(in: container, now: now)
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Visit>()) == 0,
@@ -627,6 +630,34 @@ enum UITestFixtures {
         _ = makeAppointment(startDate: now.addingTimeInterval(42 * 86400), barn: barn,
                             horses: horses.filter { $0.name == "Milo" }, in: context)
         try DomainGraphValidator.save(context)
+        if includesBilling { try seedVisitSummaryBilling(in: container, visitID: visitID, now: now) }
+    }
+
+    private static func seedVisitSummaryBilling(
+        in container: ModelContainer, visitID: PersistentIdentifier, now: Date
+    ) throws {
+        let context = ModelContext(container)
+        guard let currentVisit = try context.existingModel(Visit.self, for: visitID),
+              let barn = currentVisit.barn,
+              let milo = currentVisit.visitHorses.compactMap(\.horse).first(where: { $0.name == "Milo" }),
+              let client = milo.client,
+              let service = currentVisit.visitHorses.flatMap(\.workItems).compactMap(\.service).first else {
+            throw SeedError.visitHorseUnavailable
+        }
+        let startedAt = now.addingTimeInterval(-7 * 86_400)
+        let earlierVisit = Visit(startedAt: startedAt, completedAt: startedAt.addingTimeInterval(1_800),
+            serviceLocationNameSnapshot: barn.name, appointment: nil, barn: barn)
+        context.insert(earlierVisit)
+        let member = VisitHorse(outcomeRawValue: VisitOutcome.serviced.rawValue, visit: earlierVisit, horse: milo)
+        context.insert(member)
+        context.insert(WorkItem(serviceNameSnapshot: service.name, amountMinorUnits: service.defaultAmountMinorUnits,
+            currencyCode: service.currencyCode, service: service, visitHorse: member))
+        try DomainGraphValidator.save(context)
+        _ = try InvoiceGenerationUseCase.generate(
+            InvoiceCreationDraft(clientID: client.persistentModelID, selectedVisitIDs: [visitID, earlierVisit.persistentModelID],
+                invoiceDate: now, dueDate: nil, note: ""),
+            in: context
+        )
     }
 
     private static func seedAppointmentMessages(in container: ModelContainer, now: Date, singleClient: Bool = false) throws {

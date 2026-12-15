@@ -15,6 +15,8 @@ struct ClientVisitSummaryTests {
         #expect(model.request == nil)
         model.selectRecipient(.client(graph.alex.persistentModelID))
         let request = try #require(model.request)
+        #expect(model.availableBilling == nil)
+        #expect(request.billing == nil)
         let text = try graph.text(request)
         #expect(text.contains("Alex Carter") && text.contains("Milo") && text.contains("Peanut"))
         #expect(text.contains("Performed Trim") && text.contains("No upcoming appointment"))
@@ -24,6 +26,183 @@ struct ClientVisitSummaryTests {
         #expect(try request.content(calendar: graph.calendar, locale: graph.locale).photographs.isEmpty)
         #expect(try graph.context.fetchCount(FetchDescriptor<Visit>()) == 2)
         #expect(try graph.context.fetchCount(FetchDescriptor<WorkItem>()) == 3)
+    }
+
+    @Test
+    func creatingAnInvoiceFromTheSummaryPreservesItsDraftAndLeavesBillingOff() throws {
+        let graph = try Graph()
+        let otherVisit = try graph.addAlexVisit(amountMinorUnits: 5_400)
+        _ = try graph.invoice(for: graph.alex, visits: [otherVisit])
+        let model = graph.model()
+        #expect(model.invoiceCreationClientID == nil)
+        model.selectRecipient(.other)
+        #expect(model.invoiceCreationClientID == nil)
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.invoiceCreationClientID == graph.alex.persistentModelID)
+
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        let peanut = try #require(model.availableHorses.first { $0.name == "Peanut" })
+        model.selectHorse(peanut, selected: false)
+        model.editNote("Custom wording for the client", for: milo.id)
+        model.selection.noteIDs.insert(milo.id)
+        model.includePhoto(graph.photoID, for: milo.id, included: true)
+        model.selection.includesNextAppointment = false
+        let draft = model.selection
+
+        let invoiceID = try graph.invoice(for: graph.alex, visits: [graph.visitID])
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+
+        #expect(model.selection == draft)
+        #expect(model.invoiceCreationClientID == nil)
+        #expect(model.availableBilling?.invoiceID == invoiceID)
+        #expect(model.request?.billing == nil)
+        model.includeBilling(true)
+        #expect(model.request?.billing?.invoiceID == invoiceID)
+
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        #expect(model.invoiceCreationClientID == graph.casey.persistentModelID)
+    }
+
+    @Test
+    func aCompletedVisitWithoutBillableWorkDoesNotOfferInvoiceCreation() throws {
+        let graph = try Graph()
+        let model = ClientVisitSummaryModel(visitID: graph.unservicedVisitID)
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.request != nil)
+        #expect(model.invoiceCreationClientID == nil)
+        #expect(model.availableBilling == nil)
+    }
+
+    @Test
+    func theShortcutIsHiddenOnceTheRecipientHasAnInvoiceForTheVisit() throws {
+        let graph = try Graph()
+        let visit = try #require(try graph.context.existingModel(Visit.self, for: graph.visitID))
+        let profile = try #require(try graph.context.fetch(FetchDescriptor<BusinessProfile>()).first)
+        let work = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" }?.workItems.first)
+        let invoice = ModelFixtures.makeInvoice(number: 1, client: graph.alex, businessProfile: profile,
+            invoiceDate: graph.now, dueDate: nil, in: graph.context)
+        let invoiceVisit = ModelFixtures.makeInvoiceVisit(invoice: invoice, sourceVisit: visit, in: graph.context)
+        _ = try ModelFixtures.makeInvoiceLineItem(invoiceVisit: invoiceVisit, sourceWorkItem: work, in: graph.context)
+        profile.nextInvoiceNumber = 2
+        try DomainGraphValidator.save(graph.context)
+
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(try InvoiceEligibilityRules.eligibleWorkItems(for: graph.alex, in: visit).count == 1)
+        #expect(model.availableBilling?.invoiceID == invoice.persistentModelID)
+        #expect(model.invoiceCreationClientID == nil)
+    }
+
+    @Test
+    func billingUsesTheClientsFullInvoiceAndRequiresOptInForEachRecipient() throws {
+        let graph = try Graph()
+        let extraVisit = try graph.addAlexVisit(amountMinorUnits: 5_400)
+        let invoiceID = try graph.invoice(for: graph.alex, visits: [graph.visitID, extraVisit])
+        _ = try graph.invoice(for: graph.casey, visits: [graph.visitID])
+
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.selectHorse(milo, selected: false)
+        #expect(model.request?.billing == nil)
+        #expect(!model.includesBilling)
+        #expect(try !graph.text(try #require(model.request)).contains("Billing"))
+
+        model.includeBilling(true)
+        let request = try #require(model.request)
+        let billing = try #require(request.billing)
+        #expect(billing.invoiceID == invoiceID)
+        #expect(billing.invoiceNumber == "0001")
+        #expect(billing.payment == .due(minorUnits: 30_090, currencyCode: "USD"))
+        #expect(billing.coversMultipleVisits)
+        let text = try graph.text(request)
+        #expect(text.contains("Invoice Balance: $300.90 USD"))
+        #expect(text.contains("This invoice also covers other visits."))
+        #expect(text.contains("As of:"))
+        #expect(try !graph.text(request.withoutBilling).contains("Billing"))
+
+        model.selectRecipient(.client(graph.casey.persistentModelID))
+        #expect(model.availableBilling?.payment == .due(minorUnits: 12_345, currencyCode: "USD"))
+        #expect(model.availableBilling?.coversMultipleVisits == false)
+        #expect(!model.includesBilling)
+        model.selectRecipient(.other)
+        #expect(model.availableBilling == nil)
+        model.includeBilling(true)
+        #expect(!model.includesBilling)
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.request?.billing == nil)
+    }
+
+    @Test
+    func aNewPaymentInvalidatesTheReviewedBalanceAndRequiresFreshApproval() async throws {
+        let graph = try Graph()
+        let invoiceID = try graph.invoice(for: graph.alex, visits: [graph.visitID])
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        model.includeBilling(true)
+        let request = try #require(model.request)
+        #expect(request.billing?.payment == .due(minorUnits: 24_690, currencyCode: "USD"))
+        let preview = VisitSummaryPreviewModel()
+        await preview.prepare(request, in: graph.container, library: graph.library, now: graph.now,
+            calendar: graph.calendar, locale: graph.locale, writer: .init(root: graph.directory))
+        let document = try #require(preview.document)
+
+        try InvoicePaymentUseCase.recordPayment(invoiceID: invoiceID, method: .cash, receivedAt: graph.now,
+            note: "PRIVATE PAYMENT NOTE", in: ModelContext(graph.container))
+        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
+        #expect(preview.failure == .billingChanged)
+        #expect(!FileManager.default.fileExists(atPath: document.url.path))
+        try request.withoutBilling.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.availableBilling?.payment == .paid)
+        #expect(!model.includesBilling)
+        model.includeBilling(true)
+        #expect(model.request?.billing?.payment == .paid)
+        let text = try graph.text(try #require(model.request))
+        #expect(text.contains("Payment Status: Paid"))
+        #expect(!text.contains("Amount Due") && !text.contains("PRIVATE PAYMENT NOTE"))
+    }
+
+    @Test
+    func multipleInvoicesForTheSameRecipientLeaveBillingUnavailable() throws {
+        let graph = try Graph()
+        let visit = try #require(try graph.context.existingModel(Visit.self, for: graph.visitID))
+        let profile = try #require(try graph.context.fetch(FetchDescriptor<BusinessProfile>()).first)
+        let items = visit.visitHorses.filter { $0.horse?.client === graph.alex }.flatMap(\.workItems)
+        for (index, item) in items.enumerated() {
+            let invoice = ModelFixtures.makeInvoice(number: Int64(index + 1), client: graph.alex, businessProfile: profile,
+                invoiceDate: graph.now, dueDate: nil, in: graph.context)
+            let invoiceVisit = ModelFixtures.makeInvoiceVisit(invoice: invoice, sourceVisit: visit, in: graph.context)
+            _ = try ModelFixtures.makeInvoiceLineItem(invoiceVisit: invoiceVisit, sourceWorkItem: item, in: graph.context)
+        }
+        profile.nextInvoiceNumber = 3
+        try DomainGraphValidator.save(graph.context)
+
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.availableBilling == nil)
+        model.includeBilling(true)
+        #expect(try #require(model.request).billing == nil)
+    }
+
+    @Test
+    func invalidPaymentEvidenceOmitsBillingFromAnOtherwiseAvailableSummary() throws {
+        let graph = try Graph()
+        let invoiceID = try graph.invoice(for: graph.alex, visits: [graph.visitID])
+        let context = ModelContext(graph.container)
+        let invoice = try #require(try context.existingModel(Invoice.self, for: invoiceID))
+        let wrongPayment = Payment(amountMinorUnits: 1, currencyCode: "USD", receivedAt: graph.now,
+            method: .cash, source: .manual, invoice: invoice)
+        context.insert(wrongPayment)
+        try invoice.recordCompletedPayment(wrongPayment)
+        try context.save()
+
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.availableBilling == nil)
+        #expect(try graph.text(try #require(model.request)).contains("Performed Trim"))
     }
 
     @Test
@@ -423,6 +602,7 @@ struct ClientVisitSummaryTests {
         let alex: Client
         let casey: Client
         let visitID: PersistentIdentifier
+        let unservicedVisitID: PersistentIdentifier
         let bookingID: PersistentIdentifier
         let photoID = UUID()
         init() throws {
@@ -468,6 +648,7 @@ struct ClientVisitSummaryTests {
             _ = ModelFixtures.makeBusinessProfile(name: "Test Farrier", in: context)
             try DomainGraphValidator.save(context)
             visitID = visit.persistentModelID
+            unservicedVisitID = completed.persistentModelID
             bookingID = booking.persistentModelID
         }
         deinit { try? FileManager.default.removeItem(at: directory) }
@@ -476,8 +657,29 @@ struct ClientVisitSummaryTests {
             model.load(in: container, library: library, now: now, locale: locale)
             return model
         }
+        func invoice(for client: Client, visits: Set<PersistentIdentifier>) throws -> PersistentIdentifier {
+            try InvoiceGenerationUseCase.generate(.init(clientID: client.persistentModelID,
+                selectedVisitIDs: visits, invoiceDate: now, dueDate: nil, note: ""), in: ModelContext(container))
+        }
+        func addAlexVisit(amountMinorUnits: Int64) throws -> PersistentIdentifier {
+            let visit = try #require(try context.existingModel(Visit.self, for: visitID))
+            let horse = try #require(visit.visitHorses.first { $0.horse?.client === alex }?.horse)
+            let barn = try #require(horse.currentBarn)
+            let start = now.addingTimeInterval(-7200)
+            let appointment = ModelFixtures.makeAppointment(startDate: start, barn: barn, horses: [horse], in: context)
+            let additional = ModelFixtures.makeVisit(startedAt: start, completedAt: start.addingTimeInterval(600),
+                appointment: appointment, in: context)
+            let member = try #require(additional.visitHorses.first)
+            member.outcomeRawValue = VisitOutcome.serviced.rawValue
+            let service = ModelFixtures.makeService(name: "Second Trim", in: context)
+            let work = WorkItem(serviceNameSnapshot: service.name, amountMinorUnits: amountMinorUnits, service: service, visitHorse: member)
+            context.insert(work)
+            member.workItems.append(work)
+            try DomainGraphValidator.save(context)
+            return additional.persistentModelID
+        }
         func text(_ request: VisitSummaryRequest) throws -> String {
-            try request.content(calendar: calendar, locale: locale).paragraphs.map(\.text).joined(separator: "\n")
+            try request.content(calendar: calendar, locale: locale, reviewedAt: now).paragraphs.map(\.text).joined(separator: "\n")
         }
     }
 }

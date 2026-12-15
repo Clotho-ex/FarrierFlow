@@ -46,6 +46,14 @@ enum InvoiceEligibilityRules {
         return orderedWorkItems(try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships)[client.persistentModelID] ?? [])
     }
 
+    static func eligibleClientIDs(in visit: Visit) throws -> Set<PersistentIdentifier> {
+        var serviceMemberships: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+        let workByClient = try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships)
+        return Set(try workByClient.compactMap { clientID, work in
+            try choice(for: visit, workItems: work) == nil ? nil : clientID
+        })
+    }
+
     private static func eligibleWorkItemsByClient(
         in visit: Visit, serviceMemberships: inout [ObjectIdentifier: Set<ObjectIdentifier>]
     ) throws -> [PersistentIdentifier: [WorkItem]] {

@@ -9,11 +9,18 @@ struct ClientVisitSummaryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PhotographLibrary.self) private var library
+    @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model: ClientVisitSummaryModel
+    @State private var invoiceDraft: InvoiceDraftPresentation?
     @State private var pendingRecipient: VisitSummaryRecipient?
     @State private var showsDiscard = false
     @State private var showsRecipientChange = false
     @FocusState private var editsNote: Bool
+
+    private struct InvoiceDraftPresentation: Identifiable {
+        let clientID: PersistentIdentifier
+        var id: PersistentIdentifier { clientID }
+    }
 
     init(visitID: PersistentIdentifier) {
         _model = State(initialValue: ClientVisitSummaryModel(visitID: visitID))
@@ -53,6 +60,23 @@ struct ClientVisitSummaryView: View {
                             } label: {
                                 selectionLabel("Horses", value: "\(model.selection.visitHorseIDs.count) selected")
                             }
+                        }
+                    }
+                    if let billing = model.availableBilling, !model.selection.visitHorseIDs.isEmpty {
+                        VisitSummaryBillingSection(billing: billing, isIncluded: Binding(
+                            get: { model.includesBilling }, set: model.includeBilling
+                        ))
+                    } else if subscription.allowsMutations, let clientID = model.invoiceCreationClientID {
+                        Section {
+                            Button("Create Invoice", systemImage: "doc.badge.plus") {
+                                editsNote = false
+                                invoiceDraft = InvoiceDraftPresentation(clientID: clientID)
+                            }
+                            .accessibilityIdentifier("visit-summary-create-invoice")
+                        } header: {
+                            Text("Billing")
+                        } footer: {
+                            Text("Save an invoice to make billing available in this PDF.")
                         }
                     }
                     ForEach(model.availableHorses.filter { model.selection.visitHorseIDs.contains($0.id) }) { horse in
@@ -119,6 +143,18 @@ struct ClientVisitSummaryView: View {
         }
         .navigationDestination(for: VisitSummaryRequest.self) { request in
             VisitSummaryPreviewView(request: request)
+        }
+        .sheet(item: $invoiceDraft, onDismiss: load) { [visitID = model.visitID, presentation = $invoiceDraft] draft in
+            NavigationStack {
+                InvoiceCreationView(clientID: draft.clientID, initiallySelectedVisitID: visitID) { _ in
+                    presentation.wrappedValue = nil
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { presentation.wrappedValue = nil }
+                    }
+                }
+            }
         }
         .onAppear(perform: load)
         .onChange(of: scenePhase) { _, phase in if phase == .active { load() } }
@@ -217,4 +253,34 @@ struct ClientVisitSummaryView: View {
     }
 
     private func load() { model.load(in: context.container, library: library, now: appClock.now(), locale: locale) }
+}
+
+private struct VisitSummaryBillingSection: View {
+    @Environment(\.locale) private var locale
+    let billing: ClientVisitSummarySource.Billing
+    @Binding var isIncluded: Bool
+
+    var body: some View {
+        Section {
+            Toggle("Include Billing in PDF", isOn: $isIncluded)
+                .accessibilityIdentifier("visit-summary-billing")
+            LabeledContent("Invoice Number", value: billing.invoiceNumber)
+            switch billing.payment {
+            case .paid:
+                LabeledContent("Payment Status") { Text("Paid") }
+            case .due:
+                if let amount = billing.formattedAmountDue(locale: locale) {
+                    LabeledContent {
+                        Text(verbatim: amount)
+                    } label: {
+                        Text(billing.coversMultipleVisits ? "Invoice Balance" : "Amount Due")
+                    }
+                }
+            }
+        } header: {
+            Text("Billing")
+        } footer: {
+            if billing.coversMultipleVisits { Text("This invoice also covers other visits.") }
+        }
+    }
 }

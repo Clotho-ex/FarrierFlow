@@ -20,7 +20,7 @@ nonisolated struct VisitSummaryPDFContent: Sendable {
 }
 
 extension VisitSummaryRequest {
-    nonisolated func content(calendar: Calendar, locale: Locale) throws -> VisitSummaryPDFContent {
+    nonisolated func content(calendar: Calendar, locale: Locale, reviewedAt: Date = .now) throws -> VisitSummaryPDFContent {
         let horses = try selectedHorses()
         var paragraphs: [VisitSummaryPDFContent.Paragraph] = []
         var photographs: [VisitSummaryPDFContent.PhotoPage] = []
@@ -69,6 +69,26 @@ extension VisitSummaryRequest {
                 photographs.append(.init(id: photo.id, caption: "\(horse.name) · \(title)\n\(date(photo.createdAt))"))
             }
         }
+        if let billing {
+            append(String(localized: "Billing", locale: locale), .heading)
+            field(String(localized: "Invoice Number", locale: locale), billing.invoiceNumber)
+            switch billing.payment {
+            case .paid:
+                field(String(localized: "Payment Status", locale: locale), String(localized: "Paid", locale: locale))
+            case .due:
+                guard let amount = billing.formattedAmountDue(locale: locale) else { throw VisitSummaryError.invalidSelection }
+                let label = billing.coversMultipleVisits
+                    ? String(localized: "Invoice Balance", locale: locale)
+                    : String(localized: "Amount Due", locale: locale)
+                field(label, amount)
+            }
+            field(String(localized: "As of", locale: locale), reviewedAt.formatted(
+                Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            ))
+            if billing.coversMultipleVisits {
+                append(String(localized: "This invoice also covers other visits.", locale: locale))
+            }
+        }
         return VisitSummaryPDFContent(paragraphs: paragraphs, photographs: photographs, locale: locale)
     }
 }
@@ -82,7 +102,7 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
 
     func render(_ content: VisitSummaryPDFContent, fileStore: PhotographFileStore) throws -> Data {
         let text = NSMutableAttributedString()
-        var horseHeadings: Set<Int> = []
+        var sectionHeadings: Set<Int> = []
         var keepWithNext: [Range<Int>] = []
         var groupStart: Int?
         for (index, paragraph) in content.paragraphs.enumerated() {
@@ -102,7 +122,7 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
                 color = Self.ink
                 style.paragraphSpacingBefore = 21
                 style.paragraphSpacing = 8
-                horseHeadings.insert(text.length)
+                sectionHeadings.insert(text.length)
             case .metadata:
                 font = .systemFont(ofSize: 12)
                 color = Self.ink
@@ -169,7 +189,7 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
                     cg.textMatrix = .identity
                     cg.translateBy(x: 0, y: Self.pageBounds.height)
                     cg.scaleBy(x: 1, y: -1)
-                    drawHorseDividers(in: frame, headings: horseHeadings, context: cg)
+                    drawSectionDividers(in: frame, headings: sectionHeadings, context: cg)
                     CTFrameDraw(frame, cg)
                     cg.restoreGState()
                     offset += visible.length
@@ -235,7 +255,7 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
         return data
     }
 
-    private func drawHorseDividers(in frame: CTFrame, headings: Set<Int>, context: CGContext) {
+    private func drawSectionDividers(in frame: CTFrame, headings: Set<Int>, context: CGContext) {
         let lines = CTFrameGetLines(frame) as NSArray
         var origins = Array(repeating: CGPoint.zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)

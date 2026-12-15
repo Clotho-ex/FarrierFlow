@@ -63,7 +63,7 @@ final class VisitSummaryPreviewModel {
         defer { isPreparing = false }
         do {
             try request.checkCurrent(in: container, library: library, now: now, locale: locale)
-            let content = try request.content(calendar: calendar, locale: locale)
+            let content = try request.content(calendar: calendar, locale: locale, reviewedAt: now)
             let prepared = try await writer.write(content, fileStore: library.fileStore)
             do {
                 try Task.checkCancellation()
