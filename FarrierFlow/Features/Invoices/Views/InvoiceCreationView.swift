@@ -3,6 +3,7 @@ import SwiftUI
 
 struct InvoiceCreationView: View {
     @Environment(\.analyticsClient) private var analyticsClient
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -10,15 +11,18 @@ struct InvoiceCreationView: View {
     @FocusState private var isNoteFocused: Bool
 
     let clientID: PersistentIdentifier
+    let showsCancelAction: Bool
     let onGenerated: (PersistentIdentifier) -> Void
 
     init(
         clientID: PersistentIdentifier,
         initiallySelectedVisitID: PersistentIdentifier? = nil,
+        showsCancelAction: Bool = false,
         onGenerated: @escaping (PersistentIdentifier) -> Void
     ) {
         self.clientID = clientID
         self.onGenerated = onGenerated
+        self.showsCancelAction = showsCancelAction
         _model = State(
             initialValue: InvoiceCreationModel(
                 clientID: clientID,
@@ -33,23 +37,38 @@ struct InvoiceCreationView: View {
             case .loading:
                 ProgressView("Loading Invoice…")
             case .failed:
-                ContentUnavailableView {
-                    Label("Invoice Unavailable", systemImage: "exclamationmark.circle")
-                } description: {
-                    Text("FarrierFlow couldn’t load this invoice. Try again.")
-                } actions: {
-                    Button("Retry", action: reload)
+                ScrollView {
+                    VStack(spacing: SpacingTokens.related) {
+                        StatusNotice(
+                            title: Text("Invoice Unavailable"),
+                            message: Text("FarrierFlow couldn’t load the completed work for this invoice."),
+                            tone: .warning
+                        )
+                        Button { dismiss() } label: {
+                            Text("Close")
+                                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        }
+                        .farrierFlowPrimaryAction()
+                        .accessibilityIdentifier("invoice-close-unavailable")
+                    }
+                    .padding(SpacingTokens.standard)
                 }
             case .loaded:
                 form
             }
         }
+        .farrierFlowScreenBackground()
         .navigationTitle("Create Invoice")
         .navigationBarTitleDisplayMode(.inline)
         .keyboardDoneAccessory(isFocused: isNoteFocused, identifier: "invoice-keyboard-done") { isNoteFocused = false }
         .keepFocusedInputVisible(isNoteFocused ? true : nil)
         .toolbar {
-            if subscription.allowsMutations {
+            if showsCancelAction, model.loadState != .failed {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            if subscription.allowsMutations, model.loadState == .loaded {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Generate", action: generate)
                         .farrierFlowToolbarAction()

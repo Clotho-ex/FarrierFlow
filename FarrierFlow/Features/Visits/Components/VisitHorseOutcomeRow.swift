@@ -1,53 +1,48 @@
-import SwiftData
 import SwiftUI
 
 struct VisitHorseOutcomeRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let horse: VisitHorseDraft
-    let selectableOutcomes: [VisitOutcome]
     let onOutcomeSelected: (VisitOutcome) -> Void
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                    Text("Work Outcome")
-                        .font(Typography.recordMetadata)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                    outcomePicker
-                        .labelsHidden()
-                        .pickerStyle(.inline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("\(horse.horseName) Work Outcome")
-                .accessibilityIdentifier("visit-outcome-\(horse.horseName)")
+        if horse.workItems.isEmpty {
+            if horse.outcome == .notServiced {
+                action("Undo Not Serviced", systemImage: "arrow.uturn.backward", outcome: .pending)
             } else {
-                outcomePicker
-                    .accessibilityLabel("\(horse.horseName) Work Outcome")
-                    .accessibilityValue(Text(horse.outcome.localizedTitle))
-                    .accessibilityIdentifier("visit-outcome-\(horse.horseName)")
+                action("Mark Not Serviced", systemImage: "minus.circle", outcome: .notServiced)
             }
+        } else if horse.outcome != .serviced {
+            if horse.outcome == .notServiced {
+                StatusNotice(
+                    title: Text("Review Recorded Work"),
+                    message: Text("Confirm the recorded services or remove them to keep this horse marked Not Serviced."),
+                    tone: .warning
+                )
+                .accessibilityIdentifier("visit-outcome-conflict-\(horse.horseName)")
+            }
+            action("Confirm Recorded Work", systemImage: "checkmark", outcome: .serviced)
         }
-
     }
 
-    private var outcomePicker: some View {
-        Picker(
-            "Work Outcome",
-            selection: Binding(
-                get: { horse.outcome },
-                set: { onOutcomeSelected($0) }
-            )
-        ) {
-            ForEach(selectableOutcomes, id: \.self) { outcome in
-                Group {
-                    if outcome == .pending { Text("Choose") }
-                    else { Text(outcome.localizedTitle) }
+    private func action(_ title: LocalizedStringKey, systemImage: String, outcome: VisitOutcome) -> some View {
+        Button {
+            onOutcomeSelected(outcome)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: systemImage)
+                        .accessibilityHidden(true)
                 }
-                .tag(outcome)
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+            .contentShape(.rect)
         }
+        .buttonStyle(.borderless)
+        .tint(ColorTokens.brandActionText)
+        .accessibilityIdentifier("visit-outcome-\(horse.horseName)")
     }
 }

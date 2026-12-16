@@ -823,7 +823,6 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertTrue(accessibilityText(of: detailArrivalNotes).contains(arrivalNotes))
 
         tapAfterBringingIntoView(app.buttons["visit-start-action"], in: app)
-        selectServicedOutcome(for: horseName, in: app)
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(horseName)"],
             in: app
@@ -859,18 +858,6 @@ final class OwnerSetupUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         XCTAssertTrue(createInvoice.waitForExistence(timeout: 3))
-    }
-
-    @MainActor
-    private func selectServicedOutcome(
-        for horseName: String,
-        in app: XCUIApplication
-    ) {
-        let picker = app.buttons["visit-outcome-\(horseName)"]
-        tapAfterBringingIntoView(picker, in: app)
-        let serviced = app.buttons["Serviced"].firstMatch
-        XCTAssertTrue(serviced.waitForExistence(timeout: 3))
-        serviced.tap()
     }
 
     @MainActor

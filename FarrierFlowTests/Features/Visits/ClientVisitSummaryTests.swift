@@ -29,6 +29,25 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
+    func soleClientIsSelectedWithoutApprovingNotes() throws {
+        let graph = try Graph()
+        let visitID = try graph.addAlexVisit(amountMinorUnits: 5_400)
+        let context = ModelContext(graph.container)
+        let visit = try #require(try context.existingModel(Visit.self, for: visitID))
+        let horse = try #require(visit.visitHorses.first)
+        horse.workNotes = "Review before including this note"
+        try DomainGraphValidator.save(context)
+        let model = ClientVisitSummaryModel(visitID: visitID)
+
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+
+        #expect(model.selection.recipient == .client(graph.alex.persistentModelID))
+        #expect(model.selection.visitHorseIDs == [horse.persistentModelID])
+        #expect(model.selection.noteIDs.isEmpty && model.selection.photographIDs.isEmpty && !model.includesBilling)
+        #expect(try !graph.text(try #require(model.request)).contains("Review before including this note"))
+    }
+
+    @Test
     func creatingAnInvoiceFromTheSummaryPreservesItsDraftAndLeavesBillingOff() throws {
         let graph = try Graph()
         let otherVisit = try graph.addAlexVisit(amountMinorUnits: 5_400)
@@ -43,7 +62,6 @@ struct ClientVisitSummaryTests {
         let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
         let peanut = try #require(model.availableHorses.first { $0.name == "Peanut" })
         model.selectHorse(peanut, selected: false)
-        model.editNote("Custom wording for the client", for: milo.id)
         model.selection.noteIDs.insert(milo.id)
         model.includePhoto(graph.photoID, for: milo.id, included: true)
         model.selection.includesNextAppointment = false
@@ -220,41 +238,32 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
-    func summaryNotesAreEditableCopiesAndRequireExplicitApproval() throws {
+    func savedNotesRequireExplicitApprovalEveryTimeAHorseIsReincluded() throws {
         let graph = try Graph()
         let model = graph.model()
         model.selectRecipient(.client(graph.alex.persistentModelID))
         let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
-        model.editNote("Client-safe care advice", for: milo.id)
-        #expect(model.hasManualNoteEdits)
-        #expect(try !graph.text(try #require(model.request)).contains("Client-safe care advice"))
-        model.selection.noteIDs.insert(milo.id)
-        #expect(try graph.text(try #require(model.request)).contains("Client-safe care advice"))
         #expect(try !graph.text(try #require(model.request)).contains("APPROVED_WORK_NOTE"))
-        let saved = try #require(try ModelContext(graph.container).existingModel(Visit.self, for: graph.visitID))
-        #expect(saved.visitHorses.first { $0.horse?.name == "Milo" }?.workNotes == "APPROVED_WORK_NOTE")
-        model.selectHorse(milo, selected: false)
-        #expect(model.retainedEdits.count == 1)
-        #expect(model.retainedEdits.first?.id == model.retainedEdits.first?.id)
-        model.selectHorse(milo, selected: true)
-        #expect(model.noteText(for: milo) == "Client-safe care advice")
-        #expect(!model.selection.noteIDs.contains(milo.id))
+
         model.selection.noteIDs.insert(milo.id)
-        model.editNote("  ", for: milo.id)
-        #expect(model.request == nil)
-        model.selectRecipient(.client(graph.casey.persistentModelID))
-        #expect(!model.hasManualNoteEdits && model.retainedEdits.isEmpty)
+        #expect(try graph.text(try #require(model.request)).contains("APPROVED_WORK_NOTE"))
+
+        model.selectHorse(milo, selected: false)
+        model.selectHorse(milo, selected: true)
+        #expect(model.selection.noteIDs.isEmpty)
+        #expect(try !graph.text(try #require(model.request)).contains("APPROVED_WORK_NOTE"))
     }
 
     @Test
-    func excludedChangesRemainFreshAndSelectedSourceCorrectionsPreserveDraftButClearApproval() throws {
+    func correctionsRequireApprovalOfTheNewSavedNote() throws {
         let graph = try Graph()
         let model = graph.model()
         model.selectRecipient(.client(graph.alex.persistentModelID))
         model.selection.includesNextAppointment = false
         let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
-        model.editNote("My client copy", for: milo.id)
-        let request = try #require(model.request)
+        let requestWithoutNote = try #require(model.request)
+        model.selection.noteIDs.insert(milo.id)
+        let requestWithNote = try #require(model.request)
         let other = ModelContext(graph.container)
         let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
         let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
@@ -264,40 +273,40 @@ struct ClientVisitSummaryTests {
         let booking = try #require(try other.existingModel(Appointment.self, for: graph.bookingID))
         booking.startDate = graph.now.addingTimeInterval(9 * 86400)
         try DomainGraphValidator.save(other)
-        try request.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
-        model.selection.noteIDs.insert(milo.id)
+        try requestWithoutNote.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(throws: VisitSummaryError.changed) {
+            try requestWithNote.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        }
         model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
-        #expect(model.noteText(for: milo) == "My client copy" && model.hasManualNoteEdits)
         #expect(model.selection.noteIDs.isEmpty)
         model.selection.noteIDs.insert(milo.id)
         let content = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale)
-        #expect(content.paragraphs.contains { $0.text == "My client copy" })
+        #expect(content.paragraphs.contains { $0.text == "Corrected saved work note" })
         model.selection.photographIDs.insert(graph.photoID)
         let photo = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale).photographs.first
         #expect(photo?.caption.contains("Milo") == true)
     }
 
     @Test
-    func ownershipChangeRecoversCustomTextWithoutSharingItWithTheNewOwner() throws {
+    func ownershipChangeRequiresNewApprovalEvenForTheSameSavedNote() throws {
         let graph = try Graph()
         let model = graph.model()
         model.selectRecipient(.client(graph.alex.persistentModelID))
         let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
-        model.editNote("Retain my unsaved wording", for: milo.id)
         model.selection.noteIDs.insert(milo.id)
         let other = ModelContext(graph.container)
         let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
-        let member = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
-        member.horse?.client = try other.existingModel(Client.self, for: graph.casey.persistentModelID)
+        let newOwner = try #require(try other.existingModel(Client.self, for: graph.casey.persistentModelID))
+        for member in visit.visitHorses { member.horse?.client = newOwner }
         try DomainGraphValidator.save(other)
         model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
-        #expect(model.hasManualNoteEdits && model.retainedEdits.first?.text == "Retain my unsaved wording")
-        #expect(try !graph.text(try #require(model.request)).contains("Retain my unsaved wording"))
+        #expect(model.selection.recipient == .client(graph.casey.persistentModelID))
+        #expect(model.selection.noteIDs.isEmpty)
+        #expect(try !graph.text(try #require(model.request)).contains("APPROVED_WORK_NOTE"))
         visit.completedAt = nil
         try DomainGraphValidator.save(other)
         model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
-        #expect(model.request == nil && model.hasManualNoteEdits)
-        #expect(model.retainedEdits.first?.text == "Retain my unsaved wording")
+        #expect(model.request == nil)
     }
 
     @Test

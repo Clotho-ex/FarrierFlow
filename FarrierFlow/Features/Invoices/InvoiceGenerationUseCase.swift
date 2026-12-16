@@ -78,10 +78,13 @@ enum InvoiceGenerationUseCase {
 
             var amounts = [Int64]()
             for (visit, workItems) in orderedSelections {
+                guard let location = TextNormalization.required(visit.serviceLocationNameSnapshot) else {
+                    throw InvoiceEligibilityError.invalidVisit
+                }
                 let invoiceVisit = InvoiceVisit(
                     visitDateSnapshot: visit.startedAt,
-                    serviceLocationNameSnapshot: visit.serviceLocationNameSnapshot,
-                    serviceLocationAddressSnapshot: visit.serviceLocationAddressSnapshot,
+                    serviceLocationNameSnapshot: location,
+                    serviceLocationAddressSnapshot: visit.serviceLocationAddressSnapshot.flatMap(TextNormalization.optional),
                     invoice: invoice,
                     sourceVisit: visit
                 )

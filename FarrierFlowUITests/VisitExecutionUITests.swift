@@ -48,7 +48,8 @@ final class VisitExecutionUITests: XCTestCase {
         let plan = app.buttons["visit-record-planned-Milo"]
         reveal(plan, in: app)
         plan.tap()
-        select("Serviced", horse: "Milo", in: app)
+        assertOutcome("Serviced", horse: "Milo", in: app)
+        XCTAssertFalse(app.buttons["visit-outcome-Milo"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["visit-draft-total"].exists)
         let notes = notesEditor("Milo", in: app)
         notes.tap()
@@ -66,7 +67,11 @@ final class VisitExecutionUITests: XCTestCase {
         app.alerts["Discard Unsaved Changes?"].buttons["Cancel"].tap()
         expand("Scout", in: app)
         XCTAssertFalse(notes.exists)
-        select("Not Serviced", horse: "Scout", in: app)
+        performOutcomeAction("Mark Not Serviced", setting: "Not Serviced", horse: "Scout", in: app)
+        XCTAssertFalse(app.buttons["visit-add-service-Scout"].exists)
+        XCTAssertFalse(app.buttons["visit-record-planned-Scout"].exists)
+        XCTAssertTrue(app.buttons["visit-work-notes-toggle-Scout"].label.contains("Reason"))
+        XCTAssertTrue(app.buttons["visit-photographs-Scout"].exists)
         XCTAssertFalse(app.buttons["Clear Recorded Work"].exists)
         XCTAssertTrue(app.buttons["visit-complete"].waitForExistence(timeout: 3))
         reveal(summary, in: app, towardTop: true)
@@ -214,7 +219,7 @@ final class VisitExecutionUITests: XCTestCase {
         app.buttons["today-run-sheet-active"]
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
-        select("Choose", horse: "Clover", in: app)
+        performOutcomeAction("Undo Not Serviced", setting: "In Progress", horse: "Clover", in: app)
         XCTAssertFalse(app.buttons["visit-complete"].exists)
         app.buttons["visit-actions-menu"].tap()
         let apply = app.buttons["visit-apply-work-action"]
@@ -265,7 +270,8 @@ final class VisitExecutionUITests: XCTestCase {
         app.navigationBars["New Service"].buttons["Cancel"].tap()
         app.navigationBars["Add Service"].buttons["Cancel"].tap()
         XCTAssertFalse(app.descendants(matching: .any)["visit-saved-total"].exists)
-        select("Serviced", horse: "Milo", in: app)
+        assertOutcome("Serviced", horse: "Milo", in: app)
+        XCTAssertFalse(app.buttons["visit-outcome-Milo"].exists)
         app.buttons["visit-save-progress"].tap()
         let total = app.descendants(matching: .any)["visit-saved-total"].firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 3))
@@ -405,24 +411,31 @@ final class VisitExecutionUITests: XCTestCase {
 
     @MainActor
     private func expand(_ name: String, in app: XCUIApplication) {
-        let outcome = app.descendants(matching: .any)["visit-outcome-\(name)"].firstMatch
         let toggle = app.buttons["visit-horse-toggle-\(name)"]
         reveal(toggle, in: app, towardTop: true)
         if toggle.value as? String == "Collapsed" { toggle.tap() }
-        reveal(outcome, in: app)
     }
 
     @MainActor
-    private func select(_ value: String, horse: String, in app: XCUIApplication) {
+    private func performOutcomeAction(_ title: String, setting status: String, horse: String, in app: XCUIApplication) {
         expand(horse, in: app)
-        let outcome = app.descendants(matching: .any)["visit-outcome-\(horse)"].firstMatch
-        let choice = app.buttons.matching(NSPredicate(format: "label == %@", value))
-        if !choice.allElementsBoundByIndex.contains(where: \.isHittable) { outcome.tap() }
-        XCTAssertTrue(choice.firstMatch.waitForExistence(timeout: 3))
-        guard let target = choice.allElementsBoundByIndex.first(where: \.isHittable) else {
-            XCTFail("Expected visible work outcome \(value)"); return
-        }
-        target.tap()
+        let action = app.buttons["visit-outcome-\(horse)"]
+        reveal(action, in: app)
+        XCTAssertTrue(action.isHittable)
+        XCTAssertEqual(action.label, title)
+        action.press(forDuration: 0.1)
+        assertOutcome(status, horse: horse, in: app)
+    }
+
+    @MainActor
+    private func assertOutcome(_ status: String, horse: String, in app: XCUIApplication) {
+        let header = app.buttons["visit-horse-toggle-\(horse)"]
+        reveal(header, in: app, towardTop: true)
+        let outcome = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@", "\(horse), \(status)"),
+            object: header
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [outcome], timeout: 3), .completed)
     }
 
     @MainActor

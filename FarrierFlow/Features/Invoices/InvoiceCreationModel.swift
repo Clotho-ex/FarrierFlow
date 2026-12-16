@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 
 nonisolated enum InvoiceCreationLoadState: Equatable {
@@ -18,6 +19,11 @@ nonisolated struct InvoiceSelectionSummary: Equatable {
 @MainActor
 @Observable
 final class InvoiceCreationModel {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "FarrierFlow",
+        category: "InvoiceCreation"
+    )
+
     let clientID: PersistentIdentifier
     private let initiallySelectedVisitID: PersistentIdentifier?
     var draft: InvoiceCreationDraft?
@@ -135,10 +141,8 @@ final class InvoiceCreationModel {
             clientName = nil
             visitChoices = []
             hasValidBusinessProfile = false
-            alert = FeatureAlert(
-                title: "Invoice Unavailable",
-                message: "FarrierFlow couldn’t load this invoice. Try again."
-            )
+            alert = nil
+            Self.logger.error("Failed to load invoice creation: \(error, privacy: .private)")
         }
     }
 

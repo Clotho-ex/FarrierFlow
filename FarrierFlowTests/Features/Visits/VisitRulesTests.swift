@@ -131,18 +131,6 @@ struct VisitRulesTests {
     }
 
     @Test
-    func correctionPickerDoesNotOfferPendingOutcome() {
-        #expect(
-            VisitRules.selectableOutcomes(for: .inProgress)
-                == [.pending, .serviced, .notServiced]
-        )
-        #expect(
-            VisitRules.selectableOutcomes(for: .correction)
-                == [.serviced, .notServiced]
-        )
-    }
-
-    @Test
     func notServicedReasonIsValidWithoutPerformedServices() throws {
         let draft = try makeDraft(outcomes: [(.notServiced, "Horse could not be handled safely.")])
         #expect(VisitRules.progressViolation(in: draft) == nil)

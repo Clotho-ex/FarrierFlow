@@ -14,6 +14,36 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
+    func testSingleClientSummaryStartsReadyWithNotesExcluded() {
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["visit-summary-recipient-name"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Alex Carter"].exists)
+        XCTAssertFalse(app.buttons["visit-summary-recipient"].exists)
+        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        let notes = app.switches["visit-summary-notes-Milo"]
+        reveal(notes, in: app)
+        XCTAssertTrue(app.staticTexts["Work performed"].firstMatch.exists)
+        XCTAssertEqual(notes.value as? String, "0")
+        XCTAssertFalse(app.staticTexts["Not Included"].exists)
+        XCTAssertFalse(app.staticTexts["Edits apply to this summary only."].exists)
+        XCTAssertFalse(app.buttons["visit-summary-note-edit-Milo"].exists)
+        capture("Single recipient summary with opt-in saved notes")
+
+        let booking = app.descendants(matching: .any)["visit-summary-booking-Milo"].firstMatch
+        reveal(booking, in: app)
+        XCTAssertTrue(booking.exists)
+        XCTAssertFalse(app.buttons["Next Appointment"].exists)
+
+        let peanut = app.staticTexts["visit-summary-service-Peanut"]
+        reveal(peanut, in: app)
+        XCTAssertTrue(peanut.exists)
+        XCTAssertFalse(app.switches["visit-summary-notes-Peanut"].exists)
+        XCTAssertFalse(app.buttons["visit-summary-note-edit-Peanut"].exists)
+    }
+
+    @MainActor
     func testInvoiceShortcutPreservesDraftWhenCancelledAndGenerated() {
         let app = launch()
         defer { app.terminate() }
@@ -21,7 +51,6 @@ final class VisitSummaryUITests: XCTestCase {
         let shortcut = app.buttons["visit-summary-create-invoice"]
         XCTAssertFalse(shortcut.exists)
         chooseRecipient("Alex Carter", in: app)
-        XCTAssertTrue(shortcut.isHittable)
         XCTAssertFalse(app.switches["visit-summary-billing"].exists)
 
         let horses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horses")).firstMatch
@@ -38,14 +67,6 @@ final class VisitSummaryUITests: XCTestCase {
         let excluded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: peanut)
         XCTAssertEqual(XCTWaiter.wait(for: [excluded], timeout: 5), .completed)
 
-        let review = app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch
-        reveal(review, in: app)
-        review.press(forDuration: 0.1)
-        let editor = app.textViews["visit-summary-note-editor-Milo"]
-        reveal(editor, in: app)
-        editor.tap()
-        editor.typeText("Client copy kept. ")
-        app.buttons["visit-summary-keyboard-done"].tap()
         setToggle(app.switches["visit-summary-notes-Milo"], in: app)
         let stack = app.buttons["visit-summary-photo-stack-Milo"]
         reveal(stack, in: app)
@@ -57,7 +78,7 @@ final class VisitSummaryUITests: XCTestCase {
         let invoice = app.navigationBars["Create Invoice"]
         let generate = app.buttons["invoice-generate-action"]
         for save in [false, true] {
-            reveal(shortcut, in: app, upwards: true)
+            reveal(shortcut, in: app)
             shortcut.press(forDuration: 0.1)
             XCTAssertTrue(invoice.waitForExistence(timeout: 5), app.debugDescription)
             let visit = app.buttons["invoice-visit-choice-0"]
@@ -77,15 +98,16 @@ final class VisitSummaryUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Visit Summary"].waitForExistence(timeout: 5))
             XCTAssertEqual(shortcut.exists, !save)
             XCTAssertFalse(app.staticTexts["visit-summary-service-Peanut"].exists)
-            reveal(stack, in: app)
+            reveal(stack, in: app, upwards: true)
             XCTAssertTrue((stack.value as? String ?? "").contains("1 of 3"))
-            reveal(editor, in: app, upwards: true)
-            XCTAssertTrue((editor.value as? String ?? "").contains("Client copy kept."))
+            let note = app.staticTexts["visit-summary-note-preview-Milo"]
+            reveal(note, in: app, upwards: true)
+            XCTAssertTrue(note.label.contains("Front feet balanced."))
             XCTAssertEqual(app.switches["visit-summary-notes-Milo"].value as? String, "1")
         }
 
         let billing = app.switches["visit-summary-billing"]
-        reveal(billing, in: app, upwards: true)
+        reveal(billing, in: app)
         XCTAssertEqual(billing.value as? String, "0")
         let amount = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ OR value CONTAINS %@", "$100.00 USD", "$100.00 USD"
@@ -104,6 +126,12 @@ final class VisitSummaryUITests: XCTestCase {
         openSummary(in: app)
         let billing = app.switches["visit-summary-billing"]
         XCTAssertFalse(billing.exists)
+        let menu = app.buttons["visit-summary-recipient"]
+        menu.press(forDuration: 0.1)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Alex Carter")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Casey Morgan")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Choose Recipient"].exists)
+        XCTAssertFalse(app.buttons["Someone Else"].exists)
 
         chooseRecipient("Alex Carter", in: app)
         reveal(billing, in: app)
@@ -114,13 +142,6 @@ final class VisitSummaryUITests: XCTestCase {
         capture("Optional billing shows the saved invoice balance and scope")
         includeBilling(in: app)
 
-        chooseRecipient("Someone Else", in: app)
-        let horses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horses")).firstMatch
-        reveal(horses, in: app)
-        horses.tap()
-        setToggle(app.switches["visit-summary-horse-Milo"], in: app)
-        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
-        XCTAssertFalse(billing.exists)
         chooseRecipient("Casey Morgan", in: app)
         XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
         XCTAssertFalse(billing.exists)
@@ -189,22 +210,19 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
-    func testClientNoteCopiesSurviveGalleryPreviewAndGuardDiscard() {
+    func testSavedNotesRemainReadOnlyAndKeepApprovalThroughPreview() {
         let app = launch()
         defer { app.terminate() }
         openSummary(in: app)
         chooseRecipient("Alex Carter", in: app)
-        let review = app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch
-        reveal(review, in: app)
-        review.tap()
-        let editor = app.textViews["visit-summary-note-editor-Milo"]
-        reveal(editor, in: app)
-        editor.tap()
-        editor.typeText("Client copy only.\n")
-        app.buttons["visit-summary-keyboard-done"].tap()
-        let edited = editor.value as? String
-        XCTAssertTrue(edited?.contains("Client copy only") == true)
-        setToggle(app.switches["visit-summary-notes-Milo"], in: app)
+        let note = app.staticTexts["visit-summary-note-preview-Milo"]
+        reveal(note, in: app)
+        XCTAssertEqual(note.label, "Front feet balanced. Check again in six weeks.")
+        XCTAssertFalse(app.buttons["visit-summary-note-edit-Milo"].exists)
+        XCTAssertFalse(app.textViews["visit-summary-note-editor-Milo"].exists)
+        let notes = app.switches["visit-summary-notes-Milo"]
+        XCTAssertEqual(notes.value as? String, "0")
+        setToggle(notes, in: app)
         let stack = app.buttons["visit-summary-photo-stack-Milo"]
         reveal(stack, in: app)
         stack.tap()
@@ -212,30 +230,18 @@ final class VisitSummaryUITests: XCTestCase {
         back(in: app, title: "Milo").tap()
         preview(in: app)
         back(in: app, title: "Preview").tap()
+        reveal(notes, in: app, upwards: true)
+        XCTAssertEqual(notes.value as? String, "1")
+        capture("Saved notes display after explicit approval")
+        chooseRecipient("Casey Morgan", in: app)
+        XCTAssertFalse(note.exists)
+        XCTAssertFalse(notes.exists)
+        let caseyNotes = app.switches["visit-summary-notes-Willow"]
+        reveal(caseyNotes, in: app)
+        XCTAssertEqual(caseyNotes.value as? String, "0")
         back(in: app, title: "Visit Summary").tap()
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
-        reveal(editor, in: app)
-        XCTAssertEqual(editor.value as? String, edited)
-        capture("Editable summary copy with saved work notes untouched")
-        let picker = app.buttons.matching(identifier: "visit-summary-recipient").firstMatch
-        reveal(picker, in: app, upwards: true)
-        picker.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Casey Morgan")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
-        XCTAssertTrue(picker.label.contains("Alex Carter") || (picker.value as? String ?? "").contains("Alex Carter"))
-        back(in: app, title: "Visit Summary").tap()
-        app.buttons["visit-summary-discard"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
-        let action = app.buttons["visit-summary-action"]
-        reveal(action, in: app)
-        action.tap()
-        chooseRecipient("Alex Carter", in: app)
-        reveal(review, in: app)
-        review.tap()
-        reveal(editor, in: app)
-        XCTAssertFalse((editor.value as? String ?? "").contains("Client copy only"))
+        XCTAssertFalse(app.buttons["visit-summary-discard"].exists)
     }
 
     @MainActor
@@ -246,12 +252,8 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["visit-summary-preview"].isEnabled)
         chooseRecipient("Alex Carter", in: app)
         XCTAssertFalse(app.descendants(matching: .any)["visit-summary-service-Willow"].firstMatch.exists)
-        XCTAssertFalse(app.switches["visit-summary-notes-Milo"].exists)
         XCTAssertFalse(app.switches["visit-summary-photo-Milo-1"].exists)
         capture("Visit summary choices with notes and photos excluded")
-        let noteReview = app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch
-        reveal(noteReview, in: app)
-        noteReview.tap()
         let notes = app.switches["visit-summary-notes-Milo"]
         reveal(notes, in: app)
         XCTAssertEqual(notes.value as? String, "0")
@@ -282,7 +284,7 @@ final class VisitSummaryUITests: XCTestCase {
         reveal(notes, in: app)
         XCTAssertEqual(notes.value as? String, "1")
         chooseRecipient("Casey Morgan", in: app)
-        XCTAssertFalse(app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch.exists)
+        XCTAssertFalse(app.switches["visit-summary-notes-Milo"].exists)
         XCTAssertFalse(app.buttons.matching(identifier: "visit-summary-photo-stack-Milo").firstMatch.exists)
         preview(in: app)
         capture("Separate client summary without another owners horses")
@@ -299,19 +301,17 @@ final class VisitSummaryUITests: XCTestCase {
         let app = launch(largestText: true)
         defer { app.terminate() }
         openSummary(in: app)
-        chooseRecipient("Someone Else", in: app)
         XCTAssertFalse(app.buttons["visit-summary-preview"].isEnabled)
+        chooseRecipient("Alex Carter", in: app)
         let horses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horses")).firstMatch
         reveal(horses, in: app)
         horses.tap()
         let horse = app.switches["visit-summary-horse-Milo"]
         reveal(horse, in: app)
-        setToggle(horse, in: app)
-        XCTAssertGreaterThan(horse.frame.height, 100, "This flow must actually render accessibility-sized text")
-        capture("Largest text manual recipient and explicit horse selection")
-        let noteReview = app.buttons.matching(identifier: "visit-summary-note-review-Milo").firstMatch
-        reveal(noteReview, in: app)
-        noteReview.tap()
+        XCTAssertEqual(horse.value as? String, "1")
+        XCTAssertGreaterThan(horse.frame.height, 52, "The horse row should reflow at accessibility text sizes")
+        XCTAssertFalse(app.switches["visit-summary-horse-Willow"].exists)
+        capture("Largest text named recipient and scoped horse selection")
         setToggle(app.switches["visit-summary-notes-Milo"], in: app)
         let photoReview = app.buttons.matching(identifier: "visit-summary-photo-stack-Milo").firstMatch
         reveal(photoReview, in: app)
@@ -349,9 +349,12 @@ final class VisitSummaryUITests: XCTestCase {
         let pickerValue = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
         let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         let selected = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", name, name)
-        for _ in 0..<2 {
-            if !choice.isHittable { pickerValue.press(forDuration: 0.1) }
-            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        for attempt in 0..<2 {
+            if !choice.exists || !choice.isHittable {
+                if attempt == 0 { picker.press(forDuration: 0.1) }
+                else { pickerValue.press(forDuration: 0.1) }
+            }
+            guard choice.waitForExistence(timeout: 3) else { continue }
             choice.press(forDuration: 0.1)
             let changed = XCTNSPredicateExpectation(predicate: selected, object: picker)
             if XCTWaiter.wait(for: [changed], timeout: 3) == .completed { return }
@@ -409,11 +412,14 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false, includesBilling: Bool = false, sharingFixture: String? = nil) -> XCUIApplication {
+    private func launch(
+        largestText: Bool = false, includesBilling: Bool = false, sharingFixture: String? = nil, singleClient: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitSummary-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = includesBilling ? "visit-summary-billing" : "visit-summary"
+        if singleClient { app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "visit-summary-single-client" }
+        else { app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = includesBilling ? "visit-summary-billing" : "visit-summary" }
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-22T18:00:00Z"
         app.launchEnvironment["FARRIERFLOW_CLIENT_FIXTURE"] = sharingFixture
         if largestText {

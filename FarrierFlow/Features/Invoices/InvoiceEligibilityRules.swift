@@ -59,10 +59,7 @@ enum InvoiceEligibilityRules {
     ) throws -> [PersistentIdentifier: [WorkItem]] {
         guard let completedAt = visit.completedAt else { return [:] }
         guard completedAt >= visit.startedAt,
-              TextNormalization.required(visit.serviceLocationNameSnapshot) == visit.serviceLocationNameSnapshot else {
-            throw InvoiceEligibilityError.invalidVisit
-        }
-        if let address = visit.serviceLocationAddressSnapshot, TextNormalization.optional(address) != address {
+              TextNormalization.required(visit.serviceLocationNameSnapshot) != nil else {
             throw InvoiceEligibilityError.invalidVisit
         }
         var result: [PersistentIdentifier: [WorkItem]] = [:]
@@ -104,8 +101,11 @@ enum InvoiceEligibilityRules {
               workItems.allSatisfy({ $0.currencyCode == currency }) else {
             throw InvoiceEligibilityError.invalidWorkItem
         }
+        guard let location = TextNormalization.required(visit.serviceLocationNameSnapshot) else {
+            throw InvoiceEligibilityError.invalidVisit
+        }
         return InvoiceVisitChoice(id: visit.persistentModelID, visitDate: visit.startedAt,
-            serviceLocationName: visit.serviceLocationNameSnapshot, eligibleWorkItemCount: workItems.count,
+            serviceLocationName: location, eligibleWorkItemCount: workItems.count,
             subtotalMinorUnits: subtotal, currencyCode: currency)
     }
 

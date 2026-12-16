@@ -274,7 +274,7 @@ struct VisitEditorView: View {
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
                 if model.pendingOutcomeCount > 0, model.recordedServiceCount > 0 {
-                    Text("Choose a work outcome for \(model.pendingOutcomeCount) horses.")
+                    Text("Review the remaining horses before completing the visit.")
                         .rollingStateText(value: model.pendingOutcomeCount)
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
@@ -338,7 +338,15 @@ struct VisitEditorView: View {
 
     @ViewBuilder
     private func horseControls(_ horse: VisitHorseDraft) -> some View {
-        visitWorkItems(for: horse)
+        if horse.outcome != .notServiced || !horse.workItems.isEmpty {
+            visitWorkItems(for: horse)
+        }
+        VisitHorseOutcomeRow(horse: horse) { outcome in
+            guard subscription.allowsMutations else { return }
+            focusedWorkNotesID = nil
+            model.requestOutcomeChange(for: horse.id, to: outcome)
+        }
+        .disabled(!subscription.allowsMutations)
         VisitPhotographsRow(horse: horse, library: photographLibrary)
         VisitHorseNotesRow(
             note: Binding(
@@ -352,22 +360,6 @@ struct VisitEditorView: View {
             horseID: horse.id, horseName: horse.horseName,
             isNotServiced: horse.outcome == .notServiced
         )
-        VisitHorseOutcomeRow(
-            horse: horse,
-            selectableOutcomes: VisitRules.selectableOutcomes(for: model.mode),
-            onOutcomeSelected: { outcome in
-                guard subscription.allowsMutations else { return }
-                if outcome != .serviced { focusedWorkNotesID = nil }
-                _ = model.requestOutcomeChange(for: horse.id, to: outcome)
-            }
-        )
-        .disabled(!subscription.allowsMutations)
-        if horse.outcome == .notServiced, !horse.workItems.isEmpty {
-            Text("Recorded services conflict with Not Serviced. Review or remove them before completing.")
-                .font(.footnote)
-                .foregroundStyle(ColorTokens.destructive)
-                .accessibilityIdentifier("visit-outcome-conflict-\(horse.horseName)")
-        }
     }
 
     private var visitFooter: some View {
@@ -447,7 +439,7 @@ struct VisitEditorView: View {
                 .font(.headline)
                 .foregroundStyle(ColorTokens.textPrimary)
             Spacer(minLength: SpacingTokens.compact)
-            if subscription.allowsMutations {
+            if subscription.allowsMutations, horse.outcome != .notServiced {
                 Button {
                     focusedWorkNotesID = nil
                     addServiceHorse = horse
@@ -467,7 +459,7 @@ struct VisitEditorView: View {
             bottom: SpacingTokens.compact, trailing: SpacingTokens.standard
         ))
 
-        if model.mode == .inProgress, let plan = horse.plannedService,
+        if model.mode == .inProgress, horse.outcome != .notServiced, let plan = horse.plannedService,
            !horse.workItems.contains(where: { $0.serviceID == plan.id }) {
             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                 LabeledContent {
@@ -621,7 +613,7 @@ struct VisitEditorView: View {
     ) -> LocalizedStringKey {
         switch blocker {
         case .pendingOutcomePreventsCompletion:
-            "Choose an outcome for every horse."
+            "Record work or mark each horse as not serviced."
         case .servicedHorseRequiresWorkItem:
             "Add a recorded Service for every serviced horse."
         case .notServicedHorseHasWorkItems:

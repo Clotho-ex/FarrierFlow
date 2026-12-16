@@ -33,6 +33,36 @@ struct InvoiceCreationModelTests {
     }
 
     @Test
+    func historicalLocationWhitespaceDoesNotBlockCreatingInvoices() throws {
+        let graph = try makeCreationGraph(hasBusinessProfile: true)
+        let historicalVisit = try #require(
+            try graph.context.existingModel(Visit.self, for: graph.secondVisitID)
+        )
+        historicalVisit.serviceLocationNameSnapshot = "  North Field  "
+        historicalVisit.serviceLocationAddressSnapshot = "  24 Farm Lane  "
+        try DomainGraphValidator.save(graph.context)
+        let context = ModelContext(graph.container)
+        let model = InvoiceCreationModel(
+            clientID: graph.clientID, initiallySelectedVisitID: graph.firstVisitID
+        )
+
+        model.load(in: context)
+
+        #expect(model.loadState == .loaded)
+        #expect(model.draft?.selectedVisitIDs == [graph.firstVisitID])
+        #expect(model.visitChoices.first { $0.id == graph.secondVisitID }?.serviceLocationName == "North Field")
+        model.selectAll()
+        let invoiceID = try #require(model.generate(in: context))
+        let invoice = try #require(try context.existingModel(Invoice.self, for: invoiceID))
+        let historicalGroup = try #require(
+            invoice.invoiceVisits.first { $0.sourceVisit?.persistentModelID == graph.secondVisitID }
+        )
+        #expect(historicalGroup.serviceLocationNameSnapshot == "North Field")
+        #expect(historicalGroup.serviceLocationAddressSnapshot == "24 Farm Lane")
+        #expect(historicalVisit.serviceLocationNameSnapshot == "  North Field  ")
+    }
+
+    @Test
     func selectAllStaysOffWithoutEligibleVisits() throws {
         let graph = try makeCreationGraph(hasBusinessProfile: true)
         let client = Client(name: "No Work")

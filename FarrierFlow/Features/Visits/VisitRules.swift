@@ -27,15 +27,6 @@ nonisolated enum VisitBatchWorkViolation: Error, Equatable {
 }
 
 nonisolated enum VisitRules {
-    static func selectableOutcomes(for mode: VisitEditorMode) -> [VisitOutcome] {
-        switch mode {
-        case .inProgress:
-            VisitOutcome.allCases
-        case .correction:
-            [.serviced, .notServiced]
-        }
-    }
-
     static func outcome(for rawValue: String) -> Result<VisitOutcome, VisitDraftViolation> {
         guard let outcome = VisitOutcome(rawValue: rawValue) else {
             return .failure(.unknownOutcome)

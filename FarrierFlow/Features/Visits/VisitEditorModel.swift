@@ -216,19 +216,22 @@ final class VisitEditorModel {
         load()
     }
 
+    @discardableResult
     func requestOutcomeChange(
         for visitHorseID: PersistentIdentifier,
         to outcome: VisitOutcome
     ) -> Bool {
-        guard
-            let currentDraft = draft,
-            let horse = currentDraft.horses.first(where: { $0.id == visitHorseID })
-        else {
-            return false
-        }
+        guard var updatedDraft = draft,
+              let index = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID })
+        else { return false }
+        let horse = updatedDraft.horses[index]
+        guard horse.outcome != outcome,
+              (outcome == .serviced) == !horse.workItems.isEmpty
+        else { return false }
 
-        applyOutcomeChange(for: visitHorseID, to: outcome)
-        return outcome == .notServiced && !horse.workItems.isEmpty
+        updatedDraft.horses[index].outcome = outcome
+        draft = updatedDraft
+        return true
     }
 
     func setWorkNotes(_ workNotes: String, for visitHorseID: PersistentIdentifier) {
@@ -345,6 +348,7 @@ final class VisitEditorModel {
         updatedDraft.horses[horseIndex].workItems = WorkItemRules.sorted(
             updatedDraft.horses[horseIndex].workItems
         )
+        updatedDraft.horses[horseIndex].outcome = .serviced
         draft = updatedDraft
         return true
     }
@@ -372,6 +376,10 @@ final class VisitEditorModel {
             return false
         }
         updatedDraft.horses[horseIndex].workItems.remove(at: workItemIndex)
+        if updatedDraft.horses[horseIndex].workItems.isEmpty,
+           updatedDraft.horses[horseIndex].outcome == .serviced {
+            updatedDraft.horses[horseIndex].outcome = .pending
+        }
         draft = updatedDraft
         return true
     }
@@ -557,19 +565,6 @@ final class VisitEditorModel {
         in context: ModelContext
     ) throws -> VisitDraft {
         try VisitSaveUseCase.loadDraft(visitID: visitID, in: context)
-    }
-
-    private func applyOutcomeChange(
-        for visitHorseID: PersistentIdentifier,
-        to outcome: VisitOutcome
-    ) {
-        guard var updatedDraft = draft,
-              let index = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID })
-        else {
-            return
-        }
-        updatedDraft.horses[index].outcome = outcome
-        draft = updatedDraft
     }
 
     @discardableResult

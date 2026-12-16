@@ -27,7 +27,9 @@ final class VisitWorkflowUITests: XCTestCase {
         capture("Planned service before edits", in: app)
         planned.tap()
         XCTAssertEqual(app.staticTexts["visit-progress-summary"].label, "1 service recorded")
-        XCTAssertTrue(app.staticTexts["visit-pending-outcomes"].exists)
+        XCTAssertFalse(app.staticTexts["visit-pending-outcomes"].exists)
+        XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
+        XCTAssertFalse(app.buttons["visit-outcome-Burger"].exists)
         XCTAssertTrue(save.isEnabled)
         assertTotal("visit-draft-total", contains: "$100.00", in: app)
         capture("Performed service enables Save Progress", in: app)
@@ -36,11 +38,7 @@ final class VisitWorkflowUITests: XCTestCase {
         assertTotal("visit-saved-total", contains: "$100.00", in: app)
         XCTAssertEqual(app.staticTexts["visit-progress-summary"].label, "1 service recorded")
         capture("Saved total appears in visit details", in: app)
-        chooseOutcome("Serviced", in: app)
         XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
-        XCTAssertTrue(save.isEnabled)
-        save.tap()
-        XCTAssertFalse(save.exists)
         capture("Completion remains available after saving progress", in: app)
         app.buttons["visit-close"].tap()
         app.terminate()
@@ -88,7 +86,6 @@ final class VisitWorkflowUITests: XCTestCase {
         app.buttons["work-item-keyboard-done"].tap()
         app.navigationBars["Edit Visit Service"].buttons["Save"].tap()
         assertTotal("visit-draft-total", contains: "$225.00", in: app)
-        chooseOutcome("Serviced", in: app)
         XCTAssertTrue(app.buttons["visit-complete"].exists)
         XCTAssertTrue(app.buttons["visit-save-progress"].isEnabled)
         capture("Performed work live total and independent completion actions", in: app)
@@ -113,7 +110,7 @@ final class VisitWorkflowUITests: XCTestCase {
     }
 
     @MainActor
-    func testNotServicedPreservesWorkAndReasonUntilExplicitRemovalAtLargestText() {
+    func testMarkNotServicedBecomesAvailableAfterExplicitRemovalAtLargestText() {
         let app = launch(largestText: true)
         defer { app.terminate() }
         startFromStop(in: app)
@@ -122,12 +119,9 @@ final class VisitWorkflowUITests: XCTestCase {
         record.tap()
         setNote("Horse could not be handled safely.", in: app)
         app.buttons["visit-dismiss-keyboard"].tap()
-        chooseOutcome("Not Serviced", in: app)
-        XCTAssertFalse(app.alerts["Clear Recorded Work?"].exists)
-        let conflict = app.staticTexts["visit-outcome-conflict-Burger"]
-        reveal(conflict, in: app)
-        XCTAssertTrue(conflict.exists)
-        XCTAssertFalse(app.buttons["visit-complete"].exists)
+        let outcome = app.buttons["visit-outcome-Burger"]
+        XCTAssertFalse(outcome.exists)
+        XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
         app.buttons["visit-save-progress"].tap()
         app.buttons["visit-close"].tap()
         app.terminate()
@@ -146,6 +140,10 @@ final class VisitWorkflowUITests: XCTestCase {
         app.alerts["Remove Service?"].buttons["Remove Service"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         XCTAssertFalse(work.exists)
+        XCTAssertFalse(app.buttons["visit-complete"].exists)
+        reveal(outcome, in: app)
+        XCTAssertEqual(outcome.label, "Mark Not Serviced")
+        outcome.tap()
         let note = app.buttons["visit-work-notes-toggle-Burger"]
         reveal(note, in: app)
         XCTAssertTrue(note.label.contains("handled safely"), note.label)
@@ -180,7 +178,6 @@ final class VisitWorkflowUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Burger"]
         reveal(record, in: app)
         record.tap()
-        chooseOutcome("Serviced", in: app)
         app.buttons["visit-complete"].tap()
         let assistantPresented = app.navigationBars["Next Appointment"].waitForExistence(timeout: 5)
         if !assistantPresented { capture("Next appointment presentation failure", in: app) }
@@ -224,8 +221,9 @@ final class VisitWorkflowUITests: XCTestCase {
     private func startFromStop(in app: XCUIApplication) {
         let stop = app.buttons["today-run-sheet-scheduled"]
         XCTAssertTrue(stop.waitForExistence(timeout: 3))
-        stop.tap()
-        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
+        reveal(stop, in: app)
+        stop.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.navigationBars["Stop Details"].exists)
         capture("Today opens Appointment directly", in: app)
         let start = app.buttons["visit-start-action"]
@@ -253,17 +251,6 @@ final class VisitWorkflowUITests: XCTestCase {
         reveal(toggle, in: app)
         toggle.tap()
         replaceText(text, in: app.descendants(matching: .any)["visit-work-notes-Burger"].firstMatch, app: app)
-    }
-
-    @MainActor
-    private func chooseOutcome(_ title: String, in app: XCUIApplication) {
-        let picker = app.descendants(matching: .any)["visit-outcome-Burger"].firstMatch
-        reveal(picker, in: app)
-        if app.buttons[title].exists { app.buttons[title].tap() }
-        else {
-            picker.tap()
-            app.buttons[title].tap()
-        }
     }
 
     @MainActor

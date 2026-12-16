@@ -2941,6 +2941,12 @@
     "Complimentary" : {
       "comment" : "Price display for a zero-cost Service or WorkItem."
     },
+    "Confirm Recorded Work" : {
+      "comment" : "Resolves an older visit draft using its existing performed services."
+    },
+    "Confirm the recorded services or remove them to keep this horse marked Not Serviced." : {
+      "comment" : "Recovery guidance for older visit drafts containing services for a horse marked Not Serviced."
+    },
     "Confirm your Apple account to request deletion." : {
       "localizations" : {
         "en" : {
@@ -3922,6 +3928,9 @@
     "FarrierFlow couldn’t load services." : {
       "comment" : "Recovery guidance when the Service catalog cannot load."
     },
+    "FarrierFlow couldn’t load the completed work for this invoice." : {
+      "comment" : "Inline warning when the invoice creation screen cannot load."
+    },
     "FarrierFlow couldn’t load this invoice. Try again." : {
       "comment" : "Recovery guidance when client-specific invoice creation cannot load."
     },
@@ -4857,6 +4866,9 @@
     },
     "Mark Invoice Unpaid?" : {
 
+    },
+    "Mark Not Serviced" : {
+      "comment" : "Marks an individual horse as not serviced when it has no performed services."
     },
     "Marks the selected horses Serviced and adds independent copies of the recorded Services." : {
       "comment" : "VoiceOver hint for the batch-work confirmation action."
@@ -5985,6 +5997,9 @@
     "Record Work" : {
       "comment" : "Starts the ordinary visit workflow from a past unresolved appointment."
     },
+    "Record work or mark each horse as not serviced." : {
+      "comment" : "Visit completion guidance when a horse still needs an outcome."
+    },
     "Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically." : {
       "comment" : "Explains the manually resolved past-appointment review section."
     },
@@ -6429,6 +6444,9 @@
     "Review recorded services for horses marked Not Serviced." : {
       "comment" : "Completion is blocked by actual services conflicting with a Not Serviced outcome."
     },
+    "Review Recorded Work" : {
+      "comment" : "Warning title for an older visit draft with a conflicting outcome."
+    },
     "Review Selected Horses" : {
 
     },
@@ -6455,6 +6473,9 @@
           }
         }
       }
+    },
+    "Review the remaining horses before completing the visit." : {
+      "comment" : "Visit progress message when some horses still need an outcome."
     },
     "Review the service location and selected horses before saving." : {
       "localizations" : {
@@ -7571,6 +7592,9 @@
     },
     "Unavailable for batch work" : {
       "comment" : "Fallback batch-work eligibility explanation for a horse that cannot be selected."
+    },
+    "Undo Not Serviced" : {
+      "comment" : "Returns an individual horse to an unresolved visit outcome."
     },
     "Unlock your device, then try again." : {
       "comment" : "Recovery guidance when protected Photograph data cannot be accessed."

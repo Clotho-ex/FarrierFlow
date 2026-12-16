@@ -225,9 +225,9 @@ enum UITestFixtures {
             try seedClientDirectory(in: container)
         case .scheduleRows:
             try seedScheduleRows(in: container, now: now, calendar: calendar)
-        case .visitSummary, .visitSummaryBilling:
+        case .visitSummary, .visitSummaryBilling, .visitSummarySingleClient:
             try seedVisitSummary(in: container, now: now, photographRootURL: photographRootURL,
-                includesBilling: scenario == .visitSummaryBilling)
+                includesBilling: scenario == .visitSummaryBilling, singleClient: scenario == .visitSummarySingleClient)
         case .appointmentMessages:
             try seedAppointmentMessages(in: container, now: now)
         case .appointmentMessagesSingleClient:
@@ -605,9 +605,9 @@ enum UITestFixtures {
     }
 
     private static func seedVisitSummary(
-        in container: ModelContainer, now: Date, photographRootURL: URL, includesBilling: Bool
+        in container: ModelContainer, now: Date, photographRootURL: URL, includesBilling: Bool, singleClient: Bool
     ) throws {
-        try seedAppointmentMessages(in: container, now: now)
+        try seedAppointmentMessages(in: container, now: now, singleClient: singleClient)
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Visit>()) == 0,
               let appointment = try context.fetch(FetchDescriptor<Appointment>()).first,
@@ -620,7 +620,13 @@ enum UITestFixtures {
         let visitID = try completeVisit(for: appointment.persistentModelID, startedAt: appointment.startDate, in: container)
         let correction = ModelContext(container)
         if let visit = try correction.existingModel(Visit.self, for: visitID) {
-            for member in visit.visitHorses { member.workNotes = member.horse?.name == "Milo" ? "Front feet balanced. Check again in six weeks." : "OTHER_HORSE_NOTE" }
+            for member in visit.visitHorses {
+                switch member.horse?.name {
+                case "Milo": member.workNotes = "Front feet balanced. Check again in six weeks."
+                case "Peanut" where singleClient: member.workNotes = nil
+                default: member.workNotes = "OTHER_HORSE_NOTE"
+                }
+            }
         }
         try DomainGraphValidator.save(correction)
         for _ in 0..<3 {

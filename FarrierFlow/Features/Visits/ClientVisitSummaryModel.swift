@@ -14,7 +14,6 @@ nonisolated struct VisitSummarySelection: Hashable {
     var recipient = VisitSummaryRecipient.unselected
     var visitHorseIDs = Set<PersistentIdentifier>()
     var noteIDs = Set<PersistentIdentifier>()
-    var clientNotes: [PersistentIdentifier: String] = [:]
     var photographIDs = Set<UUID>()
     var includesNextAppointment = true
     var billingInvoiceID: PersistentIdentifier?
@@ -230,7 +229,7 @@ nonisolated struct VisitSummaryRequest: Hashable {
     }
 
     func noteText(for horse: ClientVisitSummarySource.Horse) -> String {
-        selection.clientNotes[horse.id] ?? horse.workNotes ?? ""
+        horse.workNotes ?? ""
     }
 
     private func reviewedSource() throws -> VisitSummaryReviewedSource {
@@ -240,7 +239,6 @@ nonisolated struct VisitSummaryRequest: Hashable {
             horses: try selectedHorses().map { horse in
                 .init(id: horse.id, horseID: horse.horseID, clientID: horse.clientID, name: horse.name,
                     wasServiced: horse.wasServiced, services: horse.services,
-                    // A corrected saved note needs approval again, including for an edited client copy.
                     approvedNoteSource: selection.noteIDs.contains(horse.id) ? horse.workNotes : nil,
                     photographs: horse.photographs.filter { selection.photographIDs.contains($0.id) },
                     nextAppointment: selection.includesNextAppointment ? horse.nextAppointment : nil)
@@ -280,29 +278,12 @@ private nonisolated struct VisitSummaryReviewedSource: Equatable {
     let horses: [Horse]
 }
 
-nonisolated struct VisitSummaryNoteEdit: Identifiable {
-    let id: UUID
-    let horseName: String
-    let text: String
-}
-
 @MainActor @Observable
 final class ClientVisitSummaryModel {
     let visitID: PersistentIdentifier
     private(set) var source: ClientVisitSummarySource?
     var selection = VisitSummarySelection()
     private(set) var isLoading = true
-    private struct NoteOrigin {
-        let id = UUID()
-        let horseID: PersistentIdentifier
-        let clientID: PersistentIdentifier
-        var horseName: String
-        var sourceNotes: String?
-        var initialText: String
-    }
-    private var noteOrigins: [PersistentIdentifier: NoteOrigin] = [:]
-    private var recoveredEdits: [VisitSummaryNoteEdit] = []
-
     init(visitID: PersistentIdentifier) { self.visitID = visitID }
 
     var availableHorses: [ClientVisitSummarySource.Horse] {
@@ -332,29 +313,6 @@ final class ClientVisitSummaryModel {
         do { _ = try request.selectedHorses(); return request } catch { return nil }
     }
 
-    var hasManualNoteEdits: Bool {
-        !recoveredEdits.isEmpty || selection.clientNotes.contains { id, text in
-            text != (noteOrigins[id]?.initialText ?? "")
-        }
-    }
-
-    var retainedEdits: [VisitSummaryNoteEdit] {
-        recoveredEdits + selection.clientNotes.sorted { $0.key < $1.key }.compactMap { id, text in
-            guard let origin = noteOrigins[id], text != origin.initialText,
-                  source == nil || !selection.visitHorseIDs.contains(id) else { return nil }
-            return VisitSummaryNoteEdit(id: origin.id, horseName: origin.horseName, text: text)
-        }
-    }
-
-    func noteText(for horse: ClientVisitSummarySource.Horse) -> String {
-        selection.clientNotes[horse.id] ?? horse.workNotes ?? ""
-    }
-
-    func editNote(_ text: String, for horseID: PersistentIdentifier) {
-        guard availableHorses.contains(where: { $0.id == horseID }), selection.visitHorseIDs.contains(horseID) else { return }
-        selection.clientNotes[horseID] = text
-    }
-
     func includePhoto(_ photoID: UUID, for horseID: PersistentIdentifier, included: Bool) {
         guard selection.visitHorseIDs.contains(horseID),
               let horse = availableHorses.first(where: { $0.id == horseID }),
@@ -369,38 +327,27 @@ final class ClientVisitSummaryModel {
         do {
             let previouslyOfferedBilling = availableBilling
             let latest = try ClientVisitSummarySource.read(visitID: visitID, in: container, library: library, now: now, locale: locale)
-            for id in Array(noteOrigins.keys) {
-                guard var origin = noteOrigins[id] else { continue }
-                guard let horse = latest.horses.first(where: { $0.id == id }),
-                      horse.horseID == origin.horseID, horse.clientID == origin.clientID else {
-                    if let text = selection.clientNotes[id], text != origin.initialText {
-                        recoveredEdits.append(VisitSummaryNoteEdit(id: origin.id, horseName: origin.horseName, text: text))
-                    }
-                    selection.clientNotes.removeValue(forKey: id)
-                    noteOrigins.removeValue(forKey: id)
-                    selection.visitHorseIDs.remove(id)
-                    selection.noteIDs.remove(id)
+            let previousHorses = Dictionary(uniqueKeysWithValues: (source?.horses ?? []).map { ($0.id, $0) })
+            var unchangedPhotoIDs = Set<UUID>()
+            for horse in latest.horses {
+                guard let previous = previousHorses[horse.id] else { continue }
+                guard previous.horseID == horse.horseID, previous.clientID == horse.clientID else {
+                    selection.visitHorseIDs.remove(horse.id)
+                    selection.noteIDs.remove(horse.id)
                     continue
                 }
-                if origin.sourceNotes != horse.workNotes {
-                    selection.noteIDs.remove(id)
-                    if selection.clientNotes[id] == origin.initialText {
-                        selection.clientNotes[id] = horse.workNotes ?? ""
-                        origin.initialText = horse.workNotes ?? ""
-                    }
-                    origin.sourceNotes = horse.workNotes
-                }
-                origin.horseName = horse.name
-                noteOrigins[id] = origin
+                if previous.workNotes != horse.workNotes { selection.noteIDs.remove(horse.id) }
+                unchangedPhotoIDs.formUnion(horse.photographs.filter {
+                    $0.isAvailable && previous.photographs.contains($0)
+                }.map(\.id))
             }
-            let unchanged = latest.horses.flatMap { horse in
-                let previous = source?.horses.first { $0.id == horse.id && $0.horseID == horse.horseID && $0.clientID == horse.clientID }
-                return horse.photographs.filter { $0.isAvailable && previous?.photographs.contains($0) == true }
-            }
-            selection.photographIDs.formIntersection(Set(unchanged.map(\.id)))
+            selection.photographIDs.formIntersection(unchangedPhotoIDs)
             self.source = latest
             if case .client(let id) = selection.recipient, !latest.clients.contains(where: { $0.id == id }) {
                 selection.recipient = .unselected
+            }
+            if selection.recipient == .unselected, latest.clients.count == 1, let client = latest.clients.first {
+                selectRecipient(.client(client.id))
             }
             if availableBilling != previouslyOfferedBilling {
                 selection.billingInvoiceID = nil
@@ -410,10 +357,11 @@ final class ClientVisitSummaryModel {
             selection.photographIDs.formIntersection(Set(availableHorses.filter {
                 selection.visitHorseIDs.contains($0.id)
             }.flatMap(\.photographs).map(\.id)))
-            seedNotes()
         } catch {
             source = nil
             selection.billingInvoiceID = nil
+            selection.noteIDs.removeAll()
+            selection.photographIDs.removeAll()
         }
     }
 
@@ -423,11 +371,7 @@ final class ClientVisitSummaryModel {
         selection.billingInvoiceID = nil
         selection.noteIDs = []
         selection.photographIDs = []
-        selection.clientNotes = [:]
-        noteOrigins = [:]
-        recoveredEdits = []
         selection.visitHorseIDs = recipient == .other ? [] : Set(availableHorses.map(\.id))
-        seedNotes()
     }
 
     func selectHorse(_ horse: ClientVisitSummarySource.Horse, selected: Bool) {
@@ -437,15 +381,6 @@ final class ClientVisitSummaryModel {
             selection.visitHorseIDs.remove(horse.id)
             selection.noteIDs.remove(horse.id)
             selection.photographIDs.subtract(horse.photographs.map(\.id))
-        }
-    }
-
-    private func seedNotes() {
-        for horse in availableHorses where noteOrigins[horse.id] == nil {
-            let text = horse.workNotes ?? ""
-            noteOrigins[horse.id] = NoteOrigin(horseID: horse.horseID, clientID: horse.clientID,
-                horseName: horse.name, sourceNotes: horse.workNotes, initialText: text)
-            selection.clientNotes[horse.id] = text
         }
     }
 }

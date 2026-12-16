@@ -17,7 +17,7 @@ struct VisitWorkflowStateTests {
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
         model.load()
         let horse = try #require(model.draft?.horses.first)
-        _ = model.requestOutcomeChange(for: horse.id, to: .serviced)
+        #expect(!model.requestOutcomeChange(for: horse.id, to: .serviced))
         #expect(model.draft?.horses.first?.workItems.isEmpty == true)
         #expect(!model.canComplete)
     }
@@ -40,24 +40,24 @@ struct VisitWorkflowStateTests {
     }
 
     @Test
-    func notServicedRetainsConflictingWorkUntilExplicitRemoval() throws {
+    func markingNotServicedRequiresRemovingRecordedWorkAndPreservesNotes() throws {
         let graph = try makeGraph()
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
         model.load()
         let horse = try #require(model.draft?.horses.first)
         try #require(model.addService(graph.serviceID, to: horse.id))
         model.setWorkNotes("Horse could not be handled safely.", for: horse.id)
-        _ = model.requestOutcomeChange(for: horse.id, to: .notServiced)
-        #expect(model.draft?.horses.first?.outcome == .notServiced)
+        #expect(!model.requestOutcomeChange(for: horse.id, to: .notServiced))
+        #expect(model.draft?.horses.first?.outcome == .serviced)
         #expect(model.draft?.horses.first?.workItems.count == 1)
-        #expect(model.draft?.horses.first?.workNotes == "Horse could not be handled safely.")
-        #expect(model.completionBlocker == .notServicedHorseHasWorkItems)
         try #require(model.saveProgress())
-        #expect(!model.canComplete)
-        let savedDetail = try VisitDetailModel.loadDetail(visitID: graph.visitID, in: ModelContext(graph.container))
-        #expect(savedDetail.horses.first?.workItems.count == 1)
+        model.load()
+
         let work = try #require(model.draft?.horses.first?.workItems.first)
         try #require(model.removeWorkItem(work.id, from: horse.id))
+        #expect(model.draft?.horses.first?.outcome == .pending)
+        #expect(!model.canComplete)
+        try #require(model.requestOutcomeChange(for: horse.id, to: .notServiced))
         #expect(model.canComplete)
         try #require(model.completeVisit(at: Date(timeIntervalSinceReferenceDate: 200)))
         let context = ModelContext(graph.container)
@@ -65,6 +65,26 @@ struct VisitWorkflowStateTests {
         #expect(visit.visitHorses.first?.workNotes == "Horse could not be handled safely.")
         #expect(try context.fetchCount(FetchDescriptor<WorkItem>()) == 0)
         try DomainGraphValidator.validateAll(in: context)
+    }
+
+    @Test
+    func confirmingOlderConflictedDraftsKeepsWorkAndNotes() throws {
+        let graph = try makeGraph()
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let horse = try #require(model.draft?.horses.first)
+        try #require(model.addService(graph.serviceID, to: horse.id))
+        model.setWorkNotes("Existing note", for: horse.id)
+        var oldDraft = try #require(model.draft)
+        oldDraft.horses[0].outcome = .notServiced
+        _ = try VisitSaveUseCase.saveProgress(draft: oldDraft, in: ModelContext(graph.container))
+        let reopened = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        reopened.load()
+        #expect(reopened.completionBlocker == .notServicedHorseHasWorkItems)
+        try #require(reopened.requestOutcomeChange(for: horse.id, to: .serviced))
+        #expect(reopened.canComplete)
+        #expect(reopened.draft?.horses.first?.workItems.count == 1)
+        #expect(reopened.draft?.horses.first?.workNotes == "Existing note")
     }
 
     @Test
@@ -115,7 +135,8 @@ struct VisitWorkflowStateTests {
         #expect(horse.plannedService?.id == graph.serviceID)
         try #require(model.confirmPlannedService(for: horse.id))
         #expect(!model.confirmPlannedService(for: horse.id))
-        #expect(model.draft?.horses.first?.outcome == .pending)
+        #expect(model.draft?.horses.first?.outcome == .serviced)
+        #expect(model.canComplete)
         #expect(model.draft?.horses.first?.workItems.count == 1)
         try #require(model.saveProgress())
         let context = ModelContext(graph.container)
@@ -140,10 +161,8 @@ struct VisitWorkflowStateTests {
         let work = try #require(model.draft?.horses.first?.workItems.first)
         try #require(model.updateWorkItem(work.id, serviceID: graph.serviceID, priceInput: "225.00",
             for: horse.id, locale: Locale(identifier: "en_US")))
-        _ = model.requestOutcomeChange(for: horse.id, to: .notServiced)
         try #require(model.saveProgress())
         try assertSyncRoundTrip(graph.container)
-        _ = model.requestOutcomeChange(for: horse.id, to: .serviced)
         try #require(model.completeVisit(at: Date(timeIntervalSinceReferenceDate: 200)))
         let billing = ModelContext(graph.container)
         let visit = try #require(try billing.existingModel(Visit.self, for: graph.visitID))

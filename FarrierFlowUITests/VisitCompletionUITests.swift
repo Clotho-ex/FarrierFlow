@@ -33,13 +33,13 @@ final class VisitCompletionUITests: XCTestCase {
         if resumeVisit.waitForExistence(timeout: 2) {
             resumeVisit.tap()
         }
-        select(.serviced, for: graph.servicedHorseName, in: app)
-        select(.notServiced, for: graph.notServicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.notServicedHorseName, in: app)
         addExistingService(
             defaultServiceName,
             for: graph.servicedHorseName,
             in: app
         )
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
         let workNotes = openWorkNotes(for: graph.servicedHorseName, in: app)
         XCTAssertTrue(bringIntoView(workNotes, in: app))
         focusAndType("Front shoes", in: workNotes)
@@ -112,8 +112,8 @@ final class VisitCompletionUITests: XCTestCase {
 
         openAppointment(at: graph.primaryBarnName, in: app)
         app.buttons["visit-start-action"].tap()
-        select(.notServiced, for: graph.notServicedHorseName, in: app)
-        select(.serviced, for: graph.servicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.notServicedHorseName, in: app)
+        expandHorse(graph.servicedHorseName, in: app)
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(graph.servicedHorseName)"],
             in: app
@@ -126,6 +126,7 @@ final class VisitCompletionUITests: XCTestCase {
             app.buttons["visit-work-item-\(graph.servicedHorseName)-\(serviceName)"]
                 .waitForExistence(timeout: 3)
         )
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
         saveProgress(in: app)
         app.buttons["visit-close"].tap()
         if app.navigationBars.buttons["Stop Details"].exists {
@@ -178,21 +179,14 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["visit-complete"].exists)
         XCTAssertFalse(app.staticTexts["visit-completion-requirement"].exists)
 
-        select(
-            .notServiced,
-            for: graph.servicedHorseName,
-            assertsSelection: false,
-            in: app
-        )
-        select(.notServiced, for: graph.notServicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.servicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.notServicedHorseName, in: app)
         XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
         XCTAssertFalse(app.staticTexts["visit-completion-requirement"].exists)
 
-        select(.serviced, for: graph.servicedHorseName, in: app)
-        assertCompletionRequirement(
-            "Add a recorded Service for every serviced horse.",
-            in: app
-        )
+        performOutcomeAction("Undo Not Serviced", setting: .pending, for: graph.servicedHorseName, in: app)
+        XCTAssertFalse(app.buttons["visit-complete"].exists)
+        XCTAssertFalse(app.staticTexts["visit-completion-requirement"].exists)
 
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(graph.servicedHorseName)"],
@@ -208,15 +202,13 @@ final class VisitCompletionUITests: XCTestCase {
             app.buttons["visit-work-item-\(graph.servicedHorseName)-\(serviceName)"]
                 .waitForExistence(timeout: 3)
         )
-        XCTAssertTrue(
-            app.staticTexts["visit-completion-requirement"]
-                .waitForNonExistence(timeout: 3)
-        )
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
+        XCTAssertFalse(app.staticTexts["visit-completion-requirement"].exists)
         XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
     }
 
     @MainActor
-    func testVisitEditorManagesWorkItemsAndRequiresExplicitRemovalAfterOutcomeChange() throws {
+    func testVisitEditorManagesWorkItemsAndRequiresRemovalBeforeNotServiced() throws {
         continueAfterFailure = false
         let graph = makeGraph(prefix: "Work Items")
         let trimServiceName = "Work Items Trim"
@@ -230,8 +222,8 @@ final class VisitCompletionUITests: XCTestCase {
 
         openAppointment(at: graph.primaryBarnName, in: app)
         app.buttons["visit-start-action"].tap()
-        select(.serviced, for: graph.servicedHorseName, in: app)
         addExistingService(trimServiceName, for: graph.servicedHorseName, in: app)
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
 
         let trimRow = app.buttons[
             "visit-work-item-\(graph.servicedHorseName)-\(trimServiceName)"
@@ -283,13 +275,8 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(shoeRemoval.waitForNonExistence(timeout: 3))
         XCTAssertTrue(shoeRow.waitForNonExistence(timeout: 3))
 
-        select(
-            .notServiced,
-            for: graph.servicedHorseName,
-            assertsSelection: false,
-            in: app
-        )
-        XCTAssertFalse(app.staticTexts["Clear Recorded Work?"].exists)
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
+        XCTAssertFalse(app.buttons["visit-outcome-\(graph.servicedHorseName)"].exists)
         XCTAssertTrue(padRow.exists)
         XCTAssertFalse(app.buttons["visit-complete"].exists)
         padRow.tap()
@@ -301,7 +288,14 @@ final class VisitCompletionUITests: XCTestCase {
         app.buttons["visit-remove-service"].tap()
         removal.buttons["Remove Service"].tap()
         XCTAssertTrue(padRow.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["visit-add-service-\(graph.servicedHorseName)"].exists)
+        assertOutcome(.pending, for: graph.servicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.servicedHorseName, in: app)
+        let add = app.buttons["visit-add-service-\(graph.servicedHorseName)"]
+        XCTAssertFalse(add.exists)
+        XCTAssertTrue(app.buttons["visit-work-notes-toggle-\(graph.servicedHorseName)"].label.contains("Reason"))
+        XCTAssertTrue(app.buttons["visit-photographs-\(graph.servicedHorseName)"].exists)
+        performOutcomeAction("Undo Not Serviced", setting: .pending, for: graph.servicedHorseName, in: app)
+        XCTAssertTrue(add.exists)
     }
 
     @MainActor
@@ -398,8 +392,8 @@ final class VisitCompletionUITests: XCTestCase {
 
         openAppointment(at: graph.primaryBarnName, in: app)
         app.buttons["visit-start-action"].tap()
-        select(.serviced, for: graph.servicedHorseName, in: app)
         addExistingService(serviceName, for: graph.servicedHorseName, in: app)
+        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
 
         let applyWork = app.buttons["visit-apply-work-action"]
         for _ in 0..<4 {
@@ -511,12 +505,12 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(visitBackButton.isHittable)
         visitBackButton.tap()
 
-        select(.notServiced, for: graph.servicedHorseName, in: app)
-        select(.notServiced, for: graph.notServicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.servicedHorseName, in: app)
+        performOutcomeAction("Mark Not Serviced", setting: .notServiced, for: graph.notServicedHorseName, in: app)
         XCTAssertTrue(complete.isEnabled)
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
 
-        select(.serviced, for: graph.servicedHorseName, in: app)
+        performOutcomeAction("Undo Not Serviced", setting: .pending, for: graph.servicedHorseName, in: app)
         XCTAssertFalse(complete.exists)
         XCTAssertTrue(app.staticTexts["visit-unsaved-state"].waitForExistence(timeout: 3))
         app.buttons["visit-close"].tap()
@@ -1127,42 +1121,18 @@ final class VisitCompletionUITests: XCTestCase {
     }
 
     @MainActor
-    private func select(
-        _ outcome: VisitOutcome,
+    private func performOutcomeAction(
+        _ title: String,
+        setting outcome: VisitOutcome,
         for horseName: String,
-        assertsSelection: Bool = true,
         in app: XCUIApplication
     ) {
         expandHorse(horseName, in: app)
-        let picker = app.buttons["visit-outcome-\(horseName)"]
-        guard bringIntoView(picker, in: app) else {
-            XCTFail("Expected outcome picker to become visible and hittable")
-            return
-        }
-        let options = app.buttons.matching(
-            NSPredicate(format: "label == %@", outcome.title)
-        )
-        var selectedOption = false
-        for _ in 0..<3 {
-            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            _ = options.firstMatch.waitForExistence(timeout: 3)
-            guard let option = options.allElementsBoundByIndex.first(where: \.isHittable) else {
-                continue
-            }
-            option.tap()
-            if !assertsSelection {
-                selectedOption = true
-                break
-            }
-            if waitForOutcome(outcome, in: picker) {
-                selectedOption = true
-                break
-            }
-        }
-        XCTAssertTrue(selectedOption, "Expected visible \(outcome.title) option to update \(horseName)")
-        if assertsSelection {
-            assertOutcome(outcome, for: horseName, in: app)
-        }
+        let action = app.buttons["visit-outcome-\(horseName)"]
+        XCTAssertTrue(bringIntoView(action, in: app))
+        XCTAssertEqual(action.label, title)
+        action.press(forDuration: 0.1)
+        assertOutcome(outcome, for: horseName, in: app)
     }
 
     @MainActor
@@ -1193,22 +1163,12 @@ final class VisitCompletionUITests: XCTestCase {
     @MainActor
     private func assertOutcome(_ outcome: VisitOutcome, for horseName: String, in app: XCUIApplication) {
         expandHorse(horseName, in: app)
-        let picker = app.buttons["visit-outcome-\(horseName)"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 3))
-        XCTAssertTrue(picker.label.contains(horseName))
-        XCTAssertTrue(waitForOutcome(outcome, in: picker))
-    }
-
-    @MainActor
-    private func waitForOutcome(_ outcome: VisitOutcome, in picker: XCUIElement) -> Bool {
+        let header = app.buttons["visit-horse-toggle-\(horseName)"]
         let selected = XCTNSPredicateExpectation(
-            predicate: NSPredicate { evaluated, _ in
-                guard let element = evaluated as? XCUIElement else { return false }
-                return self.accessibilityText(of: element).contains(outcome.title)
-            },
-            object: picker
+            predicate: NSPredicate(format: "label BEGINSWITH %@", "\(horseName), \(outcome.title)"),
+            object: header
         )
-        return XCTWaiter().wait(for: [selected], timeout: 3) == .completed
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed)
     }
 
     @MainActor
@@ -1325,26 +1285,6 @@ final class VisitCompletionUITests: XCTestCase {
             .joined(separator: " ")
     }
 
-    @MainActor
-    private func assertCompletionRequirement(
-        _ expected: String,
-        in app: XCUIApplication
-    ) {
-        let requirement = app.staticTexts["visit-completion-requirement"]
-        XCTAssertTrue(requirement.waitForExistence(timeout: 3))
-        let predicate = NSPredicate { evaluated, _ in
-            guard let element = evaluated as? XCUIElement else { return false }
-            return self.accessibilityText(of: element).contains(expected)
-        }
-        let textExpectation = XCTNSPredicateExpectation(
-            predicate: predicate,
-            object: requirement
-        )
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [textExpectation], timeout: 3),
-            .completed
-        )
-    }
 }
 
 private struct ConnectedGraph {
@@ -1363,7 +1303,7 @@ private enum VisitOutcome {
     var title: String {
         switch self {
         case .pending:
-            "Not Started"
+            "In Progress"
         case .serviced:
             "Serviced"
         case .notServiced:

@@ -427,7 +427,7 @@ struct VisitEditorModelTests {
         #expect(model.batchWorkSourceChoices.isEmpty)
         #expect(!model.canApplyWorkToHorses)
 
-        #expect(!model.requestOutcomeChange(for: milo.id, to: .serviced))
+        #expect(model.requestOutcomeChange(for: milo.id, to: .serviced))
 
         #expect(model.batchWorkSourceChoices.map(\.horseName) == ["Milo"])
         #expect(model.canApplyWorkToHorses)
@@ -436,7 +436,7 @@ struct VisitEditorModelTests {
         )
         #expect(eligibleTarget.violation == nil)
 
-        #expect(!model.requestOutcomeChange(for: scout.id, to: .notServiced))
+        #expect(model.requestOutcomeChange(for: scout.id, to: .notServiced))
         let ineligibleTarget = try #require(
             model.batchWorkTargetChoices(for: milo.id).first(where: { $0.id == scout.id })
         )
@@ -456,7 +456,7 @@ struct VisitEditorModelTests {
         let scout = try #require(
             baseline.horses.first(where: { $0.horseName == "Scout" })
         )
-        #expect(!model.requestOutcomeChange(for: milo.id, to: .serviced))
+        #expect(model.requestOutcomeChange(for: milo.id, to: .serviced))
         let sourceBeforeApply = try #require(
             model.draft?.horses.first(where: { $0.id == milo.id })
         )
@@ -492,7 +492,7 @@ struct VisitEditorModelTests {
         let scout = try #require(
             model.draft?.horses.first(where: { $0.horseName == "Scout" })
         )
-        #expect(!model.requestOutcomeChange(for: milo.id, to: .serviced))
+        #expect(model.requestOutcomeChange(for: milo.id, to: .serviced))
         let beforeInvalidApply = try #require(model.draft)
 
         #expect(!model.applyRecordedWork(from: milo.id, to: []))
@@ -535,7 +535,7 @@ struct VisitEditorModelTests {
     }
 
     @Test
-    func changingOutcomePreservesServicesAndNotesForExplicitReview() throws {
+    func aServicedHorseCannotBeMarkedNotServicedUntilWorkIsRemoved() throws {
         let graph = try makeVisitGraph()
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
         model.load()
@@ -545,12 +545,8 @@ struct VisitEditorModelTests {
         draft.horses[index].outcome = .serviced
         draft.horses[index].workNotes = "Watch for tenderness"
         model.draft = draft
-        #expect(model.requestOutcomeChange(for: horseID, to: .notServiced))
-        let changed = try #require(model.draft?.horses.first(where: { $0.id == horseID }))
-        #expect(changed.outcome == .notServiced)
-        #expect(changed.workNotes == "Watch for tenderness")
-        #expect(changed.workItems == draft.horses[index].workItems)
-        #expect(model.isDirty)
+        #expect(!model.requestOutcomeChange(for: horseID, to: .notServiced))
+        #expect(model.draft == draft)
     }
 
     @Test
@@ -783,18 +779,15 @@ struct VisitEditorModelTests {
 
         #expect(model.completionBlocker == .pendingOutcomePreventsCompletion)
 
-        #expect(model.requestOutcomeChange(for: milo.id, to: .notServiced))
-        #expect(!model.requestOutcomeChange(for: scout.id, to: .notServiced))
-        #expect(model.completionBlocker == .notServicedHorseHasWorkItems)
-        for item in milo.workItems { _ = model.removeWorkItem(item.id, from: milo.id) }
+        #expect(!model.requestOutcomeChange(for: milo.id, to: .notServiced))
+        #expect(model.requestOutcomeChange(for: milo.id, to: .serviced))
+        #expect(model.requestOutcomeChange(for: scout.id, to: .notServiced))
         #expect(model.completionBlocker == nil)
 
+        #expect(model.requestOutcomeChange(for: scout.id, to: .pending))
+        #expect(model.completionBlocker == .pendingOutcomePreventsCompletion)
         #expect(!model.requestOutcomeChange(for: scout.id, to: .serviced))
-        #expect(model.completionBlocker == .servicedHorseRequiresWorkItem)
-
-        let beforeSelection = model.draft
         let choice = try #require(model.eligibleServices(for: scout.id).first)
-        #expect(model.draft == beforeSelection)
         #expect(model.addService(choice.id, to: scout.id))
         #expect(model.completionBlocker == nil)
         #expect(model.canComplete)

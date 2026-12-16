@@ -2,7 +2,6 @@ import SwiftData
 import SwiftUI
 
 struct ClientVisitSummaryView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
@@ -12,10 +11,6 @@ struct ClientVisitSummaryView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model: ClientVisitSummaryModel
     @State private var invoiceDraft: InvoiceDraftPresentation?
-    @State private var pendingRecipient: VisitSummaryRecipient?
-    @State private var showsDiscard = false
-    @State private var showsRecipientChange = false
-    @FocusState private var editsNote: Bool
 
     private struct InvoiceDraftPresentation: Identifiable {
         let clientID: PersistentIdentifier
@@ -33,27 +28,13 @@ struct ClientVisitSummaryView: View {
             else if let source = model.source {
                 Form {
                     Section {
-                        Picker("For", selection: Binding(get: { model.selection.recipient }, set: chooseRecipient)) {
-                            Text("Choose Recipient").tag(VisitSummaryRecipient.unselected)
-                            ForEach(source.clients) { client in
-                                Text(verbatim: client.displayName).tag(VisitSummaryRecipient.client(client.id))
-                            }
-                            Text("Someone Else").tag(VisitSummaryRecipient.other)
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("visit-summary-recipient")
+                        recipientRow(source.clients)
                         if model.selection.recipient != .unselected {
                             DisclosureGroup {
                                 ForEach(model.availableHorses) { horse in
                                     Toggle(isOn: Binding(get: { model.selection.visitHorseIDs.contains(horse.id) },
                                                          set: { model.selectHorse(horse, selected: $0) })) {
-                                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                                            Text(verbatim: horse.name)
-                                            if model.selection.recipient == .other,
-                                               let client = source.clients.first(where: { $0.id == horse.clientID }) {
-                                                Text(verbatim: client.name).font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                                            }
-                                        }
+                                        Text(verbatim: horse.name)
                                     }
                                     .accessibilityIdentifier("visit-summary-horse-\(horse.name)")
                                 }
@@ -62,16 +43,23 @@ struct ClientVisitSummaryView: View {
                             }
                         }
                     }
-                    if let billing = model.availableBilling, !model.selection.visitHorseIDs.isEmpty {
+                    let selectedHorses = model.availableHorses.filter { model.selection.visitHorseIDs.contains($0.id) }
+                    ForEach(selectedHorses) { horse in
+                        horseSection(horse)
+                    }
+                    if let billing = model.availableBilling, !selectedHorses.isEmpty {
                         VisitSummaryBillingSection(billing: billing, isIncluded: Binding(
                             get: { model.includesBilling }, set: model.includeBilling
                         ))
                     } else if subscription.allowsMutations, let clientID = model.invoiceCreationClientID {
                         Section {
-                            Button("Create Invoice", systemImage: "doc.badge.plus") {
-                                editsNote = false
+                            Button {
                                 invoiceDraft = InvoiceDraftPresentation(clientID: clientID)
+                            } label: {
+                                Label("Create Invoice", systemImage: "doc.badge.plus")
+                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
                             }
+                            .farrierFlowPrimaryAction()
                             .accessibilityIdentifier("visit-summary-create-invoice")
                         } header: {
                             Text("Billing")
@@ -79,18 +67,12 @@ struct ClientVisitSummaryView: View {
                             Text("Save an invoice to make billing available in this PDF.")
                         }
                     }
-                    ForEach(model.availableHorses.filter { model.selection.visitHorseIDs.contains($0.id) }) { horse in
-                        horseSection(horse)
-                    }
-                    if !model.selection.visitHorseIDs.isEmpty {
+                    if selectedHorses.contains(where: { $0.nextAppointment != nil }) {
                         Section {
                             Toggle("Include Next Appointment", isOn: $model.selection.includesNextAppointment)
                                 .accessibilityIdentifier("visit-summary-next-appointment")
-                        } footer: {
-                            Text("Safety notes stay private.")
                         }
                     }
-                    retainedEdits
                 }
                 .accessibilityIdentifier("visit-summary-form")
                 .farrierFlowScrollBackground()
@@ -101,7 +83,6 @@ struct ClientVisitSummaryView: View {
                     } description: {
                         Text("A completed visit and its client details are needed to create a summary.")
                     } actions: { Button("Retry", action: load) }
-                    retainedEdits
                 }.farrierFlowScrollBackground()
             }
         }
@@ -117,27 +98,6 @@ struct ClientVisitSummaryView: View {
                     .accessibilityIdentifier("visit-summary-preview")
             }
         }
-        .keyboardDoneAccessory(isFocused: editsNote, identifier: "visit-summary-keyboard-done") { editsNote = false }
-        .interactiveDismissDisabled(model.hasManualNoteEdits)
-        .background {
-            UnsavedChangesNavigationGuard(protectsEdits: model.hasManualNoteEdits) {
-                editsNote = false
-                showsDiscard = true
-            }.frame(width: 0, height: 0)
-        }
-        .confirmationDialog("Discard Summary Edits?", isPresented: $showsDiscard, titleVisibility: .visible) {
-            Button("Discard Edits", role: .destructive) { dismiss() }
-                .accessibilityIdentifier("visit-summary-discard")
-            Button("Keep Editing") { showsDiscard = false }
-        }
-        .confirmationDialog("Change Recipient?", isPresented: $showsRecipientChange, titleVisibility: .visible) {
-            Button("Discard Edits and Change", role: .destructive) {
-                if let pendingRecipient { model.selectRecipient(pendingRecipient) }
-                pendingRecipient = nil
-            }
-            Button("Keep Editing") { pendingRecipient = nil }
-        } message: { Text("Changing the recipient clears your summary edits and content choices.") }
-        // Capturing this view's dismiss environment can cycle navigation on iOS 18.
         .navigationDestination(for: VisitSummaryPhotoRoute.self) { [model = self.model] route in
             VisitSummaryPhotoGalleryView(model: model, horseID: route.horseID)
         }
@@ -146,13 +106,8 @@ struct ClientVisitSummaryView: View {
         }
         .sheet(item: $invoiceDraft, onDismiss: load) { [visitID = model.visitID, presentation = $invoiceDraft] draft in
             NavigationStack {
-                InvoiceCreationView(clientID: draft.clientID, initiallySelectedVisitID: visitID) { _ in
+                InvoiceCreationView(clientID: draft.clientID, initiallySelectedVisitID: visitID, showsCancelAction: true) { _ in
                     presentation.wrappedValue = nil
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { presentation.wrappedValue = nil }
-                    }
                 }
             }
         }
@@ -160,34 +115,70 @@ struct ClientVisitSummaryView: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { load() } }
     }
 
-    private func horseSection(_ horse: ClientVisitSummarySource.Horse) -> some View {
-        return Section {
-            if horse.wasServiced {
-                if horse.services.isEmpty { Text("No services recorded") }
-                ForEach(Array(horse.services.enumerated()), id: \.offset) { _, service in
-                    Text(verbatim: service)
-                        .accessibilityIdentifier("visit-summary-service-\(horse.name)")
-                }
-            } else { Text("Not Serviced") }
-            DisclosureGroup {
-                TextEditor(text: Binding(get: { model.noteText(for: horse) }, set: { model.editNote($0, for: horse.id) }))
-                    .frame(minHeight: 120)
-                    .inputLimit(Binding(get: { model.noteText(for: horse) }, set: { model.editNote($0, for: horse.id) }), maximum: InputLimits.notes)
-                    .focused($editsNote)
-                    .accessibilityLabel("Client Notes for \(horse.name)")
-                    .accessibilityIdentifier("visit-summary-note-editor-\(horse.name)")
-                Toggle("Include Notes", isOn: Binding(get: { model.selection.noteIDs.contains(horse.id) }, set: {
-                    if $0 { model.selection.noteIDs.insert(horse.id) } else { model.selection.noteIDs.remove(horse.id) }
-                }))
-                .accessibilityIdentifier("visit-summary-notes-\(horse.name)")
-                if model.selection.noteIDs.contains(horse.id), TextNormalization.optional(model.noteText(for: horse)) == nil {
-                    Text("Add client notes or turn off Include Notes.").font(.footnote)
-                }
-                Text("Edits apply to this summary only.").font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+    @ViewBuilder
+    private func recipientRow(_ clients: [ClientVisitSummarySource.Client]) -> some View {
+        if clients.count == 1, let client = clients.first {
+            LabeledContent {
+                Text(verbatim: client.name)
             } label: {
-                selectionLabel("Notes", value: model.selection.noteIDs.contains(horse.id) ? "Included" : "Not Included")
-                    .accessibilityIdentifier("visit-summary-note-review-\(horse.name)")
+                Text("For")
             }
+            .accessibilityIdentifier("visit-summary-recipient-name")
+        } else if clients.count > 1 {
+            let selected = clients.first { model.selection.recipient == .client($0.id) }
+            Menu {
+                ForEach(clients) { client in
+                    Button {
+                        model.selectRecipient(.client(client.id))
+                    } label: {
+                        if client.id == selected?.id {
+                            Label(client.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: client.displayName)
+                        }
+                    }
+                    .accessibilityAddTraits(client.id == selected?.id ? .isSelected : [])
+                }
+            } label: {
+                LabeledContent {
+                    HStack(spacing: SpacingTokens.tight) {
+                        if let selected { Text(verbatim: selected.displayName) }
+                        else { Text("Choose Recipient") }
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.footnote)
+                            .accessibilityHidden(true)
+                    }
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    .foregroundStyle(ColorTokens.brandActionText)
+                } label: {
+                    Text("For")
+                        .foregroundStyle(ColorTokens.textPrimary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("For")
+            .accessibilityValue(selected.map { Text(verbatim: $0.displayName) } ?? Text("Choose Recipient"))
+            .accessibilityIdentifier("visit-summary-recipient")
+        }
+    }
+
+    private func horseSection(_ horse: ClientVisitSummarySource.Horse) -> some View {
+        Section {
+            if horse.wasServiced {
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text("Work performed")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    if horse.services.isEmpty { Text("No services recorded") }
+                    ForEach(Array(horse.services.enumerated()), id: \.offset) { _, service in
+                        Text(verbatim: service)
+                            .accessibilityIdentifier("visit-summary-service-\(horse.name)")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } else { Text("Not Serviced") }
+            notes(for: horse)
             if !horse.photographs.isEmpty {
                 NavigationLink(value: VisitSummaryPhotoRoute(horseID: horse.id)) {
                     HStack(spacing: SpacingTokens.related) {
@@ -204,16 +195,38 @@ struct ClientVisitSummaryView: View {
                 .accessibilityLabel("Review photos for \(horse.name)")
                 .accessibilityValue("\(horse.photographs.filter { model.selection.photographIDs.contains($0.id) }.count) of \(horse.photographs.count) included")
             }
-            if model.selection.includesNextAppointment {
-                DisclosureGroup("Next Appointment") {
-                    if let booking = horse.nextAppointment {
-                        Text(booking.startDate, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
-                            timeZone: booking.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current).timeZone(.specificName(.short)))
-                        Text(verbatim: booking.location)
-                    } else { Text("No upcoming appointment") }
+            if model.selection.includesNextAppointment, let booking = horse.nextAppointment {
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text("Next Appointment")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(booking.startDate, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
+                        timeZone: booking.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current).timeZone(.specificName(.short)))
+                    Text(verbatim: booking.location)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("visit-summary-booking-\(horse.name)")
             }
         } header: { Text(verbatim: horse.name) }
+    }
+
+    @ViewBuilder
+    private func notes(for horse: ClientVisitSummarySource.Horse) -> some View {
+        if let note = horse.workNotes.flatMap(TextNormalization.optional) {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                Text(verbatim: note)
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("visit-summary-note-preview-\(horse.name)")
+                Toggle("Include Notes", isOn: Binding(get: { model.selection.noteIDs.contains(horse.id) }, set: {
+                    if $0 { model.selection.noteIDs.insert(horse.id) } else { model.selection.noteIDs.remove(horse.id) }
+                }))
+                .accessibilityIdentifier("visit-summary-notes-\(horse.name)")
+            }
+        }
     }
 
     @ViewBuilder
@@ -228,28 +241,6 @@ struct ClientVisitSummaryView: View {
         } else {
             LabeledContent { Text(value) } label: { Text(title) }
         }
-    }
-
-    @ViewBuilder private var retainedEdits: some View {
-        if !model.retainedEdits.isEmpty {
-            DisclosureGroup("Unshared Edits") {
-                ForEach(model.retainedEdits) { edit in
-                    VStack(alignment: .leading) {
-                        Text(verbatim: edit.horseName).font(.headline)
-                        Text(verbatim: edit.text).textSelection(.enabled)
-                    }
-                }
-            }
-        }
-    }
-
-    private func chooseRecipient(_ recipient: VisitSummaryRecipient) {
-        guard recipient != model.selection.recipient else { return }
-        editsNote = false
-        if model.hasManualNoteEdits {
-            pendingRecipient = recipient
-            showsRecipientChange = true
-        } else { model.selectRecipient(recipient) }
     }
 
     private func load() { model.load(in: context.container, library: library, now: appClock.now(), locale: locale) }

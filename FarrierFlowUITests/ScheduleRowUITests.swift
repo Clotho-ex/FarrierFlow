@@ -72,11 +72,6 @@ final class ScheduleRowUITests: XCTestCase {
         let performed = app.buttons["visit-record-planned-Peanut"]
         reveal(performed, in: app)
         performed.tap()
-        let outcome = app.descendants(matching: .any)["visit-outcome-Peanut"].firstMatch
-        if !outcome.exists { app.buttons["visit-horse-toggle-Peanut"].tap() }
-        reveal(outcome, in: app)
-        outcome.tap()
-        app.buttons["Serviced"].firstMatch.tap()
         let complete = app.buttons["visit-complete"]
         XCTAssertTrue(complete.isEnabled)
         complete.tap()
@@ -349,11 +344,6 @@ final class ScheduleRowUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Horse 4-1"]
         reveal(record, in: app)
         record.tap()
-        let outcome = app.buttons["visit-outcome-Horse 4-1"]
-        if !outcome.exists { app.buttons["visit-horse-toggle-Horse 4-1"].tap() }
-        reveal(outcome, in: app)
-        outcome.tap()
-        app.buttons["Serviced"].firstMatch.tap()
         let complete = app.buttons["visit-complete"]
         XCTAssertTrue(complete.waitForExistence(timeout: 3))
         XCTAssertTrue(complete.isEnabled)
@@ -534,13 +524,6 @@ final class ScheduleRowUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Horse 4-1"]
         reveal(record, in: app)
         record.tap()
-        let outcome = app.descendants(matching: .any)["visit-outcome-Horse 4-1"].firstMatch
-        if !outcome.exists { app.buttons["visit-horse-toggle-Horse 4-1"].tap() }
-        reveal(outcome, in: app)
-        outcome.tap()
-        let serviced = app.buttons["Serviced"].firstMatch
-        XCTAssertTrue(serviced.waitForExistence(timeout: 3))
-        serviced.tap()
         let complete = app.buttons["visit-complete"]
         XCTAssertTrue(complete.waitForExistence(timeout: 3))
         XCTAssertTrue(complete.isHittable)
