@@ -384,7 +384,8 @@ struct AppointmentMessageModelTests {
         #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
         let other = ModelContext(graph.container)
         let horse = try #require(try other.existingModel(Horse.self, for: graph.horses[0].persistentModelID))
-        horse.client = try #require(try other.existingModel(Client.self, for: graph.casey.persistentModelID))
+        let newOwner = try #require(try other.existingModel(Client.self, for: graph.casey.persistentModelID))
+        horse.client = newOwner
         try DomainGraphValidator.save(other)
         model.checkForChanges(in: graph.context)
         #expect(model.needsReload)

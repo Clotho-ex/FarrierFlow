@@ -53,8 +53,6 @@ struct VisitSummaryPreviewView: View {
         .farrierFlowScreenBackground()
         .navigationTitle("Preview")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(ColorTokens.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

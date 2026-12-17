@@ -218,7 +218,8 @@ struct InvoiceDetailView: View {
             .padding(.vertical, 28)
             .accessibilityIdentifier("invoice-native-detail-content")
         }
-        .background(ColorTokens.surface)
+        .background(ColorTokens.surface.ignoresSafeArea())
+        .farrierFlowNavigationBackground(ColorTokens.surface)
         .accessibilityIdentifier("invoice-detail-\(detail.number)")
     }
 
@@ -406,22 +407,18 @@ private struct InvoiceMetadataSection: View {
 
     var body: some View {
         VStack(spacing: SpacingTokens.rowContent) {
-            metadataRow("Invoice Date", date: invoiceDate)
+            dateRow("Invoice Date", date: invoiceDate)
             if let dueDate {
                 Divider()
-                metadataRow("Due Date", date: dueDate)
+                dateRow("Due Date", date: dueDate)
             }
         }
         .padding(.vertical, 4)
     }
 
-    private func metadataRow(_ label: LocalizedStringKey, date: Date) -> some View {
-        LabeledContent {
+    private func dateRow(_ label: LocalizedStringKey, date: Date) -> some View {
+        RecordDetailField(label) {
             Text(date, format: .dateTime.month(.abbreviated).day().year().locale(locale))
-        } label: {
-            Text(label)
-                .fontWeight(.semibold)
-                .foregroundStyle(ColorTokens.textSecondary)
         }
     }
 }
@@ -434,16 +431,16 @@ private struct InvoicePaymentSection: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Payment")
                 .recordSectionHeading()
-            LabeledContent("Paid Amount", value: formattedAmount)
-            LabeledContent("Payment Date") {
+            RecordDetailField("Paid Amount", value: formattedAmount)
+            RecordDetailField("Payment Date") {
                 Text(payment.receivedAt, format: .dateTime.month(.abbreviated).day().year().locale(locale))
             }
-            LabeledContent("Method", value: methodDescription)
+            RecordDetailField("Method", value: methodDescription)
             if let reference = payment.reference {
-                LabeledContent("Reference", value: reference)
+                RecordDetailField("Reference", value: reference)
             }
             if let note = payment.note {
-                LabeledContent("Internal Note", value: note)
+                RecordDetailField("Internal Note", value: note)
             }
         }
         .accessibilityIdentifier("invoice-payment-details")
@@ -487,7 +484,7 @@ private struct PaymentRecordingView: View {
                         }
                     }
                     .accessibilityIdentifier("payment-method-picker")
-                    LabeledContent("Amount", value: formattedAmount)
+                    RecordDetailField("Amount", value: formattedAmount)
                         .accessibilityIdentifier("payment-amount")
                     DatePicker("Date", selection: $model.draft.receivedAt, displayedComponents: .date)
                         .accessibilityIdentifier("payment-date")

@@ -38,7 +38,9 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["SAFETY_SECRET"].exists)
         XCTAssertTrue(app.staticTexts["Milo"].exists)
         let notes = app.staticTexts["Care Notes"]
-        let service = app.staticTexts["Service"]
+        let service = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label CONTAINS %@", "Service", "Trim"
+        )).firstMatch
         XCTAssertTrue(notes.exists)
         XCTAssertTrue(service.exists)
         XCTAssertLessThan(notes.frame.minY, service.frame.minY)
@@ -275,6 +277,9 @@ final class ClientCompanionUITests: XCTestCase {
             object: recipient
         )
         XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 5), .completed, app.debugDescription)
+        let save = app.navigationBars["Visit Summary"].buttons["visit-summary-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
         let preview = app.navigationBars["Visit Summary"].buttons["visit-summary-preview"]
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: preview)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, app.debugDescription)

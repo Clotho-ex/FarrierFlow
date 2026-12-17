@@ -402,13 +402,14 @@ the existing subscription boundary.
   prevent handing off an outdated draft; no delivery status or message history is stored.
 - Visits owns Visit start, in-progress editing, progress saving, completion,
   correction, detail presentation, and Visit-specific validation. Completed visits
-  also offer a transient client-facing summary: explicit client/horse scoping,
-  performed service snapshots, opt-in editable client-note copies/photos, existing next
-  appointments, a paginated PDF preview and manual native sharing. A thumbnail stack opens
+  also offer a client-facing summary with explicit client/horse scoping, performed service
+  snapshots, optional saved work notes, photos, billing and next appointments. Save stores
+  the export choices locally for that visit. Changed notes and billing require fresh
+  approval when reopened. A thumbnail stack opens
   a pushed photo gallery with explicit inclusion; PDF photo captions identify horse/date.
   Selected-content fresh reads block stale handoff. The shared UnsavedChangesNavigationGuard
-  protects edited message and summary drafts. Protected temporary PDFs are cleaned up on
-  exit; note copies and image exports never alter source records or original photos.
+  protects unsaved message and summary drafts. Protected temporary PDFs are cleaned up
+  on exit. The preview and manual share actions use the current saved choices.
 - Photographs owns camera and picker ingestion, normalization, file storage,
   VisitHorse collections, deletion, and reconciliation.
 - Services owns the catalog, default prices, active availability, Horse default

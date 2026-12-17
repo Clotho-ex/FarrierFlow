@@ -6,11 +6,16 @@ private nonisolated struct ClientVisitSummaryRoute: Hashable {
     let visitID: PersistentIdentifier
 }
 
+private nonisolated struct VisitPhotographsRoute: Hashable {
+    let visitHorseID: PersistentIdentifier
+    let horseName: String
+}
+
 struct VisitDetailView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(PhotographLibrary.self) private var photographLibrary
@@ -24,6 +29,7 @@ struct VisitDetailView: View {
     @State private var isDeleting = false
     @State private var didDelete = false
     @State private var showsNextAppointmentAssistant = false
+    @State private var photographsRoute: VisitPhotographsRoute?
     private let showsDismissAction: Bool
     private let allowsDeletingRecordedWork: Bool
 
@@ -78,6 +84,9 @@ struct VisitDetailView: View {
         .navigationDestination(for: ClientVisitSummaryRoute.self) { route in
             ClientVisitSummaryView(visitID: route.visitID)
         }
+        .navigationDestination(item: $photographsRoute) { route in
+            PhotographCollectionDestination(visitHorseID: route.visitHorseID, horseName: route.horseName)
+        }
         .toolbar {
             if subscription.allowsMutations, model.loadState == .loaded {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -127,7 +136,7 @@ struct VisitDetailView: View {
             if didCompleteVisit {
                 didCompleteVisit = false
                 if showsDismissAction { dismiss() }
-                openCompletedSchedule()
+                workflowActions?.openCompletedSchedule()
             }
         }) {
             VisitEditorView(
@@ -170,10 +179,11 @@ struct VisitDetailView: View {
                 visitOverview(detail)
                 if detail.completedAt != nil {
                     Section {
-                        NavigationLink(value: ClientVisitSummaryRoute(visitID: model.visitID)) {
-                            Label("Visit Summary", systemImage: "doc.text")
+                        RecordNavigationLink(value: ClientVisitSummaryRoute(visitID: model.visitID)) {
+                            RecordForwardActionLabel {
+                                Label("Visit Summary", systemImage: "doc.text")
+                            }
                         }
-                        .navigationLinkIndicatorVisibility(.visible)
                         .accessibilityIdentifier("visit-summary-action")
                     }
                     .listRowBackground(ColorTokens.surface)
@@ -187,7 +197,9 @@ struct VisitDetailView: View {
                             horse: horse,
                             library: photographLibrary,
                             allowsAdding: subscription.allowsMutations
-                        )
+                        ) {
+                            photographsRoute = VisitPhotographsRoute(visitHorseID: horse.id, horseName: horse.horseName)
+                        }
                         if let notes = horse.workNotes {
                             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                                 Text(horse.outcome == .notServiced ? "Reason" : "Work Notes")
@@ -216,9 +228,10 @@ struct VisitDetailView: View {
                 }
                 if detail.completedAt != nil, detail.horses.contains(where: { !$0.workItems.isEmpty }) {
                     Section {
-                        LabeledContent("Total recorded work") {
+                        RecordDetailField("Total recorded work") {
                             Text(totalText(for: detail.total))
                                 .rollingStateText(value: totalText(for: detail.total))
+                                .monospacedDigit()
                         }
                         .accessibilityIdentifier("visit-detail-total")
                     }
@@ -243,24 +256,8 @@ struct VisitDetailView: View {
             RecordSection(Text("Invoices")) {
                 ForEach(detail.invoices) { invoice in
                     RecordNavigationLink(value: InvoiceRoute.detail(invoice.id)) {
-                        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                            Text("Invoice \(invoice.number)")
-                                .font(Typography.recordTitle)
-                            Text(invoice.clientName)
-                                .font(Typography.recordMetadata)
-                                .foregroundStyle(ColorTokens.textSecondary)
-                            if dynamicTypeSize.isAccessibilitySize {
-                                Text(invoice.status.displayName)
-                                    .rollingStateText(value: invoice.status.rawValue)
-                                    .font(Typography.recordMetadata)
-                                    .foregroundStyle(invoice.status == .paid ? ColorTokens.success : ColorTokens.textSecondary)
-                            }
-                        }
+                        InvoiceRow(summary: invoice)
                     }
-                    .badge(
-                        dynamicTypeSize.isAccessibilitySize ? nil : Text(invoice.status.displayName)
-                            .foregroundStyle(invoice.status == .paid ? ColorTokens.success : ColorTokens.textSecondary)
-                    )
                     .accessibilityIdentifier("visit-invoice-\(invoice.number)")
                 }
             }
@@ -295,15 +292,9 @@ struct VisitDetailView: View {
                     RecordNavigationLink {
                         BarnDetailView(barnID: barnID)
                     } label: {
-                        HStack(spacing: SpacingTokens.compact) {
-                            locationSnapshot(detail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: "chevron.forward")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(ColorTokens.textSecondary)
-                                .accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
+                        locationSnapshot(detail, isLink: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityHint("Opens the service location details")
                 } else {
@@ -425,10 +416,11 @@ struct VisitDetailView: View {
     }
 
     @ViewBuilder
-    private func locationSnapshot(_ detail: VisitDetail) -> some View {
+    private func locationSnapshot(_ detail: VisitDetail, isLink: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
             Text(detail.serviceLocationNameSnapshot)
                 .font(.title2.weight(.semibold))
+                .underline(isLink)
             if let address = detail.serviceLocationAddressSnapshot {
                 Text(address)
                     .font(Typography.recordMetadata)
@@ -564,10 +556,12 @@ private struct VisitPhotographsLink: View {
     @State private var count: PhotographCountModel
     let horse: VisitHorseResult
     let allowsAdding: Bool
+    let openPhotographs: () -> Void
 
-    init(horse: VisitHorseResult, library: PhotographLibrary, allowsAdding: Bool) {
+    init(horse: VisitHorseResult, library: PhotographLibrary, allowsAdding: Bool, openPhotographs: @escaping () -> Void) {
         self.horse = horse
         self.allowsAdding = allowsAdding
+        self.openPhotographs = openPhotographs
         _count = State(initialValue: PhotographCountModel(visitHorseID: horse.id, library: library))
     }
 
@@ -575,9 +569,7 @@ private struct VisitPhotographsLink: View {
         Group {
             // Unknown/unavailable counts retain access to the library and its recovery UI.
             if allowsAdding || count.state != .loaded(0) {
-                NavigationLink {
-                    PhotographCollectionDestination(visitHorseID: horse.id, horseName: horse.horseName)
-                } label: {
+                Button(action: openPhotographs) {
                     let layout = dynamicTypeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.compact))
                         : AnyLayout(HStackLayout(spacing: SpacingTokens.compact))
@@ -588,8 +580,10 @@ private struct VisitPhotographsLink: View {
                             .font(.subheadline)
                             .foregroundStyle(ColorTokens.textSecondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .navigationLinkIndicatorVisibility(.visible)
+                .buttonStyle(.plain)
                 .accessibilityLabel(photosAccessibilityLabel)
                 .accessibilityIdentifier("visit-result-photographs-\(horse.horseName)")
             }

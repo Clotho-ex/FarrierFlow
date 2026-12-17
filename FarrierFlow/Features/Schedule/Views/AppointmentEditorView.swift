@@ -8,7 +8,7 @@ struct AppointmentEditorView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appointmentSaved) private var appointmentSaved
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(\.analyticsClient) private var analyticsClient
@@ -266,7 +266,7 @@ struct AppointmentEditorView: View {
                             in: context,
                             analyticsClient: analyticsClient
                         ) {
-                            appointmentSaved()
+                            workflowActions?.appointmentSaved()
                             onSaved?(appointmentID)
                             dismiss()
                         }

@@ -163,7 +163,7 @@ final class BackupSyncModel {
             }, confirmation: confirmation)
             model.deletion = CloudDeletionController(container: container, receipts: CloudDeletionReceiptStore(),
                 transport: deletionTransport, stopped: { [weak model] in model?.runtime?.stop() })
-            model.factory = {
+            model.factory = { [weak model] in
                 let deviceID = try SyncDeviceIdentity.loadOrCreate()
                 let client = SupabaseClient(supabaseURL: config.url, supabaseKey: config.publishableKey,
                     options: .init(auth: .init(storage: SyncSessionKeychainStorage(),

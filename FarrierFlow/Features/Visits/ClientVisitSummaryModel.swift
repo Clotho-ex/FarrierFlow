@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import SwiftData
@@ -32,8 +33,8 @@ nonisolated struct ClientVisitSummarySource: Hashable {
         let location: String
         var timeZoneIdentifier: String? = nil
     }
-    struct Billing: Hashable {
-        enum Payment: Hashable {
+    struct Billing: Hashable, Codable {
+        enum Payment: Hashable, Codable {
             case due(minorUnits: Int64, currencyCode: String)
             case paid
         }
@@ -49,7 +50,7 @@ nonisolated struct ClientVisitSummarySource: Hashable {
             return String(localized: "\(amount) \(currencyCode)", locale: locale)
         }
     }
-    struct Photo: Hashable, Identifiable {
+    struct Photo: Hashable, Identifiable, Codable {
         let id: UUID
         let createdAt: Date
         let pixelWidth: Int
@@ -87,6 +88,14 @@ nonisolated struct ClientVisitSummarySource: Hashable {
     func billing(for recipient: VisitSummaryRecipient) -> Billing? {
         guard case .client(let id) = recipient else { return nil }
         return billingByClient[id]
+    }
+
+    func horses(for recipient: VisitSummaryRecipient) -> [Horse] {
+        switch recipient {
+        case .unselected: []
+        case .other: horses
+        case .client(let id): horses.filter { $0.clientID == id }
+        }
     }
 
     @MainActor
@@ -283,16 +292,14 @@ final class ClientVisitSummaryModel {
     let visitID: PersistentIdentifier
     private(set) var source: ClientVisitSummarySource?
     var selection = VisitSummarySelection()
+    private var savedSelection = VisitSummarySelection()
     private(set) var isLoading = true
     init(visitID: PersistentIdentifier) { self.visitID = visitID }
 
     var availableHorses: [ClientVisitSummarySource.Horse] {
-        switch selection.recipient {
-        case .unselected: []
-        case .other: source?.horses ?? []
-        case .client(let id): source?.horses.filter { $0.clientID == id } ?? []
-        }
+        source?.horses(for: selection.recipient) ?? []
     }
+    var hasUnsavedChanges: Bool { source != nil && selection != savedSelection }
     var availableBilling: ClientVisitSummarySource.Billing? { source?.billing(for: selection.recipient) }
     var invoiceCreationClientID: PersistentIdentifier? {
         guard case .client(let id) = selection.recipient, source?.invoiceCreationClientIDs.contains(id) == true else { return nil }
@@ -321,42 +328,34 @@ final class ClientVisitSummaryModel {
         else { selection.photographIDs.remove(photoID) }
     }
 
-    func load(in container: ModelContainer, library: PhotographLibrary, now: Date, locale: Locale) {
+    func save(in preferences: UserDefaults) -> Bool {
+        guard let source else { return false }
+        do {
+            let key = try SavedVisitSummary.key(for: visitID)
+            let draft = SavedVisitSummary(selection: selection, source: source)
+            preferences.set(try JSONEncoder().encode(draft), forKey: key)
+            savedSelection = selection
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func load(in container: ModelContainer, library: PhotographLibrary, now: Date, locale: Locale,
+              preferences: UserDefaults? = nil) {
         isLoading = true
         defer { isLoading = false }
         do {
-            let previouslyOfferedBilling = availableBilling
             let latest = try ClientVisitSummarySource.read(visitID: visitID, in: container, library: library, now: now, locale: locale)
-            let previousHorses = Dictionary(uniqueKeysWithValues: (source?.horses ?? []).map { ($0.id, $0) })
-            var unchangedPhotoIDs = Set<UUID>()
-            for horse in latest.horses {
-                guard let previous = previousHorses[horse.id] else { continue }
-                guard previous.horseID == horse.horseID, previous.clientID == horse.clientID else {
-                    selection.visitHorseIDs.remove(horse.id)
-                    selection.noteIDs.remove(horse.id)
-                    continue
-                }
-                if previous.workNotes != horse.workNotes { selection.noteIDs.remove(horse.id) }
-                unchangedPhotoIDs.formUnion(horse.photographs.filter {
-                    $0.isAvailable && previous.photographs.contains($0)
-                }.map(\.id))
+            if let source {
+                selection = SavedVisitSummary(selection: selection, source: source).matching(latest)
+                savedSelection = SavedVisitSummary(selection: savedSelection, source: source).matching(latest)
+            } else {
+                let stored = preferences.flatMap { SavedVisitSummary.read(for: visitID, in: $0) }
+                selection = (stored ?? SavedVisitSummary(selection: VisitSummarySelection(), source: nil)).matching(latest)
+                savedSelection = selection
             }
-            selection.photographIDs.formIntersection(unchangedPhotoIDs)
-            self.source = latest
-            if case .client(let id) = selection.recipient, !latest.clients.contains(where: { $0.id == id }) {
-                selection.recipient = .unselected
-            }
-            if selection.recipient == .unselected, latest.clients.count == 1, let client = latest.clients.first {
-                selectRecipient(.client(client.id))
-            }
-            if availableBilling != previouslyOfferedBilling {
-                selection.billingInvoiceID = nil
-            }
-            selection.visitHorseIDs.formIntersection(Set(availableHorses.map(\.id)))
-            selection.noteIDs.formIntersection(selection.visitHorseIDs)
-            selection.photographIDs.formIntersection(Set(availableHorses.filter {
-                selection.visitHorseIDs.contains($0.id)
-            }.flatMap(\.photographs).map(\.id)))
+            source = latest
         } catch {
             source = nil
             selection.billingInvoiceID = nil
@@ -382,5 +381,107 @@ final class ClientVisitSummaryModel {
             selection.noteIDs.remove(horse.id)
             selection.photographIDs.subtract(horse.photographs.map(\.id))
         }
+    }
+}
+
+// Store the export choices locally. Approval fingerprints let a reopened summary
+// reject replaced notes and changed billing without storing their contents again.
+private struct SavedVisitSummary: Codable {
+    enum Recipient: Codable {
+        case unselected, client(String), other
+    }
+
+    struct HorseApproval: Codable {
+        let horseKey: String
+        let clientKey: String
+        let noteDigest: Data?
+        let photos: [ClientVisitSummarySource.Photo]
+    }
+
+    let recipient: Recipient
+    let includesNextAppointment: Bool
+    let horses: [String: HorseApproval]
+    let billingDigest: Data?
+
+    init(selection: VisitSummarySelection, source: ClientVisitSummarySource?) {
+        switch selection.recipient {
+        case .unselected: recipient = .unselected
+        case .client(let id): recipient = (try? Self.recordKey(id)).map(Recipient.client) ?? .unselected
+        case .other: recipient = .other
+        }
+        includesNextAppointment = selection.includesNextAppointment
+        let selected = source?.horses(for: selection.recipient).filter { selection.visitHorseIDs.contains($0.id) } ?? []
+        horses = Dictionary(uniqueKeysWithValues: selected.compactMap { horse in
+            guard let key = try? Self.recordKey(horse.id), let horseKey = try? Self.recordKey(horse.horseID),
+                  let clientKey = try? Self.recordKey(horse.clientID) else { return nil }
+            return (key, HorseApproval(horseKey: horseKey, clientKey: clientKey,
+                noteDigest: selection.noteIDs.contains(horse.id) ? Self.noteDigest(horse.workNotes) : nil,
+                photos: horse.photographs.filter { selection.photographIDs.contains($0.id) }))
+        })
+        let billing = source?.billing(for: selection.recipient)
+        billingDigest = selection.billingInvoiceID == billing?.invoiceID ? Self.digest(billing) : nil
+    }
+
+    func matching(_ source: ClientVisitSummarySource) -> VisitSummarySelection {
+        var current = VisitSummarySelection(includesNextAppointment: includesNextAppointment)
+        switch recipient {
+        case .unselected: break
+        case .client(let clientKey):
+            if let client = source.clients.first(where: { (try? Self.recordKey($0.id)) == clientKey }) {
+                current.recipient = .client(client.id)
+            }
+        case .other: current.recipient = .other
+        }
+        if current.recipient == .unselected, source.clients.count == 1, let client = source.clients.first {
+            current.recipient = .client(client.id)
+            current.visitHorseIDs = Set(source.horses(for: current.recipient).map(\.id))
+            return current
+        }
+        for horse in source.horses(for: current.recipient) {
+            guard let key = try? Self.recordKey(horse.id), let approval = horses[key],
+                  approval.horseKey == (try? Self.recordKey(horse.horseID)),
+                  approval.clientKey == (try? Self.recordKey(horse.clientID)) else { continue }
+            current.visitHorseIDs.insert(horse.id)
+            if let noteDigest = approval.noteDigest, noteDigest == Self.noteDigest(horse.workNotes) {
+                current.noteIDs.insert(horse.id)
+            }
+            current.photographIDs.formUnion(horse.photographs.filter {
+                $0.isAvailable && approval.photos.contains($0)
+            }.map(\.id))
+        }
+        if let billing = source.billing(for: current.recipient), let billingDigest, billingDigest == Self.digest(billing) {
+            current.billingInvoiceID = billing.invoiceID
+        }
+        return current
+    }
+
+    static func key(for visitID: PersistentIdentifier) throws -> String {
+        "visitSummary.choices.v1.\(try recordKey(visitID))"
+    }
+
+    static func read(for visitID: PersistentIdentifier, in preferences: UserDefaults) -> Self? {
+        guard let key = try? key(for: visitID), let data = preferences.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+
+    private static func recordKey(_ id: PersistentIdentifier) throws -> String {
+        // Decode never supplies the identifiers used by live SwiftData sets.
+        // Resolve each saved key back to the current record before using it.
+        try encodedDigest(id).base64EncodedString()
+    }
+
+    private static func noteDigest(_ note: String?) -> Data? {
+        note.map { Data(SHA256.hash(data: Data($0.utf8))) }
+    }
+
+    private static func digest(_ billing: ClientVisitSummarySource.Billing?) -> Data? {
+        guard let billing else { return nil }
+        return try? encodedDigest(billing)
+    }
+
+    private static func encodedDigest(_ value: some Encodable) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return Data(SHA256.hash(data: try encoder.encode(value)))
     }
 }

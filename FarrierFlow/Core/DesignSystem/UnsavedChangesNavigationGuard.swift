@@ -68,9 +68,9 @@ struct UnsavedChangesNavigationGuard: UIViewControllerRepresentable {
                             let item = navigation.viewControllers[index - 1].navigationItem
                             previousItem = item
                             previousBackItem = item.backBarButtonItem
-                            let action = UIAction(title: String(localized: "Back")) { [weak self] _ in self?.onBack() }
-                            let backItem = ProtectedBackItem(title: previousBackItem?.title ?? item.backButtonTitle ?? item.title,
-                                image: previousBackItem?.image, primaryAction: action, menu: nil)
+                            let action = UIAction { [weak self] _ in self?.onBack() }
+                            let backItem = ProtectedBackItem(title: "", image: nil, primaryAction: action, menu: nil)
+                            backItem.accessibilityLabel = String(localized: "Back")
                             installedBackItem = backItem
                             item.backBarButtonItem = backItem
                         }

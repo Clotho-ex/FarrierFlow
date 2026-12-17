@@ -30,6 +30,58 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
+    func savingChoicesRestoresThisVisitAndRevalidatesPrivateContent() throws {
+        let graph = try Graph()
+        let suite = "VisitSummaryTests.\(UUID())"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let invoiceID = try graph.invoice(for: graph.alex, visits: [graph.visitID])
+
+        func open(_ id: PersistentIdentifier) -> ClientVisitSummaryModel {
+            let model = ClientVisitSummaryModel(visitID: id)
+            model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale, preferences: preferences)
+            return model
+        }
+
+        let model = open(graph.visitID)
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        model.selection.noteIDs.insert(milo.id)
+        model.includePhoto(graph.photoID, for: milo.id, included: true)
+        model.includeBilling(true)
+        model.selection.includesNextAppointment = false
+        #expect(model.hasUnsavedChanges)
+        #expect(open(graph.visitID).selection.recipient == .unselected)
+        #expect(model.save(in: preferences))
+        #expect(!model.hasUnsavedChanges)
+
+        let reopened = open(graph.visitID)
+        #expect(reopened.selection == model.selection)
+        #expect(reopened.includesBilling && !reopened.hasUnsavedChanges)
+        reopened.includeBilling(false)
+        #expect(reopened.hasUnsavedChanges)
+        #expect(open(graph.visitID).includesBilling)
+        #expect(open(graph.unservicedVisitID).selection.noteIDs.isEmpty)
+        #expect(!open(graph.unservicedVisitID).includesBilling)
+
+        let writer = ModelContext(graph.container)
+        let horse = try #require(try writer.existingModel(VisitHorse.self, for: milo.id))
+        horse.workNotes = "Corrected work notes require a fresh review."
+        try DomainGraphValidator.save(writer)
+        try InvoicePaymentUseCase.recordPayment(invoiceID: invoiceID, method: .cash, receivedAt: graph.now,
+                                                note: nil, in: writer)
+
+        let changed = open(graph.visitID)
+        #expect(changed.selection.noteIDs.isEmpty)
+        #expect(!changed.includesBilling && !changed.hasUnsavedChanges)
+        #expect(changed.selection.photographIDs == [graph.photoID])
+        #expect(changed.availableBilling?.payment == .paid)
+        changed.selectRecipient(.client(graph.casey.persistentModelID))
+        #expect(changed.selection.noteIDs.isEmpty && changed.selection.photographIDs.isEmpty)
+        #expect(!changed.includesBilling)
+    }
+
+    @Test
     func soleClientIsSelectedWithoutApprovingNotes() throws {
         let graph = try Graph()
         let visitID = try graph.addAlexVisit(amountMinorUnits: 5_400)
@@ -488,7 +540,8 @@ struct ClientVisitSummaryTests {
             let horse = try #require(text.range(of: "Milo"))
             #expect(metadata.lowerBound < horse.lowerBound)
         }
-        #expect(text.contains("Work performed") && text.contains("Next Appointment"))
+        #expect(text.contains("Work performed: Performed Trim") && text.contains("Next Appointment"))
+        #expect(content.paragraphs.contains { $0.label == "Work performed" && $0.style == .metadata })
     }
 
     @Test

@@ -8,7 +8,6 @@ struct AppointmentMessageView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var model: AppointmentMessageModel
@@ -284,7 +283,7 @@ struct AppointmentMessageView: View {
         return Group {
             Section {
                 if preview.recipient != model.options.recipient || preview.client != model.selectedClient {
-                    summaryValue("Written for", value: preview.client?.name ?? String(localized: "Someone Else", locale: locale))
+                    RecordDetailField("Written for", value: preview.client?.name ?? String(localized: "Someone Else", locale: locale))
                         .accessibilityIdentifier("appointment-message-preview-recipient")
                 }
                 if model.needsDraftUpdate {
@@ -321,19 +320,6 @@ struct AppointmentMessageView: View {
                 Text("Review the recipient before sending.")
             }
             .disabled(!model.canShare || model.arrivalGuidance(now: now) != nil || delivery != nil)
-        }
-    }
-
-    @ViewBuilder
-    private func summaryValue(_ title: LocalizedStringResource, value: String) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                Text(title).foregroundStyle(ColorTokens.textSecondary)
-                Text(verbatim: value)
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            LabeledContent { Text(verbatim: value) } label: { Text(title) }
         }
     }
 

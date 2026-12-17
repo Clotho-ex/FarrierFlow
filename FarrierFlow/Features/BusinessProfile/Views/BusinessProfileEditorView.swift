@@ -660,7 +660,7 @@ struct BusinessProfileEditorView: View {
     @ViewBuilder
     private var identityCurrencyControl: some View {
         if model.isCurrencyLocked {
-            LabeledContent(
+            RecordDetailField(
                 "Business Currency",
                 value: currencyLabel(for: model.draft.currencyCode)
             )

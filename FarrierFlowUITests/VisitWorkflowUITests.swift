@@ -31,6 +31,8 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
         XCTAssertFalse(app.buttons["visit-outcome-Burger"].exists)
         XCTAssertTrue(save.isEnabled)
+        XCTAssertTrue(app.navigationBars["Visit"].buttons["visit-save-progress"].exists)
+        XCTAssertEqual(save.label, "Save Progress")
         assertTotal("visit-draft-total", contains: "$100.00", in: app)
         capture("Performed service enables Save Progress", in: app)
         save.tap()

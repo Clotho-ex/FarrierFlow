@@ -22,8 +22,8 @@ struct ServiceDetailView: View {
         Group {
             if let service = model.service {
                 List {
-                    RecordSection(Text("Service")) {
-                        LabeledContent("Default Price", value: formattedAmount(for: service))
+                    Section {
+                        RecordDetailField("Default Price", value: formattedAmount(for: service))
                     }
                     .listRowBackground(ColorTokens.surface)
                     if !service.horsesUsingAsDefault.isEmpty {

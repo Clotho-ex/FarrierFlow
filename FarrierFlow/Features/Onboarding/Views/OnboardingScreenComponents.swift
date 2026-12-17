@@ -26,8 +26,7 @@ struct OnboardingPinnedTitleScrollView<Content: View>: View {
         .navigationTitle(Text(title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(ColorTokens.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .farrierFlowNavigationBackground()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(title)

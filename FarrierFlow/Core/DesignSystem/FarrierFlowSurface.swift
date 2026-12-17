@@ -30,18 +30,28 @@ extension View {
     func farrierFlowScreenBackground() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(ColorTokens.background.ignoresSafeArea())
+            .farrierFlowNavigationBackground()
     }
 
     @ViewBuilder
     func farrierFlowScrollBackground() -> some View {
+        let content = scrollContentBackground(.hidden)
+            .background(ColorTokens.background.ignoresSafeArea())
+            .farrierFlowNavigationBackground()
         if #available(iOS 26, *) {
-            scrollContentBackground(.hidden)
-                .background(ColorTokens.background)
-                .scrollEdgeEffectStyle(.soft, for: .top)
-                .scrollEdgeEffectStyle(.hard, for: .bottom)
+            content.scrollEdgeEffectStyle(.hard, for: .bottom)
         } else {
-            scrollContentBackground(.hidden)
-                .background(ColorTokens.background)
+            content
+        }
+    }
+
+    @ViewBuilder
+    func farrierFlowNavigationBackground(_ color: Color = ColorTokens.background) -> some View {
+        if #available(iOS 26, *) {
+            toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            toolbarBackground(color, for: .navigationBar)
         }
     }
 }

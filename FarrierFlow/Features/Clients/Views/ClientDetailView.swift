@@ -136,10 +136,6 @@ struct ClientDetailView: View {
                                     )
                                 }
                                 .navigationLinkIndicatorVisibility(.visible)
-                                .badge(
-                                    dynamicTypeSize.isAccessibilitySize ? nil : Text(invoice.status.displayName)
-                                        .foregroundStyle(invoice.status == .paid ? ColorTokens.success : ColorTokens.textSecondary)
-                                )
                                 .accessibilityIdentifier("client-invoice-\(invoice.number)")
                             }
                         } header: {

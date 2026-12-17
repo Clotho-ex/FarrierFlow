@@ -59,9 +59,9 @@ struct SyncConflictReviewView: View {
                         ForEach(model.relatedChanges) { change in
                             DisclosureGroup {
                                 ForEach(model.changedFields(in: change), id: \.self) { field in
-                                    LabeledContent {
-                                        Text(model.value(in: change, field: field, cloud: true, locale: locale))
-                                    } label: { Text(SyncConflictPresentation.titles[field] ?? "Record Details") }
+                                    RecordDetailField(Text(SyncConflictPresentation.titles[field] ?? "Record Details")) {
+                                        Text(verbatim: model.value(in: change, field: field, cloud: true, locale: locale))
+                                    }
                                 }
                             } label: {
                                 VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
@@ -77,12 +77,12 @@ struct SyncConflictReviewView: View {
                     Section {
                         ForEach(model.changedFields(in: conflict), id: \.self) { field in
                             DisclosureGroup {
-                                LabeledContent {
-                                    Text(model.value(in: conflict, field: field, cloud: false, locale: locale))
-                                } label: { Text(BackupSyncCopy.thisIPhone) }
-                                LabeledContent {
-                                    Text(model.value(in: conflict, field: field, cloud: true, locale: locale))
-                                } label: { Text(BackupSyncCopy.cloudVersion) }
+                                RecordDetailField(Text(BackupSyncCopy.thisIPhone)) {
+                                    Text(verbatim: model.value(in: conflict, field: field, cloud: false, locale: locale))
+                                }
+                                RecordDetailField(Text(BackupSyncCopy.cloudVersion)) {
+                                    Text(verbatim: model.value(in: conflict, field: field, cloud: true, locale: locale))
+                                }
                             } label: { Text(SyncConflictPresentation.titles[field] ?? "Record Details") }
                         }
                         Picker(selection: Binding<SyncConflictChoice?>(

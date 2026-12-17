@@ -27,9 +27,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.appExperience) private var experience
-    @State private var selectedTab = AppTab.today
-    @State private var opensCompletedSchedule = false
-    @State private var appointmentSaveFeedback = false
+    @State private var workflowActions = AppWorkflowActions()
     @State private var setupModel = OwnerSetupReadinessModel()
     @State private var onboarding: OnboardingExperienceModel
     @State private var showsBackupInvitation = false
@@ -172,13 +170,14 @@ struct RootView: View {
     }
 
     private var appTabs: some View {
-        TabView(selection: $selectedTab) {
+        @Bindable var workflowActions = workflowActions
+        return TabView(selection: $workflowActions.selectedTab) {
             Tab("Today", systemImage: "sun.max", value: .today) {
                 TodayView()
             }
 
             Tab("Schedule", systemImage: "calendar", value: .schedule) {
-                ScheduleView(opensCompletedSchedule: $opensCompletedSchedule)
+                ScheduleView(opensCompletedSchedule: $workflowActions.opensCompletedSchedule)
             }
 
             Tab("Clients", systemImage: "person.2", value: .clients) {
@@ -192,17 +191,10 @@ struct RootView: View {
                 BusinessView()
             }
         }
-        .environment(\.selectedAppTab, $selectedTab)
-        .environment(\.openCompletedSchedule) {
-            opensCompletedSchedule = true
-            selectedTab = .schedule
-        }
-        .environment(\.appointmentSaved) {
-            appointmentSaveFeedback.toggle()
-            AccessibilityNotification.Announcement(String(localized: "Appointment saved.")).post()
-        }
-        .sensoryFeedback(.success, trigger: appointmentSaveFeedback)
-        .sensoryFeedback(.selection, trigger: selectedTab)
+        .environment(\.selectedAppTab, $workflowActions.selectedTab)
+        .environment(\.appWorkflowActions, workflowActions)
+        .sensoryFeedback(.success, trigger: workflowActions.appointmentSaveFeedback)
+        .sensoryFeedback(.selection, trigger: workflowActions.selectedTab)
     }
 
     private func resolveInitialSetup() {

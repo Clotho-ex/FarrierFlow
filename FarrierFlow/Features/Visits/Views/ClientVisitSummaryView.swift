@@ -2,6 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct ClientVisitSummaryView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
@@ -11,6 +13,9 @@ struct ClientVisitSummaryView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model: ClientVisitSummaryModel
     @State private var invoiceDraft: InvoiceDraftPresentation?
+    @State private var previewRequest: VisitSummaryRequest?
+    @State private var showsDiscardConfirmation = false
+    @State private var showsSaveFailure = false
 
     private struct InvoiceDraftPresentation: Identifiable {
         let clientID: PersistentIdentifier
@@ -94,16 +99,45 @@ struct ClientVisitSummaryView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink("Preview", value: model.request)
-                    .farrierFlowToolbarAction()
-                    .disabled(model.request == nil)
-                    .accessibilityIdentifier("visit-summary-preview")
+                Button {
+                    if model.hasUnsavedChanges { _ = saveChoices() }
+                    else { previewRequest = model.request }
+                } label: {
+                    ZStack {
+                        Text("Preview").opacity(model.hasUnsavedChanges ? 0 : 1)
+                        Text("Save").opacity(model.hasUnsavedChanges ? 1 : 0)
+                    }
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: model.hasUnsavedChanges)
+                }
+                .farrierFlowToolbarAction()
+                .disabled(!model.hasUnsavedChanges && model.request == nil)
+                .accessibilityLabel(model.hasUnsavedChanges ? "Save" : "Preview")
+                .accessibilityIdentifier(model.hasUnsavedChanges ? "visit-summary-save" : "visit-summary-preview")
             }
+        }
+        .background {
+            UnsavedChangesNavigationGuard(protectsEdits: model.hasUnsavedChanges) {
+                showsDiscardConfirmation = true
+            }
+            .frame(width: 0, height: 0)
+        }
+        .confirmationDialog("Save Summary Changes?", isPresented: $showsDiscardConfirmation, titleVisibility: .visible) {
+            Button("Save") {
+                if saveChoices() { dismiss() }
+            }
+            Button("Discard Unsaved Changes", role: .destructive) { dismiss() }
+                .accessibilityIdentifier("visit-summary-discard")
+            Button("Keep Editing") { showsDiscardConfirmation = false }
+        }
+        .alert("Summary Couldn’t Be Saved", isPresented: $showsSaveFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your choices are still here. Try saving again.")
         }
         .navigationDestination(for: VisitSummaryPhotoRoute.self) { [model = self.model] route in
             VisitSummaryPhotoGalleryView(model: model, horseID: route.horseID)
         }
-        .navigationDestination(for: VisitSummaryRequest.self) { request in
+        .navigationDestination(item: $previewRequest) { request in
             VisitSummaryPreviewView(request: request)
         }
         .sheet(item: $invoiceDraft, onDismiss: load) { [visitID = model.visitID, presentation = $invoiceDraft] draft in
@@ -120,12 +154,8 @@ struct ClientVisitSummaryView: View {
     @ViewBuilder
     private func recipientRow(_ clients: [ClientVisitSummarySource.Client]) -> some View {
         if clients.count == 1, let client = clients.first {
-            LabeledContent {
-                Text(verbatim: client.name)
-            } label: {
-                Text("For")
-            }
-            .accessibilityIdentifier("visit-summary-recipient-name")
+            RecordDetailField("For", value: client.name)
+                .accessibilityIdentifier("visit-summary-recipient-name")
         } else if clients.count > 1 {
             let selected = clients.first { model.selection.recipient == .client($0.id) }
             Menu {
@@ -174,11 +204,17 @@ struct ClientVisitSummaryView: View {
                     .accessibilityIdentifier("visit-summary-horse-heading-\(horse.name)")
                 if !horse.wasServiced {
                     Text("Not Serviced")
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 } else if horse.services.isEmpty {
                     Text("No services recorded")
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 } else {
                     ForEach(Array(horse.services.enumerated()), id: \.offset) { _, service in
                         Text(verbatim: service)
+                            .font(Typography.recordMetadata)
+                            .foregroundStyle(ColorTokens.textSecondary)
                             .accessibilityIdentifier("visit-summary-service-\(horse.name)")
                     }
                 }
@@ -254,7 +290,15 @@ struct ClientVisitSummaryView: View {
         }
     }
 
-    private func load() { model.load(in: context.container, library: library, now: appClock.now(), locale: locale) }
+    private func load() {
+        model.load(in: context.container, library: library, now: appClock.now(), locale: locale, preferences: .standard)
+    }
+
+    private func saveChoices() -> Bool {
+        let saved = model.save(in: .standard)
+        showsSaveFailure = !saved
+        return saved
+    }
 }
 
 private struct VisitSummaryBillingSection: View {
@@ -266,17 +310,13 @@ private struct VisitSummaryBillingSection: View {
         Section {
             Toggle("Include Billing in PDF", isOn: $isIncluded)
                 .accessibilityIdentifier("visit-summary-billing")
-            LabeledContent("Invoice Number", value: billing.invoiceNumber)
+            RecordDetailField("Invoice Number", value: billing.invoiceNumber)
             switch billing.payment {
             case .paid:
-                LabeledContent("Payment Status") { Text("Paid") }
+                RecordDetailField("Payment Status") { Text("Paid") }
             case .due:
                 if let amount = billing.formattedAmountDue(locale: locale) {
-                    LabeledContent {
-                        Text(verbatim: amount)
-                    } label: {
-                        Text(billing.coversMultipleVisits ? "Invoice Balance" : "Amount Due")
-                    }
+                    RecordDetailField(billing.coversMultipleVisits ? "Invoice Balance" : "Amount Due", value: amount)
                 }
             }
         } header: {

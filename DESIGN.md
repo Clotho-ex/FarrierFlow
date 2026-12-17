@@ -8,9 +8,9 @@ accessibility feedback while preserving the launching context. Stop Details
 provides direct Start/Resume; multi-appointment stops explicitly choose one.
 
 Horse controls read Services → Photos → Notes/Reason → Work Outcome. A native
-bottom safe-area footer keeps Save Progress visible when Complete Visit becomes
-available and remains usable above the keyboard. Observable draft WorkItems
-supply live Draft/Saved totals. Edit Visit Service applies to one recorded line.
+toolbar checkmark saves pending Visit edits. The bottom action stays dedicated
+to Complete Visit. Observable draft WorkItems supply live Draft/Saved totals.
+Edit Visit Service applies to one recorded line.
 
 Schedule Next Visit uses explicit Schedule Next Appointment and Not Now footer
 actions, retains multi-horse selection, and returns to Today after either choice.

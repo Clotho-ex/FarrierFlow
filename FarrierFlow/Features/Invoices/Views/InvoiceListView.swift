@@ -77,10 +77,6 @@ struct InvoiceListView: View {
                 ForEach(matchingInvoices) { summary in
                     NavigationLink(value: InvoiceRoute.detail(summary.id)) { InvoiceRow(summary: summary) }
                     .navigationLinkIndicatorVisibility(.visible)
-                    .badge(
-                        dynamicTypeSize.isAccessibilitySize ? nil : Text(summary.status.displayName)
-                            .foregroundStyle(summary.status == .paid ? ColorTokens.success : ColorTokens.textSecondary)
-                    )
                     .listRowBackground(ColorTokens.surface)
                 }
             }

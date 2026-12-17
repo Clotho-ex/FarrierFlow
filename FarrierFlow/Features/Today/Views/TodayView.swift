@@ -7,7 +7,7 @@ struct TodayView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.appClock) private var appClock
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var path = NavigationPath()
     @State private var model = TodayModel()
@@ -509,7 +509,7 @@ struct TodayView: View {
             presentedSheet = .nextAppointment(completedVisitID)
         } else if isShowingCompletionFollowUp {
             isShowingCompletionFollowUp = false
-            openCompletedSchedule()
+            workflowActions?.openCompletedSchedule()
         }
     }
 }

@@ -35,7 +35,8 @@ struct WorkItemEditorView: View {
         NavigationStack {
             Form {
                 RecordSection(Text("Service")) {
-                    LabeledContent("Service", value: workItem.serviceNameSnapshot)
+                    Text(verbatim: workItem.serviceNameSnapshot)
+                        .font(Typography.recordTitle)
                     if workItem.serviceIsArchived {
                         Text("Archived")
                             .font(.footnote)

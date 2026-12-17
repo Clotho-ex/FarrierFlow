@@ -247,7 +247,7 @@ final class EditorAccessibilityUITests: XCTestCase {
                 .filter(\.isHittable).map { $0.frame.maxY }.max() ?? app.frame.minY + 100
             var bottom = app.frame.maxY - 20
             let saveProgress = app.buttons["visit-save-progress"]
-            if saveProgress.exists, saveProgress.isHittable {
+            if saveProgress.exists, saveProgress.isHittable, saveProgress.frame.minY > app.frame.midY {
                 bottom = min(bottom, saveProgress.frame.minY - 8)
             }
             if app.keyboards.firstMatch.exists {

@@ -89,6 +89,12 @@ unrelated features, and broad refactors.
   fixes without changing files. A request to apply fixes, check and fix, or
   implement polish authorizes changes within that scope. Respect the
   coordinator's file ownership and preserve unrelated working-tree changes.
+- Every authorized UI fix includes an app-wide check for the same issue. Start
+  with the affected component and all its callers, then check screens that use
+  equivalent patterns. Treat named screens as examples unless the user limits
+  the scope. Fix confirmed instances of the same issue throughout the app
+  within the authorized scope and report any that remain. Keep unrelated issues
+  as findings and keep review-only work read-only.
 - For authorized implementation, reuse existing localization and accessibility
   patterns, correct the underlying cause, and run relevant behavioral checks.
   Add regression coverage for nontrivial behavior using existing test patterns.

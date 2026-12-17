@@ -60,8 +60,7 @@ struct VisitEditorView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if subscription.allowsMutations, model.mode == .inProgress,
-                   model.loadState == .loaded, focusedWorkNotesID == nil,
-                   model.canComplete || model.isDirty {
+                   model.loadState == .loaded, focusedWorkNotesID == nil, model.canComplete {
                     visitFooter
                 }
             }
@@ -105,18 +104,10 @@ struct VisitEditorView: View {
                         .farrierFlowToolbarAction()
                         .accessibilityIdentifier("visit-actions-menu")
                     }
-                } else if subscription.allowsMutations, model.mode == .correction {
+                }
+                if subscription.allowsMutations, model.loadState == .loaded, model.isDirty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save Changes") {
-                            guard subscription.allowsMutations else { return }
-                            focusedWorkNotesID = nil
-                            if model.saveCorrection() {
-                                dismiss()
-                            }
-                        }
-                        .farrierFlowToolbarAction()
-                        .accessibilityIdentifier("visit-save-correction")
-                        .disabled(!model.canSaveCorrection)
+                        visitSaveAction
                     }
                 }
             }
@@ -363,59 +354,51 @@ struct VisitEditorView: View {
     }
 
     private var visitFooter: some View {
-        VStack(spacing: SpacingTokens.compact) {
-            if model.canComplete {
-                Button {
-                    guard subscription.allowsMutations else { return }
-                    focusedWorkNotesID = nil
-                    if model.completeVisit(at: appClock.now(), analyticsClient: analyticsClient) {
-                        onCompleted?(model.visitID)
-                        dismiss()
-                    }
-                } label: {
-                    Group {
-                        if dynamicTypeSize.isAccessibilitySize { Text("Complete") }
-                        else { Text("Complete Visit") }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .accessibilityLabel("Complete Visit")
-                }
-                .font(.headline)
-                .farrierFlowPrimaryAction()
-                .controlSize(.regular)
-                .accessibilityIdentifier("visit-complete")
-            }
-            if model.isDirty {
-                if model.canComplete {
-                    saveProgressButton
-                        .buttonStyle(.plain)
-                        .foregroundStyle(model.canSaveProgress ? ColorTokens.brandActionText : ColorTokens.textSecondary)
-                } else {
-                    saveProgressButton
-                        .farrierFlowPrimaryAction()
-                        .controlSize(.regular)
-                }
-            }
-        }
-        .padding(.horizontal, SpacingTokens.standard)
-        .padding(.vertical, SpacingTokens.compact)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("visit-footer")
+        VStack { completeVisitButton }
+            .padding(.horizontal, SpacingTokens.standard)
+            .padding(.vertical, SpacingTokens.compact)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("visit-footer")
     }
 
-    private var saveProgressButton: some View {
-        Button(action: saveProgress) {
-            Text("Save Progress")
-                .frame(maxWidth: .infinity, minHeight: model.canComplete ? SpacingTokens.minimumTouchTarget : 32)
+    private var completeVisitButton: some View {
+        Button {
+            guard subscription.allowsMutations else { return }
+            focusedWorkNotesID = nil
+            if model.completeVisit(at: appClock.now(), analyticsClient: analyticsClient) {
+                onCompleted?(model.visitID)
+                dismiss()
+            }
+        } label: {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize { Text("Complete") }
+                else { Text("Complete Visit") }
+            }
+            .farrierFlowStandardPrimaryActionLabel()
+            .accessibilityLabel("Complete Visit")
         }
-        .disabled(!model.canSaveProgress)
-        .accessibilityIdentifier("visit-save-progress")
+        .font(.headline)
+        .farrierFlowStandardPrimaryAction()
+        .accessibilityIdentifier("visit-complete")
     }
 
-    private func saveProgress() {
-        guard subscription.allowsMutations else { return }
-        focusedWorkNotesID = nil
-        model.saveProgress()
+    private var visitSaveAction: some View {
+        let isCorrection = model.mode == .correction
+        return Button {
+            guard subscription.allowsMutations else { return }
+            focusedWorkNotesID = nil
+            if isCorrection {
+                if model.saveCorrection() { dismiss() }
+            } else {
+                model.saveProgress()
+            }
+        } label: {
+            Label(isCorrection ? "Save Changes" : "Save Progress", systemImage: "checkmark")
+                .labelStyle(.iconOnly)
+        }
+        .farrierFlowToolbarAction()
+        .disabled(isCorrection ? !model.canSaveCorrection : !model.canSaveProgress)
+        .accessibilityIdentifier(isCorrection ? "visit-save-correction" : "visit-save-progress")
     }
 
     private func requestDeletion() {

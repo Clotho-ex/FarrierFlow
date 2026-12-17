@@ -175,9 +175,9 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     func unpublish(_ listing: SharedPublicationListing, connection: UUID) async throws {}
     func stage(_ input: SharedPublicationInput) async throws -> SharedPublicationStage {
         stageCalls += 1
-        if stageConflict { throw PostgrestError(detail: nil, hint: nil, code: "40001", message: "Synthetic source conflict") }
+        if stageConflict { throw PostgrestError(details: nil, hint: nil, code: "40001", message: "Synthetic source conflict") }
         if let currentStage, stagedOperation == input.operationID { return currentStage }
-        guard input.expectedPublicationVersion == publicationVersion else { throw PostgrestError(detail: nil, hint: nil, code: "40001", message: "Synthetic review conflict") }
+        guard input.expectedPublicationVersion == publicationVersion else { throw PostgrestError(details: nil, hint: nil, code: "40001", message: "Synthetic review conflict") }
         stagedOperation = input.operationID
         let stage = SharedPublicationStage(revisionID: revision, expectedVersion: publicationVersion, status: "staged", assets: input.horses.flatMap(\.photos).map { photo in
             let id = UUID()
@@ -188,7 +188,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
         return stage
     }
     func upload(_ asset: SharedPublicationStage.Asset, data: Data) async throws { if uploadFails { throw URLError(.notConnectedToInternet) } }
-    func finalize(_ revision: UUID) async throws -> SharedPublicationReceipt { if finalizeConflict { throw PostgrestError(detail: nil, hint: nil, code: "40001", message: "Synthetic version conflict") }; if !finalized { publicationVersion += 1 }; finalized = true; return .init(revisionID: revision, version: publicationVersion, publishedAt: Date().timeIntervalSince1970) }
+    func finalize(_ revision: UUID) async throws -> SharedPublicationReceipt { if finalizeConflict { throw PostgrestError(details: nil, hint: nil, code: "40001", message: "Synthetic version conflict") }; if !finalized { publicationVersion += 1 }; finalized = true; return .init(revisionID: revision, version: publicationVersion, publishedAt: Date().timeIntervalSince1970) }
     func abandon(_ revision: UUID) async throws { currentStage = nil }
     func cleanup(_ workspace: UUID) async throws {}
 }

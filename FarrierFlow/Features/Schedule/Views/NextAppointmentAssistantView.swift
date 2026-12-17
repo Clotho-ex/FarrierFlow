@@ -7,7 +7,7 @@ struct NextAppointmentAssistantView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.selectedAppTab) private var selectedAppTab
-    @Environment(\.appointmentSaved) private var appointmentSaved
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -36,7 +36,7 @@ struct NextAppointmentAssistantView: View {
                                 isScheduling = true
                                 if model.schedule(in: context, now: appClock.now(),
                                     calendar: calendar, locale: locale, analyticsClient: analyticsClient) != nil {
-                                    appointmentSaved()
+                                    workflowActions?.appointmentSaved()
                                     finish()
                                 } else {
                                     isScheduling = false

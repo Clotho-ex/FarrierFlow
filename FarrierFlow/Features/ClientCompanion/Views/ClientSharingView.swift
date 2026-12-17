@@ -23,7 +23,9 @@ struct ClientSharingView: View {
                     Label(current.status == "connected" ? "Connected" : "Invitation Pending", systemImage: current.status == "connected" ? "checkmark.shield" : "envelope")
                     ForEach(model.horses.filter { current.horseIDs.contains($0.id) }) { Text($0.name) }
                     if let expires = current.expiresAt, current.status == "pending" {
-                        LabeledContent("Expires", value: Date(timeIntervalSince1970: expires).formatted(date: .abbreviated, time: .omitted))
+                        RecordDetailField("Expires") {
+                            Text(Date(timeIntervalSince1970: expires), format: .dateTime.month(.abbreviated).day().year())
+                        }
                     }
                     Button("Revoke Access", role: .destructive) { revokes = true }
                         .disabled(model.busy).confirmationDialog("End sharing?", isPresented: $revokes) {
@@ -45,8 +47,11 @@ struct ClientSharingView: View {
                 Section("Published Summaries") {
                     ForEach(model.publications) { publication in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(Date(timeIntervalSince1970: publication.startedAt), format: .dateTime.day().month().year()).font(.headline)
+                            Text(Date(timeIntervalSince1970: publication.startedAt), format: .dateTime.day().month().year())
+                                .font(Typography.recordTitle)
                             Text(publication.horseNames.joined(separator: ", "))
+                                .font(Typography.recordMetadata)
+                                .foregroundStyle(ColorTokens.textSecondary)
                             Button("Remove Summary", role: .destructive) { removing = publication }
                                 .confirmationDialog("Remove this shared summary?", isPresented: Binding(get: { removing?.id == publication.id }, set: { if !$0 { removing = nil } })) {
                                     Button("Remove Summary", role: .destructive) { Task { await model.unpublish(publication, backup: backup) }; removing = nil }

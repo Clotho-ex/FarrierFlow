@@ -6,13 +6,32 @@ final class BadgeAlignmentUITests: XCTestCase {
         let app = launch(accessibilitySize: false)
         defer { app.terminate() }
         openTab("Schedule", in: app)
+        let singleClient = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+            "appointment-row-Invoice Service Location", "Milo", "2 horses"
+        )).firstMatch
+        for _ in 0..<5 where !singleClient.isHittable { app.swipeUp() }
+        XCTAssertTrue(singleClient.isHittable, app.debugDescription)
+        singleClient.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5), app.debugDescription)
+        let summary = app.descendants(matching: .any)["appointment-summary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertEqual(summary.value as? String, "Completed")
+        XCTAssertTrue(summary.label.contains("Invoice Service Location"))
+        XCTAssertTrue(summary.label.contains("Client: Invoice Client"), summary.label)
+        capture(app, named: "Completed Appointment with client in header")
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+
         let row = app.buttons["appointment-row-Invoice Service Location"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(accessibilityText(of: row).contains("Completed"))
         XCTAssertFalse(accessibilityText(of: row).contains("Planned Services"))
-        row.tap()
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
         XCTAssertTrue(app.buttons["visit-view-action"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["appointment-summary"].firstMatch.value as? String, "Completed")
+        XCTAssertEqual(summary.value as? String, "Completed")
+        XCTAssertTrue(summary.label.contains("Invoice Service Location"))
+        XCTAssertFalse(summary.label.contains("Client:"), summary.label)
+        XCTAssertTrue(app.staticTexts["Mixed Client"].exists)
         XCTAssertTrue(app.buttons["visit-view-action"].label.contains("View Completed Visit"))
         XCTAssertFalse(app.navigationBars.buttons["visit-view-action"].exists)
         capture(app, named: "Completed Appointment matching status pill")
@@ -70,11 +89,38 @@ final class BadgeAlignmentUITests: XCTestCase {
         invoices.tap()
         let invoice = app.buttons["invoice-row-0001"]
         XCTAssertTrue(invoice.waitForExistence(timeout: 5))
-        XCTAssertTrue(accessibilityText(of: invoice).contains("Unpaid"))
+        checkInvoiceIdentityAndPayment(invoice)
         XCTAssertLessThan(invoice.frame.height, app.frame.height)
         capture(app, named: "Invoice list accessibility status")
         invoice.tap()
         XCTAssertTrue(app.staticTexts["invoice-detail-total"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testHorseMetadataKeepsEachLabelWithItsValueAtAccessibilityTextSize() {
+        let app = launch(accessibilitySize: true, colorScheme: "dark")
+        defer { app.terminate() }
+        openTab("Clients", in: app)
+        app.buttons["client-row-Invoice Client"].tap()
+        let horse = app.buttons["horse-row-Milo"]
+        for _ in 0..<5 where !horse.isHittable { app.swipeUp() }
+        XCTAssertTrue(horse.isHittable)
+        horse.tap()
+
+        let fields = [
+            ("horse-detail-client", "Client", "Invoice Client"),
+            ("horse-detail-service-location", "Service Location", "Invoice Service Location"),
+            ("horse-detail-appointment-interval", "Appointment Interval", "6 weeks"),
+            ("horse-detail-default-service", "Default Service", "Trim")
+        ]
+        for (index, (identifier, label, value)) in fields.enumerated() {
+            let field = app.descendants(matching: .any)[identifier].firstMatch
+            for _ in 0..<6 where !field.isHittable { app.swipeUp() }
+            XCTAssertTrue(field.exists)
+            XCTAssertTrue(accessibilityText(of: field).contains(label), field.debugDescription)
+            XCTAssertTrue(accessibilityText(of: field).contains(value), field.debugDescription)
+            if index == 1 { capture(app, named: "Horse metadata at largest text in Dark Mode") }
+        }
     }
 
     @MainActor
@@ -122,14 +168,18 @@ final class BadgeAlignmentUITests: XCTestCase {
         for _ in 0..<5 where !invoice.isHittable { app.swipeUp() }
         XCTAssertTrue(invoice.waitForExistence(timeout: 5))
         XCTAssertTrue(invoice.isHittable)
-        if accessibilitySize {
-            XCTAssertTrue(accessibilityText(of: invoice).contains("Unpaid"))
-        } else {
-            XCTAssertEqual(invoice.value as? String, "Unpaid")
-        }
+        checkInvoiceIdentityAndPayment(invoice)
         capture(app, named: "Client invoice \(colorScheme) accessibility \(accessibilitySize)")
         invoice.tap()
         XCTAssertTrue(app.staticTexts["invoice-detail-total"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func checkInvoiceIdentityAndPayment(_ invoice: XCUIElement) {
+        let text = accessibilityText(of: invoice)
+        XCTAssertTrue(text.contains("Invoice 0001"), text)
+        XCTAssertTrue(text.contains("$100.00"), text)
+        XCTAssertTrue(text.contains("Unpaid"), text)
     }
 
     @MainActor
@@ -140,7 +190,9 @@ final class BadgeAlignmentUITests: XCTestCase {
             tab.tap()
             if app.navigationBars[title].waitForExistence(timeout: 3) {
                 if title == "Schedule" {
-                    app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+                    let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+                    for _ in 0..<2 where !completed.isSelected { completed.press(forDuration: 0.1) }
+                    XCTAssertTrue(completed.isSelected, app.debugDescription)
                 }
                 return
             }

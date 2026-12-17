@@ -18,20 +18,20 @@ struct HorseDetailView: View {
         Group {
             if let horse = model.horse {
                 List {
-                    RecordSection(Text("Horse")) {
-                        LabeledContent(
+                    Section {
+                        RecordDetailField(
                             "Client",
                             value: horse.client?.name
                                 ?? String(localized: "Unavailable", locale: locale)
                         )
                             .accessibilityIdentifier("horse-detail-client")
-                        LabeledContent(
+                        RecordDetailField(
                             "Service Location",
                             value: horse.currentBarn?.name
                                 ?? String(localized: "Unavailable", locale: locale)
                         )
                             .accessibilityIdentifier("horse-detail-service-location")
-                        LabeledContent("Appointment Interval") {
+                        RecordDetailField("Appointment Interval") {
                             Text(
                                 verbatim: AppointmentIntervalFormatter.string(
                                     weeks: horse.appointmentIntervalWeeks,
@@ -42,7 +42,7 @@ struct HorseDetailView: View {
                         .accessibilityIdentifier(
                             "horse-detail-appointment-interval"
                         )
-                        LabeledContent(
+                        RecordDetailField(
                             "Default Service",
                             value: model.defaultService.map {
                                 "\($0.name) · \($0.formattedAmount)"

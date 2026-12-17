@@ -36,3 +36,15 @@ struct RecordNavigationLink<Label: View, Link: View>: View {
         }
     }
 }
+
+struct RecordForwardActionLabel<Title: View>: View {
+    @ViewBuilder let title: () -> Title
+
+    var body: some View {
+        LabeledContent {
+            Image(systemName: "arrow.right").accessibilityHidden(true)
+        } label: {
+            title()
+        }
+    }
+}

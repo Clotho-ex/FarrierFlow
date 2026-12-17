@@ -73,21 +73,14 @@ struct SharedVisitDetailView: View {
                             Text("Not serviced")
                         }
                         if !horse.services.isEmpty {
-                            LabeledContent {
-                                Text(horse.services.formatted(.list(type: .and)))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } label: {
-                                Text(horse.services.count == 1 ? "Service" : "Services")
-                            }
+                            RecordDetailField(horse.services.count == 1 ? "Service" : "Services",
+                                              value: horse.services.formatted(.list(type: .and)))
                         }
                         if horse.includesNextAppointment, let next = horse.nextAppointment {
-                            LabeledContent {
+                            RecordDetailField("Follow-up at Time of Visit") {
                                 Text(Date(timeIntervalSince1970: next.startDate), format: Date.FormatStyle(date: .abbreviated, time: .omitted,
                                     timeZone: next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
-                            } label: {
-                                Text("Follow-up at Time of Visit")
                             }
-                            .fixedSize(horizontal: false, vertical: true)
                         }
                         ForEach(horse.photos) { photo in
                             NavigationLink(value: ClientCompanionRoute.photo(.init(summary: identity, assetID: photo.id))) {

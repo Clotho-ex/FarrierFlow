@@ -7,7 +7,7 @@ private nonisolated struct AppointmentMessageRoute: Hashable {
 
 struct AppointmentDetailView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -44,6 +44,10 @@ struct AppointmentDetailView: View {
     var body: some View {
         Group {
             if let detail = model.detail {
+                let appointmentZone = detail.timeZoneIdentifier.flatMap(TimeZone.init(identifier:))
+                let timeZoneLabel = appointmentZone.flatMap { zone in
+                    zone == calendar.timeZone ? nil : detail.timeZoneIdentifier?.replacingOccurrences(of: "_", with: " ")
+                }
                 List {
                     Section {
                         AppointmentSummaryHeader(
@@ -51,13 +55,11 @@ struct AppointmentDetailView: View {
                             duration: detail.expectedDurationMinutes,
                             serviceLocation: detail.barnName
                                 ?? String(localized: "Unavailable", locale: locale),
+                            clientName: detail.sharedClientName,
+                            timeZoneLabel: timeZoneLabel,
                             status: AppointmentDisplayStatus(visit: detail.visit, requiresReview: requiresReview(detail))
                         )
-                        .environment(\.timeZone, detail.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone)
-                        if let identifier = detail.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != calendar.timeZone {
-                            Text(verbatim: identifier.replacingOccurrences(of: "_", with: " "))
-                                .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                        }
+                        .environment(\.timeZone, appointmentZone ?? calendar.timeZone)
                     }
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
@@ -68,10 +70,7 @@ struct AppointmentDetailView: View {
                             Button {
                                 model.present(visitID: visit.id, completedAt: visit.completedAt)
                             } label: {
-                                LabeledContent {
-                                    Image(systemName: "arrow.right")
-                                        .accessibilityHidden(true)
-                                } label: {
+                                RecordForwardActionLabel {
                                     Text("View Completed Visit")
                                 }
                             }
@@ -140,8 +139,10 @@ struct AppointmentDetailView: View {
 
                     if detail.visit?.completedAt == nil {
                         Section {
-                            NavigationLink(value: AppointmentMessageRoute(appointmentID: appointmentID)) {
-                                Label("Message Client", systemImage: "message")
+                            RecordNavigationLink(value: AppointmentMessageRoute(appointmentID: appointmentID)) {
+                                RecordForwardActionLabel {
+                                    Label("Message Client", systemImage: "message")
+                                }
                             }
                                 .accessibilityIdentifier("appointment-message-action")
                         }
@@ -149,10 +150,6 @@ struct AppointmentDetailView: View {
                     }
 
                     RecordSection(Text("Horses")) {
-                        if let name = detail.sharedClientName {
-                            Text(verbatim: name).foregroundStyle(ColorTokens.textSecondary)
-                                .accessibilityIdentifier("appointment-shared-owner")
-                        }
                         ForEach(detail.horses) { horse in
                             if let horseName = horse.name {
                                 VStack(alignment: .leading, spacing: SpacingTokens.compact) {
@@ -393,7 +390,7 @@ struct AppointmentDetailView: View {
     private func handleNextAppointmentDismissal() {
         reload()
         onVisitCompleted?()
-        openCompletedSchedule()
+        workflowActions?.openCompletedSchedule()
     }
 
 
@@ -450,44 +447,64 @@ private struct AppointmentSummaryHeader: View {
     let startDate: Date
     let duration: Int?
     let serviceLocation: String
+    let clientName: String?
+    let timeZoneLabel: String?
     let status: AppointmentDisplayStatus
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
-                    timeText
-                    durationText
+        VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                        timeText
+                        durationText
+                    }
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        timeText
+                        durationText
+                    }
                 }
-                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                    timeText
-                    durationText
-                }
-            }
-            Text(startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
-                .font(.subheadline)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    statusBadge.fixedSize()
-                    locationText
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    statusBadge
-                    locationText
+                Text(startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let timeZoneLabel {
+                    Text(verbatim: timeZoneLabel)
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 }
             }
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                Text(verbatim: serviceLocation)
+                    .font(.headline)
+                    .foregroundStyle(ColorTokens.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let clientLine {
+                    Text(verbatim: clientLine)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("appointment-shared-owner")
+                }
+            }
+            statusBadge
         }
-        .padding(.vertical, SpacingTokens.tight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, SpacingTokens.related)
+        .padding(.bottom, SpacingTokens.tight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("appointment-summary")
-        .accessibilityLabel(
-            "\(startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone))), \(serviceLocation)"
-        )
+        .accessibilityLabel([startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)),
+                             timeZoneLabel, serviceLocation, clientLine].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue([String(localized: status.title), duration.map {
             AppointmentDurationFormatter.string(minutes: $0, locale: locale)
         }].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var clientLine: String? {
+        guard let clientName else { return nil }
+        let label = String(localized: "Client", locale: locale)
+        return String(localized: "\(label): \(clientName)", locale: locale)
     }
 
     private var timeText: some View {
@@ -505,17 +522,11 @@ private struct AppointmentSummaryHeader: View {
         }
     }
 
-    private var locationText: some View {
-        Text(serviceLocation)
-            .font(.headline)
-            .foregroundStyle(ColorTokens.textPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     @ViewBuilder
     private var statusBadge: some View {
         if case .completed = status {
             CompletedStatusPill()
+                .frame(maxWidth: .infinity)
         } else if case .scheduled = status {
             EmptyView()
         } else {

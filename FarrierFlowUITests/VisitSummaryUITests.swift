@@ -18,8 +18,9 @@ final class VisitSummaryUITests: XCTestCase {
         let app = launch(singleClient: true)
         defer { app.terminate() }
         openSummary(in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["visit-summary-recipient-name"].firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["Alex Carter"].exists)
+        let recipientName = app.descendants(matching: .any)["visit-summary-recipient-name"].firstMatch
+        XCTAssertTrue(recipientName.exists)
+        XCTAssertTrue(recipientName.label.contains("Alex Carter") || app.staticTexts["Alex Carter"].exists)
         XCTAssertFalse(app.buttons["visit-summary-recipient"].exists)
         XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
         let milo = app.staticTexts["visit-summary-horse-heading-Milo"]
@@ -153,13 +154,13 @@ final class VisitSummaryUITests: XCTestCase {
         reveal(billing, in: app)
         XCTAssertEqual(billing.value as? String, "0")
         XCTAssertTrue(app.staticTexts["This invoice also covers other visits."].exists)
-        XCTAssertTrue(app.staticTexts["Invoice Balance"].exists)
-        XCTAssertTrue(app.staticTexts["$150.00 USD"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Invoice Balance")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "$150.00 USD")).firstMatch.exists)
         capture("Optional billing shows the saved invoice balance and scope")
         includeBilling(in: app)
 
         chooseRecipient("Casey Morgan", in: app)
-        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        XCTAssertTrue(app.buttons["visit-summary-save"].isEnabled)
         XCTAssertFalse(billing.exists)
         chooseRecipient("Alex Carter", in: app)
         reveal(billing, in: app)
@@ -201,6 +202,7 @@ final class VisitSummaryUITests: XCTestCase {
         defer { app.terminate() }
         openSummary(in: app)
         chooseRecipient("Alex Carter", in: app)
+        saveChoices(in: app)
         let preview = app.navigationBars["Visit Summary"].buttons["visit-summary-preview"]
         XCTAssertTrue(preview.exists && preview.isHittable, "Preview belongs in the navigation toolbar")
         let stack = app.buttons["visit-summary-photo-stack-Milo"]
@@ -256,6 +258,9 @@ final class VisitSummaryUITests: XCTestCase {
         reveal(caseyNotes, in: app)
         XCTAssertEqual(caseyNotes.value as? String, "0")
         back(in: app, title: "Visit Summary").tap()
+        let discard = app.buttons["visit-summary-discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["visit-summary-discard"].exists)
     }
@@ -309,7 +314,80 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         openSummary(in: app)
-        XCTAssertFalse(app.buttons["visit-summary-preview"].isEnabled, "Summary choices and sent state must not be persisted")
+        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        let recipient = app.buttons["visit-summary-recipient"]
+        XCTAssertTrue(recipient.waitForExistence(timeout: 5))
+        XCTAssertTrue((recipient.value as? String ?? recipient.label).contains("Casey Morgan"))
+        XCTAssertFalse(app.switches["visit-summary-notes-Milo"].exists)
+    }
+
+    @MainActor
+    func testToolbarKeepsItsLayoutWhileSummaryChangesAreUnsaved() {
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+
+        let bar = app.navigationBars["Visit Summary"]
+        let backButton = back(in: app, title: "Visit Summary")
+        let preview = bar.buttons["visit-summary-preview"]
+        XCTAssertTrue(backButton.exists && preview.exists)
+        XCTAssertEqual(preview.label, "Preview")
+        let backFrame = backButton.frame
+        let actionFrame = preview.frame
+
+        setToggle(app.switches["visit-summary-notes-Milo"], in: app)
+        let save = bar.buttons["visit-summary-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertEqual(save.label, "Save")
+        XCTAssertEqual(save.frame, actionFrame)
+        XCTAssertEqual(backButton.frame, backFrame)
+        capture("Native back and Save with unsaved summary choices")
+
+        backButton.tap()
+        let keepEditing = app.buttons["Keep Editing"].firstMatch
+        XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
+        keepEditing.tap()
+        XCTAssertTrue(keepEditing.waitForNonExistence(timeout: 5))
+        save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertEqual(preview.frame, actionFrame)
+        XCTAssertEqual(backButton.frame, backFrame)
+        capture("Native back and Preview after saving summary choices")
+    }
+
+    @MainActor
+    func testSavingNotesAndBillingRestoresTheSwitchesAfterGoingBackAndRelaunching() {
+        let app = launch(includesBilling: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+        chooseRecipient("Alex Carter", in: app)
+        let notes = app.switches["visit-summary-notes-Milo"]
+        setToggle(notes, in: app)
+        includeBilling(in: app)
+        let save = app.navigationBars["Visit Summary"].buttons["visit-summary-save"]
+        XCTAssertTrue(save.exists)
+        XCTAssertEqual(save.label, "Save")
+        capture("Save replaces Preview when summary options change")
+        saveChoices(in: app)
+        XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        back(in: app, title: "Visit Summary").tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        app.buttons["visit-summary-action"].tap()
+        XCTAssertTrue(app.navigationBars["Visit Summary"].waitForExistence(timeout: 5))
+        reveal(notes, in: app)
+        XCTAssertEqual(notes.value as? String, "1")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        app.selectFarrierFlowTab("Schedule")
+        openSummary(in: app)
+        reveal(notes, in: app)
+        XCTAssertEqual(notes.value as? String, "1")
+        let billing = app.switches["visit-summary-billing"]
+        reveal(billing, in: app)
+        XCTAssertEqual(billing.value as? String, "1")
+        capture("Saved summary choices restored after relaunch")
     }
 
     @MainActor
@@ -318,6 +396,7 @@ final class VisitSummaryUITests: XCTestCase {
         defer { app.terminate() }
         openSummary(in: app)
         preview(in: app)
+        capture("Visit Summary PDF with paired work labels and services")
         app.buttons["visit-summary-share"].tap()
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5), app.debugDescription)
@@ -398,6 +477,7 @@ final class VisitSummaryUITests: XCTestCase {
 
     @MainActor
     private func preview(in app: XCUIApplication) {
+        if app.buttons["visit-summary-save"].exists { saveChoices(in: app) }
         let action = app.buttons["visit-summary-preview"]
         XCTAssertTrue(action.isHittable && action.isEnabled)
         action.tap()
@@ -405,6 +485,14 @@ final class VisitSummaryUITests: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: app.buttons["visit-summary-share"])
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any)["visit-summary-pdf"].firstMatch.exists)
+    }
+
+    @MainActor
+    private func saveChoices(in app: XCUIApplication) {
+        let save = app.buttons["visit-summary-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertTrue(app.buttons["visit-summary-preview"].waitForExistence(timeout: 5))
     }
 
     @MainActor

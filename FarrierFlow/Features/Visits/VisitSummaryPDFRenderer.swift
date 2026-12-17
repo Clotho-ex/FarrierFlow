@@ -55,9 +55,10 @@ extension VisitSummaryRequest {
         for horse in horses {
             append(horse.name, .heading)
             if horse.wasServiced {
-                append(String(localized: "Work performed", locale: locale), .caption)
-                if horse.services.isEmpty { append(String(localized: "No services recorded", locale: locale)) }
-                else { for service in horse.services { append("• \(service)") } }
+                let work = horse.services.isEmpty
+                    ? String(localized: "No services recorded", locale: locale)
+                    : horse.services.formatted(.list(type: .and).locale(locale))
+                field(String(localized: "Work performed", locale: locale), work)
             } else { append(String(localized: "Not Serviced", locale: locale)) }
             if selection.noteIDs.contains(horse.id) {
                 append(String(localized: "Notes", locale: locale), .caption)

@@ -74,19 +74,11 @@ struct InvoiceHistoryView: View {
 }
 
 struct InvoiceHistoryRow: View {
-    @Environment(\.locale) private var locale
     let content: InvoicePDFContent
+
     var body: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-            Text("Invoice \(content.number)").font(.headline)
-            Text(content.clientName)
-            Text(content.invoiceDate, format: .dateTime.month(.abbreviated).day().year())
-                .foregroundStyle(ColorTokens.textSecondary)
-            Text(MoneyFormatter.currency(minorUnits: content.totalMinorUnits,
-                currencyCode: content.currencyCode, locale: locale) ?? "—")
-            Text(content.status.displayName).foregroundStyle(ColorTokens.textSecondary)
-        }
-        .accessibilityElement(children: .combine)
+        InvoiceRow(number: content.number, clientName: content.clientName, invoiceDate: content.invoiceDate,
+                   total: .available(content.totalMinorUnits), currencyCode: content.currencyCode, status: content.status)
     }
 }
 
@@ -127,13 +119,13 @@ struct InvoiceHistoryDetailView: View {
             if let content {
                 Section {
                     InvoiceHistoryRow(content: content)
-                    LabeledContent("Business", value: content.businessName)
-                    if let value = content.businessPhone { LabeledContent("Phone", value: value) }
-                    if let value = content.businessEmail { LabeledContent("Email", value: value) }
-                    if let value = content.businessAddress { Text(value) }
-                    if let value = content.clientPhone { LabeledContent("Client Phone", value: value) }
-                    if let value = content.clientEmail { LabeledContent("Client Email", value: value) }
-                    if let value = content.dueDate { LabeledContent("Due Date") { Text(value, style: .date) } }
+                    RecordDetailField("Business", value: content.businessName)
+                    if let value = content.businessPhone { RecordDetailField("Phone", value: value) }
+                    if let value = content.businessEmail { RecordDetailField("Email", value: value) }
+                    if let value = content.businessAddress { RecordDetailField("Address", value: value) }
+                    if let value = content.clientPhone { RecordDetailField("Client Phone", value: value) }
+                    if let value = content.clientEmail { RecordDetailField("Client Email", value: value) }
+                    if let value = content.dueDate { RecordDetailField("Due Date") { Text(value, style: .date) } }
                 }
                 ForEach(visitSections(content)) { section in
                     let visit = section.content

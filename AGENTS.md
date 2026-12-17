@@ -99,8 +99,9 @@ tools, call `spawn_agent` with `task_name: "astartes"` and instruct it to
 read that file. If the same named subagent already exists in the current chat,
 use `followup_task` to give it the new check. Pass the user's scope, relevant
 screens or journeys, available screenshots, source paths, current changes,
-and any constraints. Do not delegate an app-wide audit when the user requested
-one screen or flow.
+and any constraints. When the user requests a UI fix, have Astartes check the
+entire app for the same problem and fix verified matches. Respect explicit
+limits on the scope of a review or implementation.
 
 The specialist must analyze the experience and propose concrete fixes in the
 style defined by its brief. A request to check, analyze, review, or recommend

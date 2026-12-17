@@ -6604,6 +6604,9 @@
     "Save Changes" : {
       "comment" : "Action that saves a completed Visit correction without changing completion metadata."
     },
+    "Save Summary Changes?" : {
+      "comment" : "Confirmation shown when going back with unsaved Visit Summary export choices."
+    },
     "Save Progress" : {
       "comment" : "Action that saves an in-progress Visit without completing it."
     },
@@ -7071,6 +7074,9 @@
     },
     "Suggestion unavailable" : {
       "comment" : "Next-Appointment state when Calendar calculation cannot produce a suggestion."
+    },
+    "Summary Couldn’t Be Saved" : {
+      "comment" : "Error title when saving Visit Summary export choices fails."
     },
     "Summary removed. Unused photo cleanup will be retried." : {
       "localizations" : {
@@ -8013,6 +8019,9 @@
     },
     "Your changes are still in the visit. Try saving again." : {
       "comment" : "Error explanation when saving Visit progress or a completed correction fails."
+    },
+    "Your choices are still here. Try saving again." : {
+      "comment" : "Recovery message for a failed save of Visit Summary export choices."
     },
     "Your cloud account was deleted." : {
       "localizations" : {
