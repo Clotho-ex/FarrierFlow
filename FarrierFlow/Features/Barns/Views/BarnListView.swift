@@ -27,10 +27,9 @@ struct BarnListView: View {
                         if subscription.allowsMutations {
                             Button { showsEditor = true } label: {
                                 Label("New Service Location", systemImage: "plus")
-                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                    .farrierFlowStandardPrimaryActionLabel()
                             }
-                            .farrierFlowPrimaryAction()
-                            .controlSize(.large)
+                            .farrierFlowStandardPrimaryAction()
                             .accessibilityIdentifier("service-location-empty-add-action")
                         }
                     }

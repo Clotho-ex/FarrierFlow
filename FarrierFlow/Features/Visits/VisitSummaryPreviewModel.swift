@@ -6,17 +6,36 @@ import SwiftData
 nonisolated final class VisitSummaryDocument: Identifiable, Sendable {
     let id = UUID()
     let url: URL
+    let title: String
     private let directory: URL
 
-    init(data: Data, root: URL = FileManager.default.temporaryDirectory) throws {
+    init(data: Data, title: String = String(localized: "Visit Summary"), filename: String? = nil,
+         root: URL = FileManager.default.temporaryDirectory) throws {
+        self.title = title
         directory = root.appending(path: "FarrierFlow-VisitSummary-\(UUID().uuidString)", directoryHint: .isDirectory)
-        url = directory.appending(path: "Visit Summary.pdf")
+        url = directory.appending(component: Self.filename(for: filename ?? title)).appendingPathExtension("pdf")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                 attributes: [.protectionKey: FileProtectionType.complete])
             try data.write(to: url, options: [.atomic, .completeFileProtection])
         }
         catch { remove(); throw error }
+    }
+
+    private static func filename(for title: String) -> String {
+        let invalidCharacters = CharacterSet(charactersIn: #"/\:*?"<>|"#).union(.controlCharacters)
+        let trimCharacters = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))
+        let components = title.components(separatedBy: invalidCharacters).joined(separator: " ")
+        let normalized = components.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        var result = ""
+        var remainingBytes = 240
+        for character in normalized.trimmingCharacters(in: trimCharacters) {
+            let bytes = String(character).utf8.count
+            guard bytes <= remainingBytes else { break }
+            result.append(character)
+            remainingBytes -= bytes
+        }
+        return TextNormalization.optional(result.trimmingCharacters(in: trimCharacters)) ?? "Visit Summary"
     }
 
     func remove() {
@@ -39,7 +58,8 @@ nonisolated struct VisitSummaryDocumentWriter: Sendable {
             try Task.checkCancellation()
             let data = try VisitSummaryPDFRenderer().render(content, fileStore: fileStore)
             try Task.checkCancellation()
-            let document = try VisitSummaryDocument(data: data, root: root)
+            let document = try VisitSummaryDocument(data: data, title: content.title,
+                filename: content.metadata?.filename, root: root)
             do { try Task.checkCancellation(); return document }
             catch { document.remove(); throw error }
         }

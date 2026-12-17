@@ -5,6 +5,16 @@ extension View {
         modifier(FarrierFlowPrimaryActionModifier())
     }
 
+    func farrierFlowStandardPrimaryAction() -> some View {
+        farrierFlowPrimaryAction()
+            .controlSize(.regular)
+    }
+
+    func farrierFlowStandardPrimaryActionLabel() -> some View {
+        // The native button adds vertical padding around the label.
+        frame(maxWidth: .infinity, minHeight: 32)
+    }
+
     func farrierFlowToolbarAction() -> some View {
         modifier(FarrierFlowToolbarActionModifier())
     }

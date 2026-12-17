@@ -22,9 +22,16 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Alex Carter"].exists)
         XCTAssertFalse(app.buttons["visit-summary-recipient"].exists)
         XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
+        let milo = app.staticTexts["visit-summary-horse-heading-Milo"]
+        reveal(milo, in: app)
+        XCTAssertEqual(milo.label, "Milo")
+        let service = app.staticTexts["visit-summary-service-Milo"]
+        XCTAssertEqual(service.label, "Basic Trim")
+        XCTAssertLessThan(milo.frame.maxY, service.frame.minY)
+        XCTAssertFalse(app.staticTexts["Work performed"].exists)
+
         let notes = app.switches["visit-summary-notes-Milo"]
         reveal(notes, in: app)
-        XCTAssertTrue(app.staticTexts["Work performed"].firstMatch.exists)
         XCTAssertEqual(notes.value as? String, "0")
         XCTAssertFalse(app.staticTexts["Not Included"].exists)
         XCTAssertFalse(app.staticTexts["Edits apply to this summary only."].exists)
@@ -39,8 +46,12 @@ final class VisitSummaryUITests: XCTestCase {
         let peanut = app.staticTexts["visit-summary-service-Peanut"]
         reveal(peanut, in: app)
         XCTAssertTrue(peanut.exists)
+        let noNotes = app.staticTexts["visit-summary-no-notes-Peanut"]
+        reveal(noNotes, in: app)
+        XCTAssertEqual(noNotes.label, "No saved work notes")
         XCTAssertFalse(app.switches["visit-summary-notes-Peanut"].exists)
         XCTAssertFalse(app.buttons["visit-summary-note-edit-Peanut"].exists)
+        capture("Summary horse with no saved work notes")
     }
 
     @MainActor
@@ -77,6 +88,11 @@ final class VisitSummaryUITests: XCTestCase {
 
         let invoice = app.navigationBars["Create Invoice"]
         let generate = app.buttons["invoice-generate-action"]
+        reveal(shortcut, in: app)
+        XCTAssertGreaterThanOrEqual(shortcut.frame.height, 44)
+        XCTAssertLessThan(shortcut.frame.height, 56)
+        XCTAssertGreaterThan(shortcut.frame.width, app.frame.width * 0.80)
+        capture("Regular Create Invoice action in Visit Summary")
         for save in [false, true] {
             reveal(shortcut, in: app)
             shortcut.press(forDuration: 0.1)
@@ -294,6 +310,24 @@ final class VisitSummaryUITests: XCTestCase {
         app.selectFarrierFlowTab("Schedule")
         openSummary(in: app)
         XCTAssertFalse(app.buttons["visit-summary-preview"].isEnabled, "Summary choices and sent state must not be persisted")
+    }
+
+    @MainActor
+    func testShareSheetNamesTheFarrierAndVisitLocation() {
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+        preview(in: app)
+        app.buttons["visit-summary-share"].tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), app.debugDescription)
+        let title = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "UI Test Farrier — North Field")
+        ).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        capture("Visit PDF share preview with business and location")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
     @MainActor

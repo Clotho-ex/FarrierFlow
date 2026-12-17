@@ -99,14 +99,16 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         capture("Explicit next appointment actions", in: app)
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Ready to Invoice"].exists)
-        app.selectFarrierFlowTab("Schedule")
-        if app.navigationBars["Appointment"].exists {
-            app.navigationBars["Appointment"].buttons["Schedule"].tap()
-        }
-        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.buttons.matching(identifier: "appointment-row-The Clarkson Farm").count, 0)
+        assertCompletedSchedule(in: app)
+        let completed = app.buttons["appointment-row-The Clarkson Farm"].firstMatch
+        XCTAssertTrue(completed.waitForExistence(timeout: 5))
+        XCTAssertTrue(completed.label.contains("Completed"), completed.label)
+        capture("Completed visit opens the Schedule Completed list", in: app)
+        app.selectFarrierFlowTab("Today")
+        let invoice = app.buttons["today-create-invoice-action"]
+        reveal(invoice, in: app)
+        XCTAssertGreaterThanOrEqual(invoice.frame.height, 44)
+        XCTAssertLessThan(invoice.frame.height, 56)
     }
 
     @MainActor
@@ -152,7 +154,8 @@ final class VisitWorkflowUITests: XCTestCase {
         app.buttons["visit-complete"].tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        assertCompletedSchedule(in: app)
+        app.selectFarrierFlowTab("Today")
         XCTAssertFalse(app.staticTexts["Ready to Invoice"].exists)
         app.openBusinessRoot()
         let history = app.buttons["business-recorded-work"]
@@ -178,6 +181,15 @@ final class VisitWorkflowUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Burger"]
         reveal(record, in: app)
         record.tap()
+        app.buttons["visit-save-progress"].tap()
+        app.buttons["visit-close"].tap()
+        let appointment = app.navigationBars["Appointment"]
+        XCTAssertTrue(appointment.waitForExistence(timeout: 5))
+        appointment.buttons.firstMatch.tap()
+        let active = app.buttons["today-run-sheet-active"]
+        reveal(active, in: app)
+        active.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         app.buttons["visit-complete"].tap()
         let assistantPresented = app.navigationBars["Next Appointment"].waitForExistence(timeout: 5)
         if !assistantPresented { capture("Next appointment presentation failure", in: app) }
@@ -191,13 +203,23 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertLessThanOrEqual(notNow.frame.maxY, app.frame.maxY - 8)
         capture("Single horse next visit explicit full-width action", in: app)
         schedule.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        app.selectFarrierFlowTab("Schedule")
+        assertCompletedSchedule(in: app)
+        app.segmentedControls["schedule-status-tabs"].buttons["Scheduled"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "appointment-row-The Clarkson Farm").count, 1)
         app.terminate()
         app.launch()
         app.selectFarrierFlowTab("Schedule")
         XCTAssertEqual(app.buttons.matching(identifier: "appointment-row-The Clarkson Farm").count, 1)
+    }
+
+    @MainActor
+    private func assertCompletedSchedule(in app: XCUIApplication) {
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+        let selected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "selected == true"), object: completed
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed)
     }
 
     @MainActor

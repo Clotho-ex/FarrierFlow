@@ -33,6 +33,7 @@ final class RecordEmptyStateUITests: XCTestCase {
         XCTAssertTrue(action.waitForExistence(timeout: 5))
         XCTAssertTrue(action.isHittable)
         XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+        XCTAssertLessThan(action.frame.height, 56)
         XCTAssertGreaterThan(action.frame.width, app.frame.width * 0.80)
         action.tap()
         let editor = app.navigationBars[title]

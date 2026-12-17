@@ -14,7 +14,10 @@ struct NextAppointmentAssistantView: View {
     @State private var model: NextAppointmentAssistantModel
     @State private var isScheduling = false
 
-    init(visitID: PersistentIdentifier) {
+    private let returnsToToday: Bool
+
+    init(visitID: PersistentIdentifier, returnsToToday: Bool = true) {
+        self.returnsToToday = returnsToToday
         _model = State(
             initialValue: NextAppointmentAssistantModel(visitID: visitID)
         )
@@ -191,7 +194,7 @@ struct NextAppointmentAssistantView: View {
 
     private func finish() {
         dismiss()
-        selectedAppTab?.wrappedValue = .today
+        if returnsToToday { selectedAppTab?.wrappedValue = .today }
     }
 
     private func load() {

@@ -119,11 +119,10 @@ struct InvoiceListView: View {
             if let onlyClient {
                 NavigationLink(value: InvoiceRoute.create(onlyClient.id)) {
                     Label("Create Invoice", systemImage: "doc.text")
-                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        .farrierFlowStandardPrimaryActionLabel()
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
-                .farrierFlowPrimaryAction()
-                .controlSize(.large)
+                .farrierFlowStandardPrimaryAction()
                 .listRowInsets(EdgeInsets())
                 .accessibilityLabel("Create Invoice for \(onlyClient.name)")
                 .accessibilityIdentifier("invoice-empty-create-\(onlyClient.name)")
@@ -132,10 +131,9 @@ struct InvoiceListView: View {
                     selectedAppTab.wrappedValue = .schedule
                 } label: {
                     Label("Open Schedule", systemImage: "calendar")
-                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        .farrierFlowStandardPrimaryActionLabel()
                 }
-                .farrierFlowPrimaryAction()
-                .controlSize(.large)
+                .farrierFlowStandardPrimaryAction()
                 .listRowInsets(EdgeInsets())
                 .accessibilityIdentifier("invoice-empty-open-schedule")
             }

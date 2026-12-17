@@ -46,9 +46,9 @@ struct InvoiceCreationView: View {
                         )
                         Button { dismiss() } label: {
                             Text("Close")
-                                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                .farrierFlowStandardPrimaryActionLabel()
                         }
-                        .farrierFlowPrimaryAction()
+                        .farrierFlowStandardPrimaryAction()
                         .accessibilityIdentifier("invoice-close-unavailable")
                     }
                     .padding(SpacingTokens.standard)

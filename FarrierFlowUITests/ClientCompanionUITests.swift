@@ -69,6 +69,7 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Shared Records Yet"].exists)
         XCTAssertTrue(join.isHittable)
         XCTAssertGreaterThanOrEqual(join.frame.height, 44)
+        XCTAssertLessThan(join.frame.height, 56)
         XCTAssertGreaterThan(join.frame.width, app.frame.width * 0.80)
         XCTAssertFalse(app.staticTexts["Next Appointment"].exists)
         let joinTarget = join.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))

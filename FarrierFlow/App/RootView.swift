@@ -28,6 +28,7 @@ struct RootView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.appExperience) private var experience
     @State private var selectedTab = AppTab.today
+    @State private var opensCompletedSchedule = false
     @State private var appointmentSaveFeedback = false
     @State private var setupModel = OwnerSetupReadinessModel()
     @State private var onboarding: OnboardingExperienceModel
@@ -177,7 +178,7 @@ struct RootView: View {
             }
 
             Tab("Schedule", systemImage: "calendar", value: .schedule) {
-                ScheduleView()
+                ScheduleView(opensCompletedSchedule: $opensCompletedSchedule)
             }
 
             Tab("Clients", systemImage: "person.2", value: .clients) {
@@ -192,6 +193,10 @@ struct RootView: View {
             }
         }
         .environment(\.selectedAppTab, $selectedTab)
+        .environment(\.openCompletedSchedule) {
+            opensCompletedSchedule = true
+            selectedTab = .schedule
+        }
         .environment(\.appointmentSaved) {
             appointmentSaveFeedback.toggle()
             AccessibilityNotification.Announcement(String(localized: "Appointment saved.")).post()

@@ -27,10 +27,9 @@ struct ClientCompanionView: View {
                                         RecordEmptyStateRow("No Shared Records Yet", description: Text("Ask your farrier for an invitation.")) {
                                             Button { joins = true } label: {
                                                 Label("Join Farrier", systemImage: "person.badge.plus")
-                                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                                    .farrierFlowStandardPrimaryActionLabel()
                                             }
-                                            .farrierFlowPrimaryAction()
-                                            .controlSize(.large)
+                                            .farrierFlowStandardPrimaryAction()
                                             .accessibilityIdentifier("client-join")
                                         }
                                     } else if model.message == nil {

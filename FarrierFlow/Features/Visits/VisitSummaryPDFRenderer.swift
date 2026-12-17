@@ -17,6 +17,17 @@ nonisolated struct VisitSummaryPDFContent: Sendable {
     let paragraphs: [Paragraph]
     let photographs: [PhotoPage]
     let locale: Locale
+    var metadata: VisitSummaryPDFMetadata? = nil
+
+    var title: String {
+        metadata?.title ?? String(localized: "Visit Summary", locale: locale)
+    }
+}
+
+nonisolated struct VisitSummaryPDFMetadata: Sendable {
+    let title: String
+    let filename: String
+    let author: String?
 }
 
 extension VisitSummaryRequest {
@@ -89,7 +100,15 @@ extension VisitSummaryRequest {
                 append(String(localized: "This invoice also covers other visits.", locale: locale))
             }
         }
-        return VisitSummaryPDFContent(paragraphs: paragraphs, photographs: photographs, locale: locale)
+        let author = source.businessName.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let business = author ?? String(localized: "Visit Summary", locale: locale)
+        let location = source.location.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let shareTitle = String(localized: "\(business) — \(location)", locale: locale)
+        let fileDate = source.startedAt.formatted(
+            Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day().dateSeparator(.dash)
+        )
+        let metadata = VisitSummaryPDFMetadata(title: shareTitle, filename: "\(shareTitle) — \(fileDate)", author: author)
+        return VisitSummaryPDFContent(paragraphs: paragraphs, photographs: photographs, locale: locale, metadata: metadata)
     }
 }
 
@@ -157,7 +176,9 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
         }
         let framesetter = CTFramesetterCreateWithAttributedString(text)
         let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [kCGPDFContextTitle as String: String(localized: "Visit Summary", locale: content.locale)]
+        var documentInfo = [kCGPDFContextTitle as String: content.title]
+        if let author = content.metadata?.author { documentInfo[kCGPDFContextAuthor as String] = author }
+        format.documentInfo = documentInfo
         var failure: Error?
         let data = UIGraphicsPDFRenderer(bounds: Self.pageBounds, format: format).pdfData { context in
             var page = 0

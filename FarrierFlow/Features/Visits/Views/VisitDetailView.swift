@@ -10,6 +10,7 @@ struct VisitDetailView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(PhotographLibrary.self) private var photographLibrary
@@ -18,6 +19,7 @@ struct VisitDetailView: View {
     @State private var model: VisitDetailModel
     @State private var nextAppointmentModel: NextAppointmentAssistantModel
     @State private var showsEditor = false
+    @State private var didCompleteVisit = false
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var didDelete = false
@@ -122,11 +124,17 @@ struct VisitDetailView: View {
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in loadVisitDetail() }
         .sheet(isPresented: $showsEditor, onDismiss: {
             loadVisitDetail()
+            if didCompleteVisit {
+                didCompleteVisit = false
+                if showsDismissAction { dismiss() }
+                openCompletedSchedule()
+            }
         }) {
             VisitEditorView(
                 visitID: model.visitID,
                 container: modelContainer,
-                mode: model.editorMode
+                mode: model.editorMode,
+                onCompleted: { _ in didCompleteVisit = true }
             )
         }
         .sheet(

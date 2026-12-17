@@ -9,6 +9,7 @@ struct ScheduleView: View {
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
+    @Binding var opensCompletedSchedule: Bool
     @State private var path = NavigationPath()
     @State private var model = ScheduleModel()
     @State private var followUps = UnbookedFollowUpsModel()
@@ -18,6 +19,10 @@ struct ScheduleView: View {
     @State private var completedServiceID: PersistentIdentifier?
     @State private var nextDay: Date?
     @State private var reviewExpansionOverride: Bool?
+
+    init(opensCompletedSchedule: Binding<Bool> = .constant(false)) {
+        _opensCompletedSchedule = opensCompletedSchedule
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -163,6 +168,14 @@ struct ScheduleView: View {
                 reload()
             }
         }
+        .onChange(of: opensCompletedSchedule, initial: true) { _, requested in
+            guard requested else { return }
+            opensCompletedSchedule = false
+            path = NavigationPath()
+            completedServiceID = nil
+            if scope == .completed { reload() }
+            else { scope = .completed }
+        }
     }
 
     private var emptyScheduleTitle: LocalizedStringResource {
@@ -190,10 +203,9 @@ struct ScheduleView: View {
     private func emptyScheduleAction(_ title: LocalizedStringKey, symbol: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                .farrierFlowStandardPrimaryActionLabel()
         }
-        .farrierFlowPrimaryAction()
-        .controlSize(.large)
+        .farrierFlowStandardPrimaryAction()
         .accessibilityIdentifier(identifier)
     }
 

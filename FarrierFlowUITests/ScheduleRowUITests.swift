@@ -77,12 +77,10 @@ final class ScheduleRowUITests: XCTestCase {
         complete.tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        app.selectFarrierFlowTab("Schedule")
-        XCTAssertTrue(app.buttons["visit-view-action"].waitForExistence(timeout: 5))
+        assertCompletionOpensSchedule(in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 5))
+        XCTAssertTrue(past.label.contains("Completed"))
         XCTAssertFalse(app.navigationBars["Visit"].exists, "Returning must not replay the swipe intent")
-        app.navigationBars["Appointment"].buttons.firstMatch.tap()
-        XCTAssertTrue(past.waitForNonExistence(timeout: 3))
         app.terminate()
         app.launch()
         app.selectFarrierFlowTab("Schedule")
@@ -350,7 +348,7 @@ final class ScheduleRowUITests: XCTestCase {
         complete.tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        assertCompletionOpensSchedule(in: app)
         app.selectFarrierFlowTab("Business")
         app.navigationBars.buttons["Trim"].tap()
         XCTAssertTrue(app.navigationBars["Trim"].waitForExistence(timeout: 5))
@@ -531,16 +529,12 @@ final class ScheduleRowUITests: XCTestCase {
         complete.tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        app.selectFarrierFlowTab("Schedule")
-        XCTAssertTrue(app.buttons["visit-view-action"].exists)
-        app.navigationBars.buttons["Schedule"].tap()
-        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
-        XCTAssertTrue(active.waitForNonExistence(timeout: 3))
-        selectScope("Completed", in: app)
+        assertCompletionOpensSchedule(in: app)
         reveal(active, in: app)
         XCTAssertTrue(active.label.contains("Completed"), active.label)
         capture("Live completion moves Schedule row to Completed", in: app)
+        selectScope("Scheduled", in: app)
+        XCTAssertTrue(active.waitForNonExistence(timeout: 3))
     }
 
     @MainActor
@@ -580,6 +574,18 @@ final class ScheduleRowUITests: XCTestCase {
         original.tap()
         XCTAssertTrue(plan.waitForExistence(timeout: 3))
         XCTAssertTrue(plan.label.contains("Trim"))
+    }
+
+    @MainActor
+    private func assertCompletionOpensSchedule(in app: XCUIApplication) {
+        let opened = app.navigationBars["Schedule"].waitForExistence(timeout: 5)
+        if !opened { capture("Schedule completion route failure", in: app) }
+        XCTAssertTrue(opened, app.debugDescription)
+        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+        let selected = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "selected == true"), object: completed
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed)
     }
 
     @MainActor

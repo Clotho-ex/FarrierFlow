@@ -75,10 +75,9 @@ struct ClientListView: View {
                     if subscription.allowsMutations {
                         Button { showsEditor = true } label: {
                             Label("New Client", systemImage: "plus")
-                                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                .farrierFlowStandardPrimaryActionLabel()
                         }
-                        .farrierFlowPrimaryAction()
-                        .controlSize(.large)
+                        .farrierFlowStandardPrimaryAction()
                         .accessibilityIdentifier("client-empty-add-action")
                     }
                 }

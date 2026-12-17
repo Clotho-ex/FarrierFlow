@@ -144,13 +144,12 @@ final class VisitCompletionUITests: XCTestCase {
 
         assertNextAppointmentAppearsAfterVisitDismisses(in: app)
         app.buttons["Not Now"].tap()
-        XCTAssertTrue(app.buttons["today-create-invoice-action"].waitForExistence(timeout: 3))
-
-        app.selectFarrierFlowTab("Schedule")
-        if app.navigationBars["Appointment"].exists {
-            app.navigationBars["Appointment"].buttons["Schedule"].tap()
-        }
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         let status = app.segmentedControls["schedule-status-tabs"]
+        XCTAssertTrue(status.buttons["Completed"].isSelected)
+        app.selectFarrierFlowTab("Today")
+        XCTAssertTrue(app.buttons["today-create-invoice-action"].waitForExistence(timeout: 3))
+        app.selectFarrierFlowTab("Schedule")
         status.buttons["Scheduled"].tap()
         XCTAssertFalse(app.buttons["appointment-row-\(graph.primaryBarnName)"].exists)
         status.buttons["Completed"].tap()

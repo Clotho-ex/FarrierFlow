@@ -21,13 +21,20 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertEqual(add.label, "Photo Library")
         XCTAssertTrue(add.isHittable)
         XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+        XCTAssertLessThan(add.frame.height, 56)
         XCTAssertGreaterThan(add.frame.width, app.frame.width * 0.80)
+        capture("Regular Photo Library action in empty Photos", in: app)
         add.tap()
 
         let cancel = app.navigationBars.matching(identifier: "Photos").buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
-        cancel.tap()
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        cancel.press(forDuration: 0.1)
+        let returnedToPhotos = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: add
+        )
+        let result = XCTWaiter.wait(for: [returnedToPhotos], timeout: 8)
+        if result != .completed { capture("Photo picker cancel failure", in: app) }
+        XCTAssertEqual(result, .completed, app.debugDescription)
     }
 
     @MainActor

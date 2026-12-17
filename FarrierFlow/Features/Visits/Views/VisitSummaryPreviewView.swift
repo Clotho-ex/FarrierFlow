@@ -1,3 +1,4 @@
+import LinkPresentation
 import PDFKit
 import SwiftData
 import SwiftUI
@@ -89,7 +90,7 @@ struct VisitSummaryPreviewView: View {
                 model.alert = FeatureAlert(title: "Couldn’t Share Summary", message: "Your preview is still here. Try again.")
             }
         }) { document in
-            VisitSummaryShareSheet(url: document.url) { didFail in
+            VisitSummaryShareSheet(document: document) { didFail in
                 sharingFailed = didFail
                 sharing = nil
             }
@@ -194,11 +195,13 @@ private struct VisitSummaryPDFPreview: UIViewRepresentable {
 }
 
 struct VisitSummaryShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let document: VisitSummaryDocument
     let completion: @MainActor @Sendable (Bool) -> Void
     func makeUIViewController(context: Context) -> UIActivityViewController { makeController() }
     func makeController() -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let controller = UIActivityViewController(
+            activityItems: [VisitSummaryShareItem(document: document)], applicationActivities: nil
+        )
         controller.completionWithItemsHandler = { _, _, _, error in
             let didFail = error != nil
             Task { @MainActor in completion(didFail) }
@@ -206,4 +209,44 @@ struct VisitSummaryShareSheet: UIViewControllerRepresentable {
         return controller
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+
+// ShareSheet can request the file from a background queue.
+nonisolated final class VisitSummaryShareItem: NSObject, UIActivityItemSource {
+    private let document: VisitSummaryDocument
+
+    init(document: VisitSummaryDocument) {
+        self.document = document
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        document.url
+    }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
+        document.url
+    }
+
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
+        document.title
+    }
+
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = document.title
+        metadata.originalURL = document.url
+        metadata.url = document.url
+        if let pdf = PDFDocument(url: document.url), let page = pdf.page(at: 0) {
+            let thumbnail = withExtendedLifetime(pdf) {
+                page.thumbnail(of: CGSize(width: 144, height: 180), for: .mediaBox)
+            }
+            metadata.imageProvider = NSItemProvider(object: thumbnail)
+        } else if let icon = UIImage(systemName: "doc.richtext") {
+            metadata.iconProvider = NSItemProvider(object: icon)
+        }
+        return metadata
+    }
 }

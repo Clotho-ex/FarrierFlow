@@ -30,6 +30,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Completed work for Next Appointment Client"].exists)
         XCTAssertTrue(create.isHittable)
         XCTAssertGreaterThanOrEqual(create.frame.height, 44)
+        XCTAssertLessThan(create.frame.height, 56)
         XCTAssertGreaterThan(create.frame.width, app.frame.width * 0.80)
 
         create.tap()
@@ -48,6 +49,7 @@ final class InvoiceFlowUITests: XCTestCase {
         let schedule = app.buttons["invoice-empty-open-schedule"]
         XCTAssertTrue(schedule.isHittable)
         XCTAssertGreaterThanOrEqual(schedule.frame.height, 44)
+        XCTAssertLessThan(schedule.frame.height, 56)
         XCTAssertGreaterThan(schedule.frame.width, app.frame.width * 0.80)
         schedule.tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))

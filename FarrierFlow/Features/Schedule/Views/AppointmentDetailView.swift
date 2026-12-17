@@ -7,6 +7,7 @@ private nonisolated struct AppointmentMessageRoute: Hashable {
 
 struct AppointmentDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -338,7 +339,7 @@ struct AppointmentDetailView: View {
             onDismiss: handleNextAppointmentDismissal
         ) {
             if let nextAppointmentVisitID {
-                NextAppointmentAssistantView(visitID: nextAppointmentVisitID)
+                NextAppointmentAssistantView(visitID: nextAppointmentVisitID, returnsToToday: false)
             }
         }
         .sheet(item: detailPresentation, onDismiss: reload) { presentation in
@@ -392,6 +393,7 @@ struct AppointmentDetailView: View {
     private func handleNextAppointmentDismissal() {
         reload()
         onVisitCompleted?()
+        openCompletedSchedule()
     }
 
 

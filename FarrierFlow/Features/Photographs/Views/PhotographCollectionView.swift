@@ -200,17 +200,15 @@ struct PhotographCollectionView: View {
                 if cameraAvailable {
                     addPhotoMenu(identifier: "photograph-empty-add-action") {
                         Label("Add Photo", systemImage: "plus")
-                            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                            .farrierFlowStandardPrimaryActionLabel()
                     }
-                    .farrierFlowPrimaryAction()
-                    .controlSize(.large)
+                    .farrierFlowStandardPrimaryAction()
                 } else if canAdd {
                     Button { showsPhotoPicker = true } label: {
                         Label("Photo Library", systemImage: "photo.on.rectangle")
-                            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                            .farrierFlowStandardPrimaryActionLabel()
                     }
-                    .farrierFlowPrimaryAction()
-                    .controlSize(.large)
+                    .farrierFlowStandardPrimaryAction()
                     .accessibilityIdentifier("photograph-empty-add-action")
                 }
             }
@@ -223,10 +221,9 @@ struct PhotographCollectionView: View {
             RecordEmptyStateRow("Photos Unavailable", description: loadFailureMessage) {
                 Button { model.load() } label: {
                     Label("Retry", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        .farrierFlowStandardPrimaryActionLabel()
                 }
-                .farrierFlowPrimaryAction()
-                .controlSize(.large)
+                .farrierFlowStandardPrimaryAction()
             }
         }
         .farrierFlowScrollBackground()

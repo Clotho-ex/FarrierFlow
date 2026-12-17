@@ -41,6 +41,9 @@
     "%@ Work Outcome" : {
       "comment" : "Accessible horse-specific work outcome label."
     },
+    "%@ — %@" : {
+      "comment" : "Share-sheet title combining the farrier business name and visit location."
+    },
     "%@, %@" : {
       "comment" : "VoiceOver text joining two values. Used for an Invoice row total and status, and for an Invoice line-item Horse and Service.",
       "localizations" : {
@@ -5156,6 +5159,9 @@
           }
         }
       }
+    },
+    "No saved work notes" : {
+      "comment" : "Visit Summary status when the visit has no saved work notes available to include for a horse."
     },
     "No selected Horse has a follow-up suggestion. Choose any available start." : {
       "comment" : "Guidance when selected Horses provide no calculated follow-up date."

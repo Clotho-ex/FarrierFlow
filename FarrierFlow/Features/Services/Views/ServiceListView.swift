@@ -94,10 +94,9 @@ struct ServiceListView: View {
     private var addServiceAction: some View {
         Button { showsEditor = true } label: {
             Label("New Service", systemImage: "plus")
-                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                .farrierFlowStandardPrimaryActionLabel()
         }
-        .farrierFlowPrimaryAction()
-        .controlSize(.large)
+        .farrierFlowStandardPrimaryAction()
         .accessibilityIdentifier("service-empty-add-action")
     }
 

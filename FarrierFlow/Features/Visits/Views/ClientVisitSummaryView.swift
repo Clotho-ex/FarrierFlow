@@ -57,9 +57,11 @@ struct ClientVisitSummaryView: View {
                                 invoiceDraft = InvoiceDraftPresentation(clientID: clientID)
                             } label: {
                                 Label("Create Invoice", systemImage: "doc.badge.plus")
-                                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                                    .farrierFlowStandardPrimaryActionLabel()
                             }
-                            .farrierFlowPrimaryAction()
+                            .farrierFlowStandardPrimaryAction()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                             .accessibilityIdentifier("visit-summary-create-invoice")
                         } header: {
                             Text("Billing")
@@ -165,19 +167,23 @@ struct ClientVisitSummaryView: View {
 
     private func horseSection(_ horse: ClientVisitSummarySource.Horse) -> some View {
         Section {
-            if horse.wasServiced {
-                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                    Text("Work performed")
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    if horse.services.isEmpty { Text("No services recorded") }
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                Text(verbatim: horse.name)
+                    .font(Typography.recordTitle)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("visit-summary-horse-heading-\(horse.name)")
+                if !horse.wasServiced {
+                    Text("Not Serviced")
+                } else if horse.services.isEmpty {
+                    Text("No services recorded")
+                } else {
                     ForEach(Array(horse.services.enumerated()), id: \.offset) { _, service in
                         Text(verbatim: service)
                             .accessibilityIdentifier("visit-summary-service-\(horse.name)")
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-            } else { Text("Not Serviced") }
+            }
+            .fixedSize(horizontal: false, vertical: true)
             notes(for: horse)
             if !horse.photographs.isEmpty {
                 NavigationLink(value: VisitSummaryPhotoRoute(horseID: horse.id)) {
@@ -209,7 +215,7 @@ struct ClientVisitSummaryView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("visit-summary-booking-\(horse.name)")
             }
-        } header: { Text(verbatim: horse.name) }
+        }
     }
 
     @ViewBuilder
@@ -226,6 +232,11 @@ struct ClientVisitSummaryView: View {
                 }))
                 .accessibilityIdentifier("visit-summary-notes-\(horse.name)")
             }
+        } else {
+            Text("No saved work notes")
+                .font(.subheadline)
+                .foregroundStyle(ColorTokens.textSecondary)
+                .accessibilityIdentifier("visit-summary-no-notes-\(horse.name)")
         }
     }
 

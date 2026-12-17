@@ -1,4 +1,5 @@
 import Foundation
+import LinkPresentation
 import PDFKit
 import SwiftData
 import Testing
@@ -541,13 +542,23 @@ struct ClientVisitSummaryTests {
         second.remove()
     }
 
+    @Test
+    func shareFilenameKeepsOwnerNamesInsideOneSafePathComponent() throws {
+        let title = "Farrier / Shop — Ridge: Side"
+        let document = try VisitSummaryDocument(data: Data(), title: title, filename: "../\(title)/2026-12-17")
+        defer { document.remove() }
+        #expect(document.title == title)
+        #expect(document.url.lastPathComponent == "Farrier Shop — Ridge Side 2026-12-17.pdf")
+        #expect(document.url.deletingLastPathComponent().lastPathComponent.hasPrefix("FarrierFlow-VisitSummary-"))
+    }
+
     @Test(arguments: [false, true])
     func shareCompletionDistinguishesCancellationAndFailure(didFail: Bool) async throws {
         let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { $0.beginPage() }
         let document = try VisitSummaryDocument(data: data)
         defer { document.remove() }
         let result = await withCheckedContinuation { continuation in
-            let controller = VisitSummaryShareSheet(url: document.url) {
+            let controller = VisitSummaryShareSheet(document: document) {
                 continuation.resume(returning: $0)
             }.makeController()
             controller.completionWithItemsHandler?(nil, false, nil,
@@ -566,8 +577,19 @@ struct ClientVisitSummaryTests {
         await preview.prepare(request, in: graph.container, library: graph.library, now: graph.now,
             calendar: graph.calendar, locale: graph.locale, writer: .init(root: graph.directory))
         let document = try #require(preview.document)
-        #expect(document.url.lastPathComponent == "Visit Summary.pdf")
-        #expect(PDFDocument(url: document.url) != nil)
+        let pdf = try #require(PDFDocument(url: document.url))
+        #expect(document.title == "Test Farrier — North Field")
+        #expect(document.url.lastPathComponent.hasPrefix("Test Farrier — North Field — "))
+        #expect(document.url.pathExtension == "pdf")
+        #expect(pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == document.title)
+        #expect(pdf.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String == "Test Farrier")
+        let controller = UIActivityViewController(activityItems: [document.url], applicationActivities: nil)
+        let shareItem = VisitSummaryShareItem(document: document)
+        let metadata = try #require(shareItem.activityViewControllerLinkMetadata(controller))
+        #expect(metadata.title == document.title)
+        #expect(metadata.url == document.url)
+        #expect(metadata.imageProvider != nil)
+        #expect(shareItem.activityViewController(controller, itemForActivityType: nil) as? URL == document.url)
         #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) != nil)
         let other = ModelContext(graph.container)
         let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))

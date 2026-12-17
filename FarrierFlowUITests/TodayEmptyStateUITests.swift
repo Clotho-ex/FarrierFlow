@@ -163,7 +163,9 @@ final class TodayEmptyStateUITests: XCTestCase {
         let schedule = app.buttons["schedule-empty-create"]
         XCTAssertTrue(schedule.isHittable)
         XCTAssertGreaterThanOrEqual(schedule.frame.height, 44)
+        XCTAssertLessThan(schedule.frame.height, 56)
         XCTAssertGreaterThan(schedule.frame.width, app.frame.width * 0.80)
+        capture(app, "Regular New Appointment action in empty Schedule")
         schedule.tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 5))
     }

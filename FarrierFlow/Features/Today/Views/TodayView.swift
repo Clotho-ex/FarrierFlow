@@ -7,6 +7,7 @@ struct TodayView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.appClock) private var appClock
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openCompletedSchedule) private var openCompletedSchedule
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var path = NavigationPath()
     @State private var model = TodayModel()
@@ -14,6 +15,7 @@ struct TodayView: View {
     @State private var presentedSheet: TodaySheet?
     @State private var showsProUpgrade = false
     @State private var pendingCompletedVisitID: PersistentIdentifier?
+    @State private var isShowingCompletionFollowUp = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -65,7 +67,7 @@ struct TodayView: View {
                         }
                     )
                 case .nextAppointment(let visitID):
-                    NextAppointmentAssistantView(visitID: visitID)
+                    NextAppointmentAssistantView(visitID: visitID, returnsToToday: false)
                 }
             }
             .sheet(isPresented: $showsProUpgrade) {
@@ -419,25 +421,24 @@ struct TodayView: View {
             }
         case .createInvoice(let candidate) where subscription.allowsMutations:
             RecordSection(Text("Ready to Invoice")) {
-                Button {
-                    onboarding.markInvoiceCreationHintSeen()
-                    path.append(
-                        TodayRoute.createInvoice(
-                            clientID: candidate.clientID,
-                            visitID: candidate.visitID
-                        )
-                    )
-                } label: {
-                    TodayPrimaryActionLabel(
-                        title: "Create Invoice",
-                        detail: onboarding.showsInvoiceCreationHint
-                            ? "Completed work can now become a customer invoice."
-                            : "Work complete for \(candidate.clientName) on \(candidate.workDate.formatted(date: .abbreviated, time: .omitted))",
-                        systemImage: "doc.text",
-                        detailAccessibilityIdentifier: "today-create-invoice-context"
-                    )
+                VStack(alignment: .leading, spacing: SpacingTokens.related) {
+                    Text(onboarding.showsInvoiceCreationHint
+                         ? "Completed work can now become a customer invoice."
+                         : "Work complete for \(candidate.clientName) on \(candidate.workDate.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("today-create-invoice-context")
+                    Button {
+                        onboarding.markInvoiceCreationHintSeen()
+                        path.append(TodayRoute.createInvoice(clientID: candidate.clientID, visitID: candidate.visitID))
+                    } label: {
+                        Label("Create Invoice", systemImage: "doc.text")
+                            .farrierFlowStandardPrimaryActionLabel()
+                    }
+                    .farrierFlowStandardPrimaryAction()
+                    .accessibilityIdentifier("today-create-invoice-action")
                 }
-                .accessibilityIdentifier("today-create-invoice-action")
                 .listRowBackground(ColorTokens.surface)
             }
         case .reviewInvoice(let invoice):
@@ -502,9 +503,14 @@ struct TodayView: View {
 
     private func handleSheetDismissal() {
         reload()
-        guard let completedVisitID = pendingCompletedVisitID else { return }
-        pendingCompletedVisitID = nil
-        presentedSheet = .nextAppointment(completedVisitID)
+        if let completedVisitID = pendingCompletedVisitID {
+            pendingCompletedVisitID = nil
+            isShowingCompletionFollowUp = true
+            presentedSheet = .nextAppointment(completedVisitID)
+        } else if isShowingCompletionFollowUp {
+            isShowingCompletionFollowUp = false
+            openCompletedSchedule()
+        }
     }
 }
 
