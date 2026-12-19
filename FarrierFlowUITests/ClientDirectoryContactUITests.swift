@@ -26,23 +26,30 @@ final class ClientDirectoryContactUITests: XCTestCase {
 
         let cancel = editor.buttons["Cancel"]
         let confirmation = app.alerts["Discard Unsaved Changes?"]
-        cancel.tap()
+        cancel.press(forDuration: 0.1)
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
-        confirmation.buttons["Keep Editing"].press(forDuration: 0.1)
+        confirmation.buttons["Cancel"].firstMatch.press(forDuration: 0.1)
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, draftName)
 
-        cancel.tap()
-        let discard = confirmation.buttons["Discard Unsaved Changes"]
+        cancel.press(forDuration: 0.1)
+        let discard = confirmation.buttons["Discard"].firstMatch
+        if !discard.waitForExistence(timeout: 3), cancel.isHittable {
+            cancel.press(forDuration: 0.1)
+        }
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.press(forDuration: 0.1)
         XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Jeremy Clarkson"].exists)
 
-        app.buttons["client-edit-action"].tap()
-        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        let edit = app.buttons["client-edit-action"]
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        if !editor.waitForExistence(timeout: 3), edit.isHittable {
+            edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        }
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, "Jeremy Clarkson")
-        cancel.tap()
+        cancel.press(forDuration: 0.1)
         XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
         XCTAssertFalse(confirmation.exists)
     }

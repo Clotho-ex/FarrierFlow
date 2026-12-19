@@ -34,14 +34,14 @@ struct InvoiceVisitSelectionRow: View {
                 )
                 .imageScale(.large)
             VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                Text(choice.serviceLocationName)
+                    .font(Typography.recordTitle)
                 Text(
                     choice.visitDate,
                     format: .dateTime.month(.abbreviated).day().year()
                 )
-                .font(Typography.recordTitle)
-                Text(choice.serviceLocationName)
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
                 if includesSubtotal {
                     subtotalText
                 }
@@ -60,7 +60,7 @@ struct InvoiceVisitSelectionRow: View {
             .dateTime.month(.abbreviated).day().year().locale(locale)
         )
         return String(
-            localized: "Visit on \(date), \(choice.serviceLocationName), \(subtotal)",
+            localized: "\(choice.serviceLocationName), visit on \(date), \(subtotal)",
             locale: locale
         )
     }

@@ -17,6 +17,7 @@ struct ServiceDetailView: View {
     @State private var showsDeleteConfirmation = false
 
     let serviceID: PersistentIdentifier
+    var isCatalogPresentation = true
 
     var body: some View {
         Group {
@@ -34,10 +35,14 @@ struct ServiceDetailView: View {
                                 },
                                 id: \.id
                             ) { horse in
-                                NavigationLink(value: ClientRoute.horse(horse.id)) {
+                                if isCatalogPresentation {
+                                    NavigationLink(value: ClientRoute.horse(horse.id)) {
+                                        HorseRow(horse: horse)
+                                    }
+                                    .navigationLinkIndicatorVisibility(.visible)
+                                } else {
                                     HorseRow(horse: horse)
                                 }
-                                .navigationLinkIndicatorVisibility(.visible)
                             }
                         }
                         .listRowBackground(ColorTokens.surface)
@@ -60,7 +65,7 @@ struct ServiceDetailView: View {
                                     .foregroundStyle(ColorTokens.textSecondary)
                             }
                             ForEach(model.usage.appointments) { appointment in
-                                LinkedAppointmentRow(appointment: appointment)
+                                LinkedAppointmentRow(appointment: appointment, allowsNavigation: isCatalogPresentation)
                             }
                         }
                         .listRowBackground(ColorTokens.surface)
@@ -71,7 +76,7 @@ struct ServiceDetailView: View {
                                     .foregroundStyle(ColorTokens.textSecondary)
                             }
                             ForEach(model.usage.visits) { visit in
-                                LinkedVisitRow(visit: visit)
+                                LinkedVisitRow(visit: visit, allowsNavigation: isCatalogPresentation)
                             }
                         }
                         .listRowBackground(ColorTokens.surface)
@@ -81,7 +86,7 @@ struct ServiceDetailView: View {
                 .navigationTitle(service.name)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar {
-                    if subscription.allowsMutations {
+                    if isCatalogPresentation, subscription.allowsMutations {
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             Button("Edit Service", systemImage: "pencil") { showsEditor = true }
                                 .labelStyle(.iconOnly)

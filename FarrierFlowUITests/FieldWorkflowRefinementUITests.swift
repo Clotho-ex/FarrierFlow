@@ -226,7 +226,7 @@ final class FieldWorkflowRefinementUITests: XCTestCase {
     }
 
     @MainActor
-    func testCreateServiceWhileReplacingWorkPreservesIndependentDraftAndPriceKeyboard() {
+    func testCreateServiceWhileReplacingWorkPreservesIndependentDraft() {
         let app = launch()
         defer { app.terminate() }
         app.buttons["today-run-sheet-active"]
@@ -236,8 +236,7 @@ final class FieldWorkflowRefinementUITests: XCTestCase {
         reveal(work, in: app)
         work.tap()
         XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForExistence(timeout: 3))
-        type("0", into: app.textFields["work-item-price-field"], in: app)
-        dismissKeyboard("work-item-keyboard-done", in: app)
+        XCTAssertFalse(app.textFields["work-item-price-field"].exists)
         app.buttons["visit-replace-service"].tap()
         XCTAssertTrue(app.buttons["visit-service-option-Trim"].waitForExistence(timeout: 3))
         let create = app.buttons["visit-create-service-action"]

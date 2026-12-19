@@ -14,6 +14,7 @@ struct BarnDetailView: View {
     @State private var showsDeleteConfirmation = false
 
     let barnID: PersistentIdentifier
+    var allowsHorseLinks = true
 
     var body: some View {
         Group {
@@ -45,17 +46,13 @@ struct BarnDetailView: View {
                                 },
                                 id: \.id
                             ) { horse in
-                                NavigationLink(
-                                    value: ClientRoute.horse(
-                                        horse.id
-                                    )
-                                ) {
-                                    HorseRow(
-                                        horse: horse,
-                                        context: .serviceLocationDetail
-                                    )
+                                let row = HorseRow(horse: horse, context: .serviceLocationDetail)
+                                if allowsHorseLinks {
+                                    NavigationLink(value: ClientRoute.horse(horse.id)) { row }
+                                        .navigationLinkIndicatorVisibility(.visible)
+                                } else {
+                                    row
                                 }
-                                .navigationLinkIndicatorVisibility(.visible)
                             }
                         }
                     } header: {

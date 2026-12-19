@@ -76,9 +76,9 @@ struct ClientDetailView: View {
                                 .textCase(nil)
                         }
                         .listRowInsets(EdgeInsets(
-                            top: SpacingTokens.standard,
+                            top: SpacingTokens.tight,
                             leading: SpacingTokens.standard,
-                            bottom: SpacingTokens.standard,
+                            bottom: SpacingTokens.tight,
                             trailing: SpacingTokens.standard
                         ))
                         .listRowBackground(ColorTokens.surface)

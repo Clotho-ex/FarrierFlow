@@ -12,15 +12,14 @@ final class EditorAccessibilityUITests: XCTestCase {
         openClients(in: app)
         let addClient = app.navigationBars["Clients"].buttons["Add Client"]
         XCTAssertTrue(addClient.waitForExistence(timeout: 10))
-        let clientMoreDetails = app.buttons["client-more-details"]
-        guard tapUntilDestinationAppears(addClient, destination: clientMoreDetails) else { return }
-        guard tapUntilDestinationAppears(
-            clientMoreDetails,
-            destination: app.descendants(matching: .any)["client-notes-field"]
-        ) else { return }
+        let clientName = app.textFields["client-name-field"]
+        guard tapUntilDestinationAppears(addClient, destination: clientName) else { return }
+        let clientNotes = app.descendants(matching: .any)["client-notes-field"]
+        guard revealElement(clientNotes, in: app) else { return }
+        guard revealElement(clientName, in: app, towardTop: true) else { return }
         guard focusAndType(
             "Accessible Client",
-            in: app.textFields["client-name-field"]
+            in: clientName
         ) else { return }
         let dismissKeyboard = app.buttons["client-keyboard-done"]
         XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 3))

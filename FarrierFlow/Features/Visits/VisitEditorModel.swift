@@ -413,68 +413,6 @@ final class VisitEditorModel {
         return true
     }
 
-    func isValidPriceInput(
-        _ input: String,
-        currencyCode: String,
-        locale: Locale = .current
-    ) -> Bool {
-        (try? MoneyInputParser.parse(
-            input,
-            currencyCode: currencyCode,
-            locale: locale
-        )) != nil
-    }
-
-    @discardableResult
-    func updateWorkItem(
-        _ workItemID: UUID,
-        serviceID: PersistentIdentifier?,
-        priceInput: String,
-        for visitHorseID: PersistentIdentifier,
-        locale: Locale = .current
-    ) -> Bool {
-        guard
-            var updatedDraft = draft,
-            let horseIndex = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID }),
-            let workItemIndex = updatedDraft.horses[horseIndex].workItems.firstIndex(
-                where: { $0.id == workItemID }
-            )
-        else {
-            return false
-        }
-
-        let current = updatedDraft.horses[horseIndex].workItems[workItemIndex]
-        guard let amountMinorUnits = try? MoneyInputParser.parse(
-            priceInput,
-            currencyCode: current.currencyCode,
-            locale: locale
-        ) else {
-            return false
-        }
-        if current.serviceID != serviceID {
-            guard let serviceID,
-                  replaceWorkItem(workItemID, with: serviceID, for: visitHorseID) else {
-                return false
-            }
-            guard
-                var replacedDraft = draft,
-                let replacedHorseIndex = replacedDraft.horses.firstIndex(where: { $0.id == visitHorseID }),
-                let replacedWorkItemIndex = replacedDraft.horses[replacedHorseIndex].workItems.firstIndex(
-                    where: { $0.id == workItemID }
-                )
-            else {
-                return false
-            }
-            replacedDraft.horses[replacedHorseIndex].workItems[replacedWorkItemIndex].amountMinorUnits = amountMinorUnits
-            draft = replacedDraft
-            return true
-        }
-
-        updatedDraft.horses[horseIndex].workItems[workItemIndex].amountMinorUnits = amountMinorUnits
-        draft = updatedDraft
-        return true
-    }
-
     func discardUnsavedChanges() {
         draft = lastSavedDraft
     }

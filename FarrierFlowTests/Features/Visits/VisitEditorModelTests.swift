@@ -259,20 +259,6 @@ struct VisitEditorModelTests {
                 .first(where: { $0.serviceID == trim.persistentModelID })
         )
         #expect(model.replaceWorkItem(addedWorkItem.id, with: pads.persistentModelID, for: milo.id))
-        #expect(model.updateWorkItem(
-            defaultWorkItem.id,
-            serviceID: defaultWorkItem.serviceID,
-            priceInput: "$140.25",
-            for: milo.id,
-            locale: Locale(identifier: "en_US")
-        ))
-        #expect(!model.updateWorkItem(
-            defaultWorkItem.id,
-            serviceID: defaultWorkItem.serviceID,
-            priceInput: "12.345",
-            for: milo.id,
-            locale: Locale(identifier: "en_US")
-        ))
         #expect(model.saveProgress())
 
         let verificationContext = ModelContext(graph.container)
@@ -281,7 +267,7 @@ struct VisitEditorModelTests {
         #expect(visitHorse.workItems.count == 2)
         #expect(visitHorse.workItems.contains {
             $0.service?.persistentModelID == defaultWorkItem.serviceID
-                && $0.amountMinorUnits == 14_025
+                && $0.amountMinorUnits == defaultWorkItem.amountMinorUnits
         })
         #expect(visitHorse.workItems.contains {
             $0.service?.persistentModelID == pads.persistentModelID

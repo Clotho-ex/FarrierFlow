@@ -84,10 +84,10 @@ struct AppointmentMessageView: View {
             // Popovers omit cancel-role actions; keep this choice visible.
             Button("Keep Editing") { showsReplacement = false }
         } message: { Text("Replacing the draft removes your text edits and uses the current choices.") }
-        .confirmationDialog("Discard Message Draft?", isPresented: $showsDiscard, titleVisibility: .visible) {
-            Button("Discard Draft", role: .destructive) { dismiss() }
+        .alert("Discard Message Draft?", isPresented: $showsDiscard) {
+            Button("Discard", role: .destructive) { dismiss() }
                 .accessibilityIdentifier("appointment-message-discard")
-            Button("Keep Editing") { showsDiscard = false }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $delivery, onDismiss: {
             if let deliveryFailure {

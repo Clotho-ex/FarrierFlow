@@ -63,19 +63,24 @@ final class ContactInputUITests: XCTestCase {
             XCTFail("Expected the New Client form after the toolbar action")
             return
         }
+        let phone = app.textFields["client-phone-field"]
+        let email = app.textFields["client-email-field"]
+        XCTAssertFalse(app.buttons["client-more-details"].exists)
+        if !largestText {
+            XCTAssertTrue(phone.isHittable)
+            XCTAssertTrue(email.isHittable)
+            XCTAssertTrue(element("client-notes-field", in: app).isHittable)
+            capture(app, "New Client contact fields visible at rest")
+        }
         replace(String(repeating: "A", count: 61), in: name, app: app)
         let savedName = String(repeating: "A", count: 60)
         XCTAssertEqual(name.value as? String, savedName)
-        let more = app.buttons["client-more-details"]
-        reveal(more, in: app)
-        more.tap()
-        let phone = app.textFields["client-phone-field"]
         replace(String(repeating: "2", count: 25), in: phone, app: app)
         XCTAssertEqual((phone.value as? String)?.count, 25)
         phone.typeText("2")
         XCTAssertEqual((phone.value as? String)?.count, 25)
         replace("2025550143", in: phone, app: app)
-        let email = app.textFields["client-email-field"]
+        if !largestText { capture(app, "Client country-code guidance while editing the phone") }
         replace("alex@@example.com", in: email, app: app)
         XCTAssertEqual(phone.value as? String, "+1 202-555-0143")
         XCTAssertEqual(email.value as? String, "alex@@example.com")

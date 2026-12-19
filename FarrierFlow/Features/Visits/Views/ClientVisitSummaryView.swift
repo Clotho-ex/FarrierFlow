@@ -121,13 +121,10 @@ struct ClientVisitSummaryView: View {
             }
             .frame(width: 0, height: 0)
         }
-        .confirmationDialog("Save Summary Changes?", isPresented: $showsDiscardConfirmation, titleVisibility: .visible) {
-            Button("Save") {
-                if saveChoices() { dismiss() }
-            }
-            Button("Discard Unsaved Changes", role: .destructive) { dismiss() }
+        .alert("Discard Unsaved Changes?", isPresented: $showsDiscardConfirmation) {
+            Button("Discard", role: .destructive) { dismiss() }
                 .accessibilityIdentifier("visit-summary-discard")
-            Button("Keep Editing") { showsDiscardConfirmation = false }
+            Button("Cancel", role: .cancel) {}
         }
         .alert("Summary Couldn’t Be Saved", isPresented: $showsSaveFailure) {
             Button("OK", role: .cancel) {}

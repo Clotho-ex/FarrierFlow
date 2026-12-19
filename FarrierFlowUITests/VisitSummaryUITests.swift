@@ -344,10 +344,17 @@ final class VisitSummaryUITests: XCTestCase {
         capture("Native back and Save with unsaved summary choices")
 
         backButton.tap()
-        let keepEditing = app.buttons["Keep Editing"].firstMatch
-        XCTAssertTrue(keepEditing.waitForExistence(timeout: 5))
-        keepEditing.tap()
-        XCTAssertTrue(keepEditing.waitForNonExistence(timeout: 5))
+        let alert = app.alerts["Discard Unsaved Changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let cancel = alert.buttons["Cancel"].firstMatch
+        let discard = alert.buttons["Discard"].firstMatch
+        XCTAssertTrue(cancel.exists && discard.exists)
+        XCTAssertFalse(alert.buttons["Save"].exists)
+        XCTAssertEqual(cancel.frame.midY, discard.frame.midY, accuracy: 2)
+        XCTAssertFalse(cancel.frame.intersects(discard.frame))
+        capture("Discard and Cancel sit side by side in the native alert")
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         save.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         XCTAssertEqual(preview.frame, actionFrame)

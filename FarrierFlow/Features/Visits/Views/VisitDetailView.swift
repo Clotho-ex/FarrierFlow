@@ -255,7 +255,9 @@ struct VisitDetailView: View {
         if !detail.invoices.isEmpty {
             RecordSection(Text("Invoices")) {
                 ForEach(detail.invoices) { invoice in
-                    RecordNavigationLink(value: InvoiceRoute.detail(invoice.id)) {
+                    RecordNavigationLink {
+                        InvoiceDetailView(invoiceID: invoice.id)
+                    } label: {
                         InvoiceRow(summary: invoice)
                     }
                     .accessibilityIdentifier("visit-invoice-\(invoice.number)")
@@ -290,7 +292,7 @@ struct VisitDetailView: View {
             Group {
                 if let barnID = detail.barnID {
                     RecordNavigationLink {
-                        BarnDetailView(barnID: barnID)
+                        BarnDetailView(barnID: barnID, allowsHorseLinks: false)
                     } label: {
                         locationSnapshot(detail, isLink: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -435,10 +437,18 @@ struct VisitDetailView: View {
         ForEach(horse.workItems) { workItem in
             if let serviceID = workItem.serviceID {
                 RecordNavigationLink {
-                    ServiceDetailView(serviceID: serviceID)
+                    ServiceDetailView(serviceID: serviceID, isCatalogPresentation: false)
                 } label: {
-                    workItemRow(workItem)
+                    HStack(spacing: SpacingTokens.related) {
+                        workItemRow(workItem)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .accessibilityHint("Opens the service details")
                 .accessibilityIdentifier("visit-detail-work-item-\(horse.id)-\(workItem.id)")
             } else {
                 workItemRow(workItem)

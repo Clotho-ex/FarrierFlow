@@ -70,10 +70,13 @@ struct InvoiceCreationView: View {
             }
             if subscription.allowsMutations, model.loadState == .loaded {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Generate", action: generate)
-                        .farrierFlowToolbarAction()
-                        .disabled(!model.canGenerate)
-                        .accessibilityIdentifier("invoice-generate-action")
+                    Button(action: generate) {
+                        Label("Generate Invoice", systemImage: "checkmark")
+                            .labelStyle(.iconOnly)
+                    }
+                    .farrierFlowToolbarAction(tint: ColorTokens.success)
+                    .disabled(!model.canGenerate)
+                    .accessibilityIdentifier("invoice-generate-action")
                 }
             }
         }
@@ -166,10 +169,13 @@ struct InvoiceCreationView: View {
                         ),
                         displayedComponents: .date
                     )
-                    Toggle("Add Due Date", isOn: dueDateEnabled)
+                    .accessibilityIdentifier("invoice-date-picker")
                     if model.draft?.dueDate != nil {
                         DatePicker("Due Date", selection: dueDateBinding, displayedComponents: .date)
+                            .accessibilityIdentifier("invoice-due-date-picker")
                     }
+                    Toggle("Add Due Date", isOn: dueDateEnabled)
+                        .accessibilityIdentifier("invoice-add-due-date")
                 }
                 .listRowBackground(ColorTokens.surface)
                 RecordSection(Text("Note")) {

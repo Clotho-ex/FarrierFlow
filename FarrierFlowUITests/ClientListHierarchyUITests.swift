@@ -19,7 +19,6 @@ final class ClientListHierarchyUITests: XCTestCase {
 
         app.navigationBars["Clients"].buttons["Add Client"].tap()
         fillName(longName, in: app)
-        app.buttons["client-more-details"].tap()
         fillPhone(in: app)
         app.navigationBars["New Client"].buttons["Save"].tap()
         let longRow = app.buttons["client-row-\(longName)"]
@@ -68,6 +67,11 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Contact"].exists)
         XCTAssertFalse(app.staticTexts["Client profile"].exists)
         assertContactInformation(in: app, email: "example@gmail.com")
+        let phone = contactAction("client-phone-information", in: app)
+        let email = contactAction("client-email-information", in: app)
+        XCTAssertGreaterThanOrEqual(phone.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(email.frame.height, 44)
+        XCTAssertLessThan(email.frame.midY - phone.frame.midY, 68)
         XCTAssertTrue(app.buttons["Add Horse"].isHittable)
         app.buttons["Add Horse"].tap()
         XCTAssertTrue(app.navigationBars["New Horse"].waitForExistence(timeout: 3))

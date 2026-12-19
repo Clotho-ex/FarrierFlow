@@ -107,6 +107,48 @@ final class InvoiceFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testInvoiceDatesStayTogetherWhenOptionalDueDateIsToggled() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceDueDate-\(UUID())")
+        defer { app.terminate() }
+
+        let create = app.buttons["today-create-invoice-action"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        create.tap()
+        XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 5))
+
+        let invoiceDate = app.datePickers["invoice-date-picker"]
+        let dueDate = app.datePickers["invoice-due-date-picker"]
+        let addDueDate = app.switches["invoice-add-due-date"]
+        for _ in 0..<4 where !addDueDate.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(addDueDate.isHittable)
+        XCTAssertTrue(invoiceDate.exists)
+        XCTAssertTrue(dueDate.exists)
+        XCTAssertLessThan(invoiceDate.frame.midY, dueDate.frame.midY)
+        XCTAssertLessThan(dueDate.frame.midY, addDueDate.frame.midY)
+
+        let switchControl = addDueDate.switches.firstMatch
+        if switchControl.isHittable {
+            switchControl.press(forDuration: 0.1)
+        } else {
+            addDueDate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
+        }
+        XCTAssertTrue(dueDate.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(invoiceDate.exists)
+
+        if switchControl.isHittable {
+            switchControl.press(forDuration: 0.1)
+        } else {
+            addDueDate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
+        }
+        XCTAssertTrue(dueDate.waitForExistence(timeout: 5))
+        XCTAssertLessThan(invoiceDate.frame.midY, dueDate.frame.midY)
+        XCTAssertLessThan(dueDate.frame.midY, addDueDate.frame.midY)
+    }
+
+    @MainActor
     func testSelectAllIsHiddenWithOneEligibleVisit() {
         continueAfterFailure = false
         let app = launch(storeName: "InvoiceSingleVisit-\(UUID().uuidString)")
@@ -364,7 +406,7 @@ final class InvoiceFlowUITests: XCTestCase {
         }
         XCTAssertTrue(firstVisit.waitForExistence(timeout: 5))
         XCTAssertTrue(firstVisit.isHittable)
-        XCTAssertTrue(accessibilityText(of: firstVisit).contains("Invoice Service Location"))
+        XCTAssertTrue(firstVisit.label.hasPrefix("Invoice Service Location,"))
         XCTAssertTrue(accessibilityText(of: firstVisit).contains("50"))
         if !accessibilityText(of: firstVisit).contains("Selected") {
             firstVisit.tap()
@@ -372,6 +414,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(accessibilityText(of: firstVisit).contains("Selected"))
 
         let generate = app.buttons["invoice-generate-action"]
+        XCTAssertEqual(generate.label, "Generate Invoice")
         XCTAssertTrue(generate.isEnabled)
         generate.tap()
 

@@ -109,7 +109,7 @@ struct VisitWorkflowStateTests {
     }
 
     @Test
-    func performedDraftTotalChangesImmediatelyWithoutChangingCatalogPrice() throws {
+    func addingAndRemovingPerformedWorkUpdatesTheDraftTotal() throws {
         let graph = try makeGraph()
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
         model.load()
@@ -117,9 +117,6 @@ struct VisitWorkflowStateTests {
         try #require(model.addService(graph.serviceID, to: horse.id))
         #expect(model.draft?.recordedTotal == .available(minorUnits: 10_000, currencyCode: "USD"))
         let work = try #require(model.draft?.horses.first?.workItems.first)
-        try #require(model.updateWorkItem(work.id, serviceID: graph.serviceID, priceInput: "225.00",
-            for: horse.id, locale: Locale(identifier: "en_US")))
-        #expect(model.draft?.recordedTotal == .available(minorUnits: 22_500, currencyCode: "USD"))
         #expect(model.savedRecordedTotal == .none)
         #expect(try ModelContext(graph.container).existingModel(Service.self, for: graph.serviceID)?.defaultAmountMinorUnits == 10_000)
         try #require(model.removeWorkItem(work.id, from: horse.id))
@@ -146,7 +143,7 @@ struct VisitWorkflowStateTests {
     }
 
     @Test
-    func invoiceUsesExplicitlyPerformedVisitPriceAndSyncPreservesUnresolvedNotes() throws {
+    func invoiceUsesRecordedPriceAfterCatalogPriceChangesAndSyncPreservesUnresolvedNotes() throws {
         let graph = try makeGraph(planned: true)
         let context = ModelContext(graph.container)
         _ = ModelFixtures.makeBusinessProfile(in: context)
@@ -158,10 +155,13 @@ struct VisitWorkflowStateTests {
         try #require(model.saveProgress())
         try assertSyncRoundTrip(graph.container)
         try #require(model.confirmPlannedService(for: horse.id))
-        let work = try #require(model.draft?.horses.first?.workItems.first)
-        try #require(model.updateWorkItem(work.id, serviceID: graph.serviceID, priceInput: "225.00",
-            for: horse.id, locale: Locale(identifier: "en_US")))
         try #require(model.saveProgress())
+        let catalogContext = ModelContext(graph.container)
+        let service = try #require(try catalogContext.existingModel(Service.self, for: graph.serviceID))
+        service.defaultAmountMinorUnits = 22_500
+        try DomainGraphValidator.save(catalogContext)
+        model.load()
+        #expect(model.draft?.recordedTotal == .available(minorUnits: 10_000, currencyCode: "USD"))
         try assertSyncRoundTrip(graph.container)
         try #require(model.completeVisit(at: Date(timeIntervalSinceReferenceDate: 200)))
         let billing = ModelContext(graph.container)
@@ -172,8 +172,8 @@ struct VisitWorkflowStateTests {
             invoiceDate: Date(timeIntervalSinceReferenceDate: 300), dueDate: nil, note: ""
         ), in: billing)
         let invoice = try #require(try billing.existingModel(Invoice.self, for: invoiceID))
-        #expect(invoice.invoiceVisits.flatMap(\.lineItems).map(\.amountMinorUnits) == [22_500])
-        #expect(visit.appointment?.appointmentHorses.first?.plannedService?.defaultAmountMinorUnits == 10_000)
+        #expect(invoice.invoiceVisits.flatMap(\.lineItems).map(\.amountMinorUnits) == [10_000])
+        #expect(visit.appointment?.appointmentHorses.first?.plannedService?.defaultAmountMinorUnits == 22_500)
         try assertSyncRoundTrip(graph.container)
     }
 

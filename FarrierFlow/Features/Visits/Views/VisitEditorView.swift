@@ -147,7 +147,7 @@ struct VisitEditorView: View {
             "Discard Unsaved Changes?",
             isPresented: $showsDismissConfirmation
         ) {
-            Button("Discard Unsaved Changes", role: .destructive) {
+            Button("Discard", role: .destructive) {
                 model.discardUnsavedChanges()
                 dismiss()
             }
@@ -567,10 +567,12 @@ struct VisitEditorView: View {
                 .accessibilityIdentifier(
                     "visit-work-item-amount-\(horse.horseName)-\(workItem.serviceNameSnapshot)"
                 )
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ColorTokens.textSecondary)
-                .accessibilityHidden(true)
+            if subscription.allowsMutations {
+                Image(systemName: "arrow.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(

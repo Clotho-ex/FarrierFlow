@@ -25,6 +25,7 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         app.openBusinessRoot()
         app.buttons["Services"].tap()
         app.buttons["service-row-Trim"].tap()
+        XCTAssertTrue(app.buttons["service-edit-action"].waitForExistence(timeout: 5))
         let serviceHistory = app.segmentedControls["service-history-tabs"]
         reveal(serviceHistory, in: app)
         serviceHistory.buttons["Recorded Work"].tap()
@@ -35,6 +36,24 @@ final class LinkedRecordNavigationUITests: XCTestCase {
         XCTAssertTrue(billedVisitText.contains("Invoice 0001"), billedVisitText)
         capture(app, "Service shows linked recorded work and invoice")
         billedVisit.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
+        let service = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "visit-detail-work-item-", "Trim"
+        )).firstMatch
+        reveal(service, in: app)
+        service.tap()
+        XCTAssertTrue(app.navigationBars["Trim"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["service-edit-action"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["horse-row-Milo"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["horse-row-Milo"].exists)
+        let referenceHistory = app.segmentedControls["service-history-tabs"]
+        reveal(referenceHistory, in: app)
+        referenceHistory.buttons["Recorded Work"].tap()
+        let reference = app.descendants(matching: .any)["linked-visit-Milo, Scout"].firstMatch
+        reveal(reference, in: app)
+        XCTAssertFalse(app.buttons["linked-visit-Milo, Scout"].exists)
+        capture(app, "Visit opens read-only service reference without misleading links")
+        app.navigationBars["Trim"].buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         let invoice = app.buttons["visit-invoice-0001"]
         reveal(invoice, in: app)

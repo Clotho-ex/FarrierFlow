@@ -2,58 +2,76 @@ import SwiftUI
 
 struct LinkedAppointmentRow: View {
     let appointment: RecordUsageSnapshot.AppointmentReference
+    var allowsNavigation = true
 
     var body: some View {
-        NavigationLink(value: ClientRoute.appointment(appointment.id)) {
-            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                Text(appointment.startDate, format: .dateTime.month().day().year().hour().minute())
-                    .font(Typography.recordTitle)
-                    .foregroundStyle(ColorTokens.textPrimary)
-                Text(appointment.location)
-                if let others = appointment.otherHorseNames {
-                    if !others.isEmpty {
-                        Text("Also scheduled: \(others.formatted(.list(type: .and)))")
-                    }
-                } else {
-                    Text(appointment.horseNames.formatted(.list(type: .and)))
-                }
+        Group {
+            if allowsNavigation {
+                NavigationLink(value: ClientRoute.appointment(appointment.id)) { label }
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityHint("Opens the appointment details")
+            } else {
+                label
             }
-            .font(Typography.recordMetadata)
-            .foregroundStyle(ColorTokens.textSecondary)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens the appointment details")
         }
-        .navigationLinkIndicatorVisibility(.visible)
         .accessibilityIdentifier("linked-appointment-\(appointment.location)")
         .environment(\.timeZone, appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            Text(appointment.startDate, format: .dateTime.month().day().year().hour().minute())
+                .font(Typography.recordTitle)
+                .foregroundStyle(ColorTokens.textPrimary)
+            Text(appointment.location)
+            if let others = appointment.otherHorseNames {
+                if !others.isEmpty {
+                    Text("Also scheduled: \(others.formatted(.list(type: .and)))")
+                }
+            } else {
+                Text(appointment.horseNames.formatted(.list(type: .and)))
+            }
+        }
+        .font(Typography.recordMetadata)
+        .foregroundStyle(ColorTokens.textSecondary)
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct LinkedVisitRow: View {
     let visit: RecordUsageSnapshot.VisitReference
+    var allowsNavigation = true
 
     var body: some View {
-        NavigationLink(value: ClientRoute.visit(visit.id)) {
-            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                Text(visit.startedAt, format: .dateTime.month().day().year().hour().minute())
-                    .font(Typography.recordTitle)
-                    .foregroundStyle(ColorTokens.textPrimary)
-                Text(visit.location)
-                Text(visit.horseNames.joined(separator: ", "))
-                if !visit.serviceNames.isEmpty {
-                    Text(visit.serviceNames.joined(separator: ", "))
-                }
-                Text(visit.isCompleted ? "Completed" : "In Progress")
-                ForEach(visit.invoiceNumbers, id: \.self) { number in
-                    Text("Invoice \(number)")
-                }
+        Group {
+            if allowsNavigation {
+                NavigationLink(value: ClientRoute.visit(visit.id)) { label }
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityHint("Opens the visit details")
+            } else {
+                label
             }
-            .font(Typography.recordMetadata)
-            .foregroundStyle(ColorTokens.textSecondary)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens the visit details")
         }
-        .navigationLinkIndicatorVisibility(.visible)
         .accessibilityIdentifier("linked-visit-\(visit.horseNames.joined(separator: ", "))")
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            Text(visit.startedAt, format: .dateTime.month().day().year().hour().minute())
+                .font(Typography.recordTitle)
+                .foregroundStyle(ColorTokens.textPrimary)
+            Text(visit.location)
+            Text(visit.horseNames.joined(separator: ", "))
+            if !visit.serviceNames.isEmpty {
+                Text(visit.serviceNames.joined(separator: ", "))
+            }
+            Text(visit.isCompleted ? "Completed" : "In Progress")
+            ForEach(visit.invoiceNumbers, id: \.self) { number in
+                Text("Invoice \(number)")
+            }
+        }
+        .font(Typography.recordMetadata)
+        .foregroundStyle(ColorTokens.textSecondary)
+        .accessibilityElement(children: .combine)
     }
 }

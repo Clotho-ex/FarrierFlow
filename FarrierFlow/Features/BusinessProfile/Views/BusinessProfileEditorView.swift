@@ -368,13 +368,17 @@ struct BusinessProfileEditorView: View {
                     .keyboardType(.phonePad)
                     .focused($focusedField, equals: .phone)
                     .accessibilityLabel("Phone")
+                    .accessibilityHint("Include + and country code for international numbers.")
                     .accessibilityIdentifier("business-profile-phone-field")
                     .disabled(!allowsEditing)
                     .inputLimit($model.draft.phone, maximum: InputLimits.phone, rejectOverflow: true)
-                    Text("Include + and country code for international numbers.")
-                        .font(.footnote)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if focusedField == .phone {
+                        Text("Include + and country code for international numbers.")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .focusedInputAnchor(Field.phone)
 

@@ -101,9 +101,10 @@ final class AppointmentMessageUITests: XCTestCase {
         let back = nativeMessageBack(in: app)
         back.press(forDuration: 1)
         XCTAssertFalse(app.buttons["Schedule"].exists, "Back history must not bypass unsaved-edit protection")
-        if !app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 2) { back.tap() }
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
+        let discardAlert = app.alerts["Discard Message Draft?"]
+        if !discardAlert.waitForExistence(timeout: 2) { back.tap() }
+        XCTAssertTrue(discardAlert.waitForExistence(timeout: 3))
+        discardAlert.buttons["Cancel"].firstMatch.tap()
         reveal(editor, in: app)
         XCTAssertEqual(editor.value as? String, edited)
         capture("Native back preserves unsaved message edits")
@@ -166,8 +167,9 @@ final class AppointmentMessageUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         nativeMessageBack(in: app).tap()
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
+        let discardAlert = app.alerts["Discard Message Draft?"]
+        XCTAssertTrue(discardAlert.waitForExistence(timeout: 3))
+        discardAlert.buttons["Cancel"].firstMatch.tap()
         reveal(editor, in: app)
         XCTAssertEqual(editor.value as? String, reviewed)
     }
@@ -296,8 +298,7 @@ final class AppointmentMessageUITests: XCTestCase {
         app.buttons["appointment-message-keyboard-done"].tap()
         nativeMessageBack(in: app).tap()
         XCTAssertTrue(app.buttons["appointment-message-discard"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
+        app.alerts["Discard Message Draft?"].buttons["Cancel"].firstMatch.tap()
         reveal(editor, in: app)
         XCTAssertTrue((editor.value as? String ?? "").contains("preserve this edit"))
         nativeMessageBack(in: app).tap()

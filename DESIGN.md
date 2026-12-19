@@ -10,7 +10,8 @@ provides direct Start/Resume; multi-appointment stops explicitly choose one.
 Horse controls read Services → Photos → Notes/Reason → Work Outcome. A native
 toolbar checkmark saves pending Visit edits. The bottom action stays dedicated
 to Complete Visit. Observable draft WorkItems supply live Draft/Saved totals.
-Edit Visit Service applies to one recorded line.
+Edit Visit Service lets the farrier replace or remove one recorded line. Prices
+are edited in the Services catalog, and recorded work keeps its saved amount.
 
 Schedule Next Visit uses explicit Schedule Next Appointment and Not Now footer
 actions, retains multi-horse selection, and returns to Today after either choice.

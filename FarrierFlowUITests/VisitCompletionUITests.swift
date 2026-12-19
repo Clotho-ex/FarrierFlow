@@ -231,11 +231,12 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertEqual(accessibilityText(of: trimRow).filter(\.isNumber), "5000")
 
         trimRow.tap()
-        let priceField = app.textFields["work-item-price-field"]
-        XCTAssertTrue(priceField.waitForExistence(timeout: 3))
-        replaceText(with: "0", in: priceField)
-        app.buttons["Save"].tap()
-        XCTAssertTrue(accessibilityText(of: trimRow).contains("Complimentary"))
+        let serviceEditor = app.navigationBars["Edit Visit Service"]
+        XCTAssertTrue(serviceEditor.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["visit-service-recorded-amount"].firstMatch.exists)
+        XCTAssertFalse(app.textFields["work-item-price-field"].exists)
+        serviceEditor.buttons["Done"].tap()
+        XCTAssertEqual(accessibilityText(of: trimRow).filter(\.isNumber), "5000")
 
         tapAfterBringingIntoView(
             app.buttons["visit-add-service-\(graph.servicedHorseName)"],

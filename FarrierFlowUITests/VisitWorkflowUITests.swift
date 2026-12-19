@@ -53,7 +53,7 @@ final class VisitWorkflowUITests: XCTestCase {
     }
 
     @MainActor
-    func testProgressLivePriceResumeAndExplicitCompletion() {
+    func testProgressRecordedPriceResumeAndExplicitCompletion() {
         let app = launch()
         defer { app.terminate() }
         startFromStop(in: app)
@@ -84,19 +84,21 @@ final class VisitWorkflowUITests: XCTestCase {
         reveal(work, in: app)
         work.tap()
         XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForExistence(timeout: 3))
-        replaceText("225", in: app.textFields["work-item-price-field"], app: app)
-        app.buttons["work-item-keyboard-done"].tap()
-        app.navigationBars["Edit Visit Service"].buttons["Save"].tap()
-        assertTotal("visit-draft-total", contains: "$225.00", in: app)
+        let amount = app.descendants(matching: .any)["visit-service-recorded-amount"].firstMatch
+        XCTAssertTrue(amount.exists)
+        XCTAssertTrue(amount.label.contains("$100.00"))
+        XCTAssertFalse(app.textFields["work-item-price-field"].exists)
+        app.navigationBars["Edit Visit Service"].buttons["Done"].tap()
+        assertTotal("visit-draft-total", contains: "$100.00", in: app)
         XCTAssertTrue(app.buttons["visit-complete"].exists)
         XCTAssertTrue(app.buttons["visit-save-progress"].isEnabled)
         capture("Performed work live total and independent completion actions", in: app)
         app.buttons["visit-save-progress"].tap()
-        assertTotal("visit-saved-total", contains: "$225.00", in: app)
+        assertTotal("visit-saved-total", contains: "$100.00", in: app)
         XCTAssertFalse(app.buttons["visit-save-progress"].exists)
         app.buttons["visit-close"].tap()
         resumeFromSchedule(in: app)
-        assertTotal("visit-saved-total", contains: "$225.00", in: app)
+        assertTotal("visit-saved-total", contains: "$100.00", in: app)
         app.buttons["visit-complete"].tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
         capture("Explicit next appointment actions", in: app)

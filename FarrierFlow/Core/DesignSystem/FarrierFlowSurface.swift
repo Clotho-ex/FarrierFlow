@@ -15,8 +15,8 @@ extension View {
         frame(maxWidth: .infinity, minHeight: 32)
     }
 
-    func farrierFlowToolbarAction() -> some View {
-        modifier(FarrierFlowToolbarActionModifier())
+    func farrierFlowToolbarAction(tint: Color = ColorTokens.brandActionText) -> some View {
+        modifier(FarrierFlowToolbarActionModifier(tint: tint))
     }
 
     func farrierFlowBorderedAction(tint: Color = ColorTokens.textSecondary) -> some View {
@@ -59,10 +59,12 @@ extension View {
 private struct FarrierFlowToolbarActionModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
 
+    let tint: Color
+
     func body(content: Content) -> some View {
         content
-            .tint(ColorTokens.brandActionText)
-            .foregroundStyle(isEnabled ? ColorTokens.brandActionText : ColorTokens.textSecondary)
+            .tint(tint)
+            .foregroundStyle(isEnabled ? tint : ColorTokens.textSecondary)
     }
 }
 
