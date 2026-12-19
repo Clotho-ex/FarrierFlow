@@ -20,6 +20,7 @@ struct VisitEditorView: View {
     @State private var addServiceHorse: VisitHorseDraft?
     @State private var workItemEditorTarget: WorkItemEditorTarget?
     @FocusState private var focusedWorkNotesID: PersistentIdentifier?
+    private let hasInvoicedWork: Bool
     private let onScheduledVisitDeleted: (() -> Void)?
     private let onCompleted: ((PersistentIdentifier) -> Void)?
 
@@ -27,12 +28,14 @@ struct VisitEditorView: View {
         visitID: PersistentIdentifier,
         container: ModelContainer,
         mode: VisitEditorMode = .inProgress,
+        hasInvoicedWork: Bool = false,
         onScheduledVisitDeleted: (() -> Void)? = nil,
         onCompleted: ((PersistentIdentifier) -> Void)? = nil
     ) {
         _model = State(
             initialValue: VisitEditorModel(visitID: visitID, in: container, mode: mode)
         )
+        self.hasInvoicedWork = hasInvoicedWork
         self.onScheduledVisitDeleted = onScheduledVisitDeleted
         self.onCompleted = onCompleted
     }
@@ -191,27 +194,7 @@ struct VisitEditorView: View {
                 if model.mode == .inProgress {
                     visitSummary(draft, sharedClientName: sharedClient)
                 } else {
-                    Section {
-                        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                            Text("Corrections do not change saved invoices.")
-                                .font(.footnote)
-                                .accessibilityIdentifier("visit-correction-invoice-warning")
-                            if model.isDirty {
-                                Text("Unsaved Changes")
-                                    .accessibilityIdentifier("visit-unsaved-state")
-                            }
-                        }
-                        .foregroundStyle(ColorTokens.textSecondary)
-                    }
-                    .listRowBackground(Color.clear)
-                }
-                if model.mode == .correction, let blocker = model.correctionBlocker {
-                    RecordSection(Text("Save Changes")) {
-                        Text(completionGuidance(for: blocker))
-                            .foregroundStyle(ColorTokens.textSecondary)
-                            .accessibilityIdentifier("visit-correction-requirement")
-                    }
-                    .listRowBackground(ColorTokens.surface)
+                    correctionOverview(sharedClientName: sharedClient)
                 }
                 ForEach(draft.horses) { horse in
                     horseSection(horse, showsClient: sharedClient == nil)
@@ -237,9 +220,40 @@ struct VisitEditorView: View {
         }
     }
 
+    @ViewBuilder
+    private func correctionOverview(sharedClientName: String?) -> some View {
+        let blocker = model.correctionBlocker
+        if sharedClientName != nil || hasInvoicedWork || model.isDirty || blocker != nil {
+            Section {
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    if let sharedClientName {
+                        Text("Client · \(sharedClientName)")
+                            .font(Typography.recordMetadata)
+                            .accessibilityIdentifier("visit-shared-client")
+                    }
+                    if hasInvoicedWork {
+                        Text("Corrections do not change saved invoices.")
+                            .font(.footnote)
+                            .accessibilityIdentifier("visit-correction-invoice-warning")
+                    }
+                    if let blocker {
+                        Text(completionGuidance(for: blocker))
+                            .font(.footnote)
+                            .accessibilityIdentifier("visit-correction-requirement")
+                    }
+                    if model.isDirty { unsavedChangesLabel }
+                }
+                .foregroundStyle(ColorTokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
     private func visitSummary(_ draft: VisitDraft, sharedClientName: String?) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                 if let location = model.serviceLocationName {
                     Text(verbatim: location)
                         .font(.title2.weight(.semibold))
@@ -258,12 +272,6 @@ struct VisitEditorView: View {
                     .foregroundStyle(ColorTokens.textSecondary)
                     .rollingStateText(value: model.recordedServiceCount)
                     .accessibilityIdentifier("visit-progress-summary")
-                if model.notServicedHorseCount > 0 {
-                    Text("\(model.notServicedHorseCount) horses not serviced")
-                        .rollingStateText(value: model.notServicedHorseCount)
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
                 if model.pendingOutcomeCount > 0, model.recordedServiceCount > 0 {
                     Text("Review the remaining horses before completing the visit.")
                         .rollingStateText(value: model.pendingOutcomeCount)
@@ -280,51 +288,44 @@ struct VisitEditorView: View {
                         .accessibilityIdentifier("visit-completion-requirement")
                 }
                 VisitRecordedTotalView(total: draft.recordedTotal, isDraft: model.isDirty)
-                if model.isDirty {
-                    Text("Unsaved Changes")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(ColorTokens.textPrimary)
-                        .padding(.horizontal, SpacingTokens.related)
-                        .padding(.vertical, SpacingTokens.rowContent)
-                        .background(ColorTokens.warningTint, in: .capsule)
-                        .accessibilityIdentifier("visit-unsaved-state")
-                }
+                if model.isDirty, draft.recordedTotal == .none { unsavedChangesLabel }
             }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
-    @ViewBuilder
+    private var unsavedChangesLabel: some View {
+        Text("Unsaved Changes")
+            .font(.footnote)
+            .foregroundStyle(ColorTokens.textSecondary)
+            .accessibilityIdentifier("visit-unsaved-state")
+    }
+
     private func horseSection(_ horse: VisitHorseDraft, showsClient: Bool) -> some View {
-        if model.mode == .inProgress {
-            Section {
-                VisitHorseExecutionHeader(
-                    horse: horse, information: model.horseContext[horse.id],
-                    showsClient: showsClient,
-                    isExpanded: Binding(
-                        get: { expandedHorseID == horse.id },
-                        set: { expanded in
-                            focusedWorkNotesID = nil
-                            expandedHorseID = expanded ? horse.id : nil
-                        }
-                    )
+        Section {
+            VisitHorseExecutionHeader(
+                horse: horse, information: model.horseContext[horse.id],
+                showsClient: showsClient,
+                isExpanded: Binding(
+                    get: { expandedHorseID == horse.id },
+                    set: { expanded in
+                        focusedWorkNotesID = nil
+                        expandedHorseID = expanded ? horse.id : nil
+                    }
                 )
-                .listRowInsets(EdgeInsets(
-                    top: SpacingTokens.compact, leading: SpacingTokens.standard,
-                    bottom: SpacingTokens.compact,
-                    trailing: SpacingTokens.standard
-                ))
-                if expandedHorseID == horse.id {
-                    horseControls(horse)
-                }
+            )
+            .listRowInsets(EdgeInsets(
+                top: SpacingTokens.compact, leading: SpacingTokens.standard,
+                bottom: SpacingTokens.compact,
+                trailing: SpacingTokens.standard
+            ))
+            if expandedHorseID == horse.id {
+                horseControls(horse)
             }
-            .listRowBackground(ColorTokens.surface)
-            .listRowSeparator(.hidden)
-        } else {
-            Section(horse.horseName) { horseControls(horse) }
-                .listRowBackground(ColorTokens.surface)
         }
+        .listRowBackground(ColorTokens.surface)
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder
@@ -338,7 +339,12 @@ struct VisitEditorView: View {
             model.requestOutcomeChange(for: horse.id, to: outcome)
         }
         .disabled(!subscription.allowsMutations)
-        VisitPhotographsRow(horse: horse, library: photographLibrary)
+        VisitPhotographsRow(
+            visitHorseID: horse.id,
+            horseName: horse.horseName,
+            library: photographLibrary,
+            identifier: "visit-photographs-\(horse.horseName)"
+        )
         VisitHorseNotesRow(
             note: Binding(
                 get: { model.draft?.horses.first(where: { $0.id == horse.id })?.workNotes ?? "" },
@@ -477,9 +483,7 @@ struct VisitEditorView: View {
                                          ? ColorTokens.brandActionText : ColorTokens.textSecondary)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(ColorTokens.brandActionText)
-                .controlSize(.large)
+                .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
                 .disabled(!subscription.allowsMutations || horse.plannedServiceIsArchived)
                 .accessibilityHint("Record \(plan.name) as performed for \(horse.horseName)")
                 .accessibilityIdentifier("visit-record-planned-\(horse.horseName)")
@@ -491,7 +495,7 @@ struct VisitEditorView: View {
         }
 
         if horse.workItems.isEmpty {
-            if model.mode != .inProgress || horse.plannedService == nil {
+            if !subscription.allowsMutations, model.mode != .inProgress || horse.plannedService == nil {
                 Text("No Recorded Services")
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityIdentifier("visit-work-items-empty-\(horse.horseName)")

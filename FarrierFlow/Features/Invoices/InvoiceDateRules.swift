@@ -5,6 +5,8 @@ nonisolated enum InvoiceDateRulesError: Error, Equatable {
 }
 
 nonisolated enum InvoiceDateRules {
+    static let standardDueDays = 14
+
     static func defaultDueDate(
         for invoiceDate: Date,
         days: Int,
@@ -24,6 +26,6 @@ nonisolated enum InvoiceDateRules {
         for invoiceDate: Date,
         calendar: Calendar
     ) throws -> Date {
-        try defaultDueDate(for: invoiceDate, days: 14, calendar: calendar)
+        try defaultDueDate(for: invoiceDate, days: standardDueDays, calendar: calendar)
     }
 }

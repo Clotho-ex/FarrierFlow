@@ -125,19 +125,9 @@ final class InvoiceFlowUITests: XCTestCase {
         }
         XCTAssertTrue(addDueDate.isHittable)
         XCTAssertTrue(invoiceDate.exists)
-        XCTAssertTrue(dueDate.exists)
-        XCTAssertLessThan(invoiceDate.frame.midY, dueDate.frame.midY)
-        XCTAssertLessThan(dueDate.frame.midY, addDueDate.frame.midY)
+        XCTAssertFalse(dueDate.exists)
 
         let switchControl = addDueDate.switches.firstMatch
-        if switchControl.isHittable {
-            switchControl.press(forDuration: 0.1)
-        } else {
-            addDueDate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
-        }
-        XCTAssertTrue(dueDate.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(invoiceDate.exists)
-
         if switchControl.isHittable {
             switchControl.press(forDuration: 0.1)
         } else {
@@ -146,6 +136,14 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(dueDate.waitForExistence(timeout: 5))
         XCTAssertLessThan(invoiceDate.frame.midY, dueDate.frame.midY)
         XCTAssertLessThan(dueDate.frame.midY, addDueDate.frame.midY)
+
+        if switchControl.isHittable {
+            switchControl.press(forDuration: 0.1)
+        } else {
+            addDueDate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
+        }
+        XCTAssertTrue(dueDate.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(invoiceDate.exists)
     }
 
     @MainActor

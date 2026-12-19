@@ -4,76 +4,141 @@ import UIKit
 
 struct VisitPhotographsRow: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
+    @Environment(\.modelContext) private var context
     @Environment(\.backupSync) private var backupSync
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var model: PhotographCountModel
-    let horse: VisitHorseDraft
+    @State private var model: PhotographPreviewModel
+    let horseName: String
     let library: PhotographLibrary
+    let identifier: String
+    let hidesEmptyWhenReadOnly: Bool
 
-    init(horse: VisitHorseDraft, library: PhotographLibrary) {
-        self.horse = horse
+    init(
+        visitHorseID: PersistentIdentifier,
+        horseName: String,
+        library: PhotographLibrary,
+        identifier: String,
+        hidesEmptyWhenReadOnly: Bool = false
+    ) {
+        self.horseName = horseName
         self.library = library
-        _model = State(initialValue: PhotographCountModel(visitHorseID: horse.id, library: library))
+        self.identifier = identifier
+        self.hidesEmptyWhenReadOnly = hidesEmptyWhenReadOnly
+        _model = State(initialValue: PhotographPreviewModel(visitHorseID: visitHorseID, library: library))
     }
 
     var body: some View {
         Group {
-            if isEmpty {
+            if showsAddAction {
                 RecordNavigationLink { destination } label: { photoLabel }
-            } else {
+            } else if !hidesEmptyWhenReadOnly || model.state != .loaded([]) {
                 NavigationLink { destination } label: { photoLabel }
                     .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityLabel(photosAccessibilityLabel)
             }
         }
-        .accessibilityHint("View or add photos for this horse")
-        .accessibilityIdentifier("visit-photographs-\(horse.horseName)")
-        .task { model.load() }
+        .accessibilityHint(Text("View or add photos for this horse"), isEnabled: subscription.allowsMutations)
+        .accessibilityIdentifier(identifier)
+        .onAppear { model.load() }
+        .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in model.load() }
         .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in model.load() }
+        .onReceive(ModelSaveChanges.publisher(in: context.container, entities: ["Photograph"])) { model.load() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             model.load()
         }
     }
 
     private var destination: some View {
-        PhotographCollectionView(visitHorseID: horse.id, horseName: horse.horseName, library: library)
+        PhotographCollectionView(visitHorseID: model.visitHorseID, horseName: horseName, library: library)
     }
 
     private var photoLabel: some View {
-        layout {
-            Label {
-                Text(isEmpty ? "Add Photo" : "Photos")
-                .rollingStateText(value: isEmpty)
-            } icon: {
-                Image(systemName: isEmpty ? "plus" : "photo.on.rectangle")
-            }
-            .accessibilityIdentifier("visit-photographs-label-\(horse.horseName)")
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
-            switch model.state {
-            case .loading:
-                ProgressView()
-            case .loaded(let count) where count > 0:
-                Text(count, format: .number)
-                    .rollingStateText(value: count)
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .accessibilityLabel(count == 1 ? Text("1 photo") : Text("\(count) photos"))
-            case .unavailable:
-                Text("Unavailable")
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-            case .loaded:
-                EmptyView()
+        VisitPhotoRowLabel(
+            items: items,
+            library: library,
+            showsAddAction: showsAddAction,
+            titleIdentifier: "visit-photographs-label-\(horseName)"
+        ) {
+            if !showsAddAction {
+                switch model.state {
+                case .loading:
+                    ProgressView().controlSize(.small)
+                case .loaded:
+                    photosAccessibilityLabel
+                case .unavailable:
+                    Text("Unavailable")
+                }
             }
         }
     }
 
-    private var isEmpty: Bool {
-        model.state == .loaded(0) && subscription.allowsMutations
+    private var items: [PhotographItem] {
+        guard case .loaded(let items) = model.state else { return [] }
+        return items
     }
 
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
+    private var showsAddAction: Bool {
+        subscription.allowsMutations && model.state == .loaded([])
+    }
+
+    private var photosAccessibilityLabel: Text {
+        switch model.state {
+        case .loading: Text("Loading photos")
+        case .loaded(let items): items.count == 1 ? Text("1 photo") : Text("\(items.count) photos")
+        case .unavailable: Text("Photos unavailable")
+        }
+    }
+}
+
+struct VisitPhotoRowLabel<Detail: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let items: [PhotographItem]
+    let library: PhotographLibrary
+    var showsAddAction = false
+    var titleIdentifier = "visit-photos-title"
+    @ViewBuilder var detail: () -> Detail
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize && !items.isEmpty
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.compact))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.compact))
+            : AnyLayout(HStackLayout(spacing: SpacingTokens.related))
+        layout {
+            if items.isEmpty {
+                Image(systemName: showsAddAction ? "plus" : "photo.on.rectangle")
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .accessibilityHidden(true)
+            } else {
+                thumbnails
+            }
+
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                Text(showsAddAction ? "Add Photo" : "Photos")
+                    .accessibilityIdentifier(titleIdentifier)
+                detail()
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+
+    private var thumbnails: some View {
+        ZStack {
+            ForEach(Array(items.prefix(3).enumerated()).reversed(), id: \.element.id) { index, item in
+                PhotographThumbnailView(
+                    item: item,
+                    url: library.canonicalURL(for: item.id),
+                    position: index + 1,
+                    total: items.count
+                )
+                .frame(width: 48, height: 48)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.background, lineWidth: 2))
+                .rotationEffect(.degrees(Double(index) * 4))
+                .offset(x: CGFloat(index) * 3, y: -CGFloat(index) * 3)
+            }
+        }
+        .frame(width: 62, height: 62, alignment: .leading)
+        .accessibilityHidden(true)
     }
 }

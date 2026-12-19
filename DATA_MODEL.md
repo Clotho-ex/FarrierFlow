@@ -587,17 +587,15 @@ or farrier name.
 | `email` | `String?` | Optional normalized text |
 | `address` | `String?` | Optional normalized text |
 | `defaultAppointmentDurationMinutes` | `Int?` | Optional; positive when present |
-| `defaultInvoiceDueDays` | `Int?` | Optional; positive when present; begins at 14 |
+| `defaultInvoiceDueDays` | `Int?` | Suggested interval; positive when present, otherwise 14 days |
 | `defaultInvoiceNote` | `String?` | Optional normalized text |
 | `nextInvoiceNumber` | `Int64` | Required positive sequence value; begins at 1 |
 | `currencyCode` | `String` | Required; one of USD, TRY, GBP, EUR, CAD, AUD, NZD, or ZAR |
 
-`nil` duration means Ask Every Time. `nil` due days means No Due Date. These are
-owner preferences for new transient drafts, not persisted links to Appointments
-or Invoices. A new Appointment draft copies the duration default once. A new
-Invoice draft derives its due date by adding the due-day default to its Invoice
-Date and copies the note once. Clearing or editing either draft never edits the
-BusinessProfile.
+`nil` duration means Ask Every Time. A new Appointment draft copies the duration
+default once. A new Invoice draft starts without a due date and copies the note
+once. Turning on Add Due Date adds the suggested interval to the invoice date.
+Editing either draft never edits the BusinessProfile.
 
 `nextInvoiceNumber` is never user-editable, advances only with a successful
 Invoice save, and must remain greater than every issued number.

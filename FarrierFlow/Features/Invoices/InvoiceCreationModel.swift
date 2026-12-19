@@ -32,7 +32,7 @@ final class InvoiceCreationModel {
     private(set) var hasValidBusinessProfile = false
     private(set) var loadState: InvoiceCreationLoadState = .loading
     private(set) var isGenerating = false
-    private var capturedDefaultDueDays: Int?
+    private var capturedDefaultDueDays = InvoiceDateRules.standardDueDays
     private var derivedDueDate: Date?
     var alert: FeatureAlert?
 
@@ -90,8 +90,7 @@ final class InvoiceCreationModel {
 
     func load(
         in context: ModelContext,
-        now: Date = .now,
-        calendar: Calendar = .current
+        now: Date = .now
     ) {
         loadState = .loading
         do {
@@ -112,23 +111,15 @@ final class InvoiceCreationModel {
                 draft.selectedVisitIDs.formIntersection(Set(choices.map(\.id)))
                 self.draft = draft
             } else {
-                capturedDefaultDueDays = hasValidBusinessProfile
-                    ? profile?.defaultInvoiceDueDays
-                    : nil
-                derivedDueDate = try capturedDefaultDueDays.map {
-                    try InvoiceDateRules.defaultDueDate(
-                        for: now,
-                        days: $0,
-                        calendar: calendar
-                    )
-                }
+                let suggestedDays = hasValidBusinessProfile ? profile?.defaultInvoiceDueDays : nil
+                capturedDefaultDueDays = suggestedDays ?? InvoiceDateRules.standardDueDays
                 self.draft = InvoiceCreationDraft(
                     clientID: clientID,
                     selectedVisitIDs: initiallySelectedVisitID.map { visitID in
                         choices.contains(where: { $0.id == visitID }) ? [visitID] : []
                     } ?? [],
                     invoiceDate: now,
-                    dueDate: derivedDueDate,
+                    dueDate: nil,
                     note: hasValidBusinessProfile
                         ? profile?.defaultInvoiceNote ?? ""
                         : ""
@@ -176,10 +167,10 @@ final class InvoiceCreationModel {
         let wasAutomaticallyDerived = draft.dueDate == derivedDueDate
             && derivedDueDate != nil
         draft.invoiceDate = date
-        if wasAutomaticallyDerived, let days = capturedDefaultDueDays {
+        if wasAutomaticallyDerived {
             derivedDueDate = try? InvoiceDateRules.defaultDueDate(
                 for: date,
-                days: days,
+                days: capturedDefaultDueDays,
                 calendar: calendar
             )
             draft.dueDate = derivedDueDate
@@ -190,10 +181,9 @@ final class InvoiceCreationModel {
     func setDueDateEnabled(_ enabled: Bool, calendar: Calendar = .current) {
         guard var draft else { return }
         if enabled {
-            let days = capturedDefaultDueDays ?? 14
             derivedDueDate = try? InvoiceDateRules.defaultDueDate(
                 for: draft.invoiceDate,
-                days: days,
+                days: capturedDefaultDueDays,
                 calendar: calendar
             )
             draft.dueDate = derivedDueDate

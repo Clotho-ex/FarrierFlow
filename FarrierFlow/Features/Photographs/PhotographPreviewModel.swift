@@ -1,18 +1,18 @@
 import Observation
 import SwiftData
 
-nonisolated enum PhotographCountState: Equatable, Sendable {
+nonisolated enum PhotographPreviewState: Equatable, Sendable {
     case loading
-    case loaded(Int)
+    case loaded([PhotographItem])
     case unavailable
 }
 
 @MainActor
 @Observable
-final class PhotographCountModel {
+final class PhotographPreviewModel {
     @ObservationIgnored private let loader: @MainActor (PersistentIdentifier) throws -> [PhotographItem]
     let visitHorseID: PersistentIdentifier
-    private(set) var state: PhotographCountState = .loading
+    private(set) var state: PhotographPreviewState = .loading
 
     init(
         visitHorseID: PersistentIdentifier,
@@ -26,7 +26,7 @@ final class PhotographCountModel {
     func load() {
         state = .loading
         do {
-            state = .loaded(try loader(visitHorseID).count)
+            state = .loaded(try loader(visitHorseID))
         } catch {
             state = .unavailable
         }

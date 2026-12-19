@@ -6,25 +6,6 @@ struct VisitSummaryPhotoRoute: Hashable {
     let horseID: PersistentIdentifier
 }
 
-struct VisitSummaryPhotoStack: View {
-    let photos: [ClientVisitSummarySource.Photo]
-    let library: PhotographLibrary
-
-    var body: some View {
-        ZStack {
-            ForEach(Array(photos.prefix(3).enumerated()).reversed(), id: \.element.id) { index, photo in
-                PhotographThumbnailView(item: photo.item, url: library.canonicalURL(for: photo.id),
-                    position: index + 1, total: photos.count)
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.background, lineWidth: 2))
-                    .rotationEffect(.degrees(Double(index) * 4))
-                    .offset(x: CGFloat(index) * 3, y: -CGFloat(index) * 3)
-            }
-        }
-    }
-}
-
 struct VisitSummaryPhotoGalleryView: View {
     @Environment(PhotographLibrary.self) private var library
     let model: ClientVisitSummaryModel

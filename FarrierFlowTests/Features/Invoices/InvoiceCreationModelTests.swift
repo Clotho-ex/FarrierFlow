@@ -98,25 +98,19 @@ struct InvoiceCreationModelTests {
     }
 
     @Test
-    func loadDefaultsDatesAndNoteThenSelectAllKeepsOnlyVisitSelectionState() throws {
+    func loadDefaultsInvoiceDateAndNoteWithoutAddingADueDate() throws {
         let graph = try makeCreationGraph(hasBusinessProfile: true)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let model = InvoiceCreationModel(clientID: graph.clientID)
 
-        model.load(in: graph.context, now: now, calendar: calendar)
+        model.load(in: graph.context, now: now)
 
         let loadedDraft = try #require(model.draft)
         #expect(model.loadState == .loaded)
         #expect(model.clientName == "Alex Carter")
         #expect(model.hasValidBusinessProfile)
         #expect(loadedDraft.invoiceDate == now)
-        let expectedDueDate = try InvoiceDateRules.defaultDueDate(
-            for: now,
-            calendar: calendar
-        )
-        #expect(loadedDraft.dueDate == expectedDueDate)
+        #expect(loadedDraft.dueDate == nil)
         #expect(loadedDraft.note == "Thank you.")
         #expect(loadedDraft.selectedVisitIDs.isEmpty)
         #expect(model.selectionSummary == nil)
@@ -368,7 +362,9 @@ struct InvoiceCreationModelTests {
         let changedDate = Date(timeIntervalSinceReferenceDate: 90_000)
         let model = InvoiceCreationModel(clientID: graph.clientID)
 
-        model.load(in: graph.context, now: originalDate, calendar: calendar)
+        model.load(in: graph.context, now: originalDate)
+        #expect(model.draft?.dueDate == nil)
+        model.setDueDateEnabled(true, calendar: calendar)
         model.updateInvoiceDate(changedDate, calendar: calendar)
 
         let expectedDueDate = try InvoiceDateRules.defaultDueDate(

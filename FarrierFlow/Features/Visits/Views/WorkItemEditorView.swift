@@ -16,14 +16,18 @@ struct WorkItemEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                RecordSection(Text("Service")) {
-                    Text(verbatim: workItem.serviceNameSnapshot)
-                        .font(Typography.recordTitle)
-                    if workItem.serviceIsArchived {
-                        Text("Archived")
-                            .font(.footnote)
-                            .foregroundStyle(ColorTokens.textSecondary)
+                Section {
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        Text(verbatim: workItem.serviceNameSnapshot)
+                            .font(Typography.recordTitle)
+                        if workItem.serviceIsArchived {
+                            Text("Archived")
+                                .font(.footnote)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        }
                     }
+                    RecordDetailField("Recorded Amount", value: currentFormattedAmount)
+                        .accessibilityIdentifier("visit-service-recorded-amount")
                     RecordNavigationLink {
                         AddServicePickerView(
                             model: model,
@@ -36,12 +40,6 @@ struct WorkItemEditorView: View {
                         Text("Replace Service")
                     }
                     .accessibilityIdentifier("visit-replace-service")
-                }
-                .listRowBackground(ColorTokens.surface)
-
-                Section {
-                    RecordDetailField("Recorded Amount", value: currentFormattedAmount)
-                        .accessibilityIdentifier("visit-service-recorded-amount")
                 }
                 .listRowBackground(ColorTokens.surface)
 

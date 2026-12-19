@@ -3,11 +3,11 @@ import SwiftUI
 import UIKit
 
 struct PhotographCountLabel: View {
-    @State private var model: PhotographCountModel
+    @State private var model: PhotographPreviewModel
 
     init(visitHorseID: PersistentIdentifier, library: PhotographLibrary) {
         _model = State(
-            initialValue: PhotographCountModel(
+            initialValue: PhotographPreviewModel(
                 visitHorseID: visitHorseID,
                 library: library
             )
@@ -19,9 +19,9 @@ struct PhotographCountLabel: View {
             switch model.state {
             case .loading:
                 ProgressView()
-            case .loaded(let count):
-                Text(count, format: .number)
-                    .rollingStateText(value: count)
+            case .loaded(let items):
+                Text(items.count, format: .number)
+                    .rollingStateText(value: items.count)
             case .unavailable:
                 Text("Unavailable")
             }
@@ -43,8 +43,8 @@ struct PhotographCountLabel: View {
         switch model.state {
         case .loading:
             "Loading photos"
-        case .loaded(let count):
-            "\(count) photos"
+        case .loaded(let items):
+            "\(items.count) photos"
         case .unavailable:
             "Photos unavailable"
         }

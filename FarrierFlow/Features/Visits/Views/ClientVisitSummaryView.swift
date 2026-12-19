@@ -219,20 +219,17 @@ struct ClientVisitSummaryView: View {
             .fixedSize(horizontal: false, vertical: true)
             notes(for: horse)
             if !horse.photographs.isEmpty {
+                let includedCount = horse.photographs.filter { model.selection.photographIDs.contains($0.id) }.count
+                let inclusion = Text("\(includedCount) of \(horse.photographs.count) included")
                 NavigationLink(value: VisitSummaryPhotoRoute(horseID: horse.id)) {
-                    HStack(spacing: SpacingTokens.related) {
-                        VisitSummaryPhotoStack(photos: horse.photographs, library: library)
-                            .frame(width: 76, height: 80).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                            Text("Photos")
-                            Text("\(horse.photographs.filter { model.selection.photographIDs.contains($0.id) }.count) of \(horse.photographs.count) included")
-                                .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                        }
+                    VisitPhotoRowLabel(items: horse.photographs.map(\.item), library: library) {
+                        inclusion
                     }
                 }
+                .navigationLinkIndicatorVisibility(.visible)
                 .accessibilityIdentifier("visit-summary-photo-stack-\(horse.name)")
                 .accessibilityLabel("Review photos for \(horse.name)")
-                .accessibilityValue("\(horse.photographs.filter { model.selection.photographIDs.contains($0.id) }.count) of \(horse.photographs.count) included")
+                .accessibilityValue(inclusion)
             }
             if model.selection.includesNextAppointment, let booking = horse.nextAppointment {
                 VStack(alignment: .leading, spacing: SpacingTokens.tight) {

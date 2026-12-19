@@ -115,15 +115,15 @@ struct PhotographCollectionLoadStateTests {
     }
 
     @Test
-    func countStateDistinguishesLoadingLoadedAndUnavailable() throws {
+    func previewStateKeepsItemsAndDistinguishesLoadingLoadedAndUnavailable() throws {
         let fixture = try makeFixture()
         let item = makeItem()
-        let loaded = PhotographCountModel(
+        let loaded = PhotographPreviewModel(
             visitHorseID: fixture.graph.visitHorseID,
             library: fixture.library,
             loader: { _ in [item] }
         )
-        let unavailable = PhotographCountModel(
+        let unavailable = PhotographPreviewModel(
             visitHorseID: fixture.graph.visitHorseID,
             library: fixture.library,
             loader: { _ in throw LoadFailure.expected }
@@ -133,7 +133,7 @@ struct PhotographCollectionLoadStateTests {
         loaded.load()
         unavailable.load()
 
-        #expect(loaded.state == .loaded(1))
+        #expect(loaded.state == .loaded([item]))
         #expect(unavailable.state == .unavailable)
     }
 

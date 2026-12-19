@@ -24,7 +24,7 @@ struct ServiceEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                RecordSection(Text("Service")) {
+                Section {
                     ServiceFormFields(draft: $model.draft, inputID: inputID, focusedField: $focusedField)
                 }
                 .listRowBackground(ColorTokens.surface)
@@ -66,7 +66,6 @@ struct ServiceEditorView: View {
         }
         .interactiveDismissDisabled(dismissalBaseline.map { $0 != model.draft } ?? false)
     }
-
 }
 
 struct ServiceFormFields: View {
@@ -78,49 +77,63 @@ struct ServiceFormFields: View {
 
     var body: some View {
         Group {
-            TextField("Name", text: $draft.name)
-                .textInputAutocapitalization(.words)
-                .focused($focusedField, equals: .name(inputID))
-                .submitLabel(.next)
-                .onSubmit { focusedField = .price(inputID) }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("service-name-field")
-                .inputLimit($draft.name, maximum: InputLimits.name)
-                .focusedInputAnchor(Field.name(inputID))
-            TextField("Default Price", text: $draft.priceInput)
-                .keyboardType(.decimalPad)
-                .focused($focusedField, equals: .price(inputID))
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("service-price-field")
-                .inputLimit($draft.priceInput, maximum: InputLimits.price, rejectOverflow: true)
-                .focusedInputAnchor(Field.price(inputID))
-            Text("Enter an amount in \(currencyLabel) with up to two decimal places.")
-                .font(.footnote)
-                .foregroundStyle(ColorTokens.textSecondary)
-            priceFeedback
+            field("Name") {
+                TextField("Name", text: $draft.name)
+                    .textInputAutocapitalization(.words)
+                    .focused($focusedField, equals: .name(inputID))
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .price(inputID) }
+                    .accessibilityIdentifier("service-name-field")
+                    .inputLimit($draft.name, maximum: InputLimits.name)
+            }
+            .focusedInputAnchor(Field.name(inputID))
+
+            field("Default Price") {
+                HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                    TextField("Default Price", text: $draft.priceInput)
+                        .keyboardType(.decimalPad)
+                        .focused($focusedField, equals: .price(inputID))
+                        .accessibilityHint(priceHint)
+                        .accessibilityIdentifier("service-price-field")
+                        .inputLimit($draft.priceInput, maximum: InputLimits.price, rejectOverflow: true)
+                    Text(verbatim: draft.currencyCode)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                priceFeedback
+            }
+            .focusedInputAnchor(Field.price(inputID))
         }
+    }
+
+    private func field<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .accessibilityHidden(true)
+            content()
+        }
+        .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
     }
 
     @ViewBuilder
     private var priceFeedback: some View {
-        if let values = try? ServiceRules.validated(draft, locale: locale),
-           let formatted = MoneyFormatter.currency(
-               minorUnits: values.defaultAmountMinorUnits,
-               currencyCode: values.currencyCode,
-               locale: locale
-           ) {
-            Text(formatted)
-                .rollingStateText(value: formatted)
-                .font(.footnote)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .accessibilityLabel(
-                    String(localized: "Default price \(formatted)", locale: locale)
-                )
-        } else if !draft.priceInput.isEmpty {
+        if !draft.priceInput.isEmpty,
+           (try? MoneyInputParser.parse(draft.priceInput, currencyCode: draft.currencyCode, locale: locale)) == nil {
             Text("Enter a valid amount in \(currencyLabel).")
                 .font(.footnote)
                 .foregroundStyle(ColorTokens.destructive)
+        } else if focusedField == .price(inputID) {
+            priceHint
+                .font(.footnote)
+                .foregroundStyle(ColorTokens.textSecondary)
+                .accessibilityHidden(true)
         }
+    }
+
+    private var priceHint: Text {
+        Text("Enter an amount in \(currencyLabel) with up to two decimal places.")
     }
 
     private var currencyLabel: String {

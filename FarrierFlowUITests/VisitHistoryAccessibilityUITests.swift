@@ -94,6 +94,9 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertGreaterThan(status.frame.minX, serviceLocation.frame.maxX)
         XCTAssertLessThan(abs(status.frame.midY - serviceLocation.frame.minY), 40)
         XCTAssertEqual(app.staticTexts.matching(identifier: "visit-detail-status").count, 1)
+        let summary = app.buttons["visit-summary-action"]
+        XCTAssertTrue(bringIntoView(summary, in: app))
+        XCTAssertLessThan(notice.frame.minY, summary.frame.minY)
 
         XCTAssertFalse(app.staticTexts["Work Date"].exists)
         XCTAssertFalse(app.staticTexts["Service Location"].exists)
@@ -138,7 +141,15 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
             return
         }
         let toggle = app.buttons["visit-work-notes-toggle-Milo"]
-        XCTAssertTrue(bringIntoView(toggle, in: app))
+        let milo = app.buttons["visit-horse-toggle-Milo"]
+        XCTAssertTrue(bringIntoView(milo, in: app))
+        if milo.value as? String == "Collapsed" { milo.tap() }
+        XCTAssertEqual(milo.value as? String, "Expanded")
+        let scoutToggle = app.buttons["visit-horse-toggle-Scout"]
+        XCTAssertTrue(bringIntoView(scoutToggle, in: app))
+        XCTAssertEqual(scoutToggle.value as? String, "Collapsed")
+        XCTAssertFalse(app.buttons["visit-work-notes-toggle-Scout"].exists)
+        XCTAssertTrue(bringIntoView(toggle, in: app, towardTop: true))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let editor = app.descendants(matching: .any)["visit-work-notes-Milo"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 3))

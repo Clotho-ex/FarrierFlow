@@ -3678,6 +3678,9 @@
     "Due Date" : {
       "comment" : "Label for the optional Invoice due date rendered in a shared PDF."
     },
+    "Due Date Suggestion" : {
+      "comment" : "Business Profile preference for how many days to suggest after enabling an invoice due date."
+    },
     "Due in %lld days" : {
       "comment" : "Calendar days until the suggested unbooked follow-up date.",
       "extractionState" : "manual",
@@ -7227,6 +7230,9 @@
           }
         }
       }
+    },
+    "The due date suggestion is used when you turn on Add Due Date in an invoice." : {
+      "comment" : "Explains when the Business Profile invoice due-date preference takes effect."
     },
     "The current visit and schedule couldn’t be loaded." : {
       "comment" : "Recovery guidance when the next-Appointment projection fails."

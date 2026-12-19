@@ -469,12 +469,14 @@ struct BusinessProfileEditorView: View {
                 .disabled(!allowsEditing)
 
                 Picker(
-                    "Invoice Due",
-                    selection: $model.draft.defaultInvoiceDueDays
+                    "Due Date Suggestion",
+                    selection: Binding(
+                        get: { model.draft.defaultInvoiceDueDays ?? InvoiceDateRules.standardDueDays },
+                        set: { model.draft.defaultInvoiceDueDays = $0 }
+                    )
                 ) {
-                    Text("No Due Date").tag(Int?.none)
                     ForEach([7, 14, 30], id: \.self) { days in
-                        Text("\(days) days").tag(Int?.some(days))
+                        Text("\(days) days").tag(days)
                     }
                 }
                 .tint(ColorTokens.brandActionText)
@@ -503,7 +505,7 @@ struct BusinessProfileEditorView: View {
             } header: {
                 Text("Appointment & Invoice Defaults").recordSectionHeading()
             } footer: {
-                Text("Defaults prefill new drafts and can be adjusted individually.")
+                Text("The due date suggestion is used when you turn on Add Due Date in an invoice.")
             }
             .listRowBackground(ColorTokens.surface)
         }
