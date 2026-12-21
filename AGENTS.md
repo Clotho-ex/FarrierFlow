@@ -213,6 +213,19 @@ For test commands:
 - do not retry timed-out tests until surviving processes are inspected and
   terminated
 
+### Xcode build cache and artifact cleanup
+
+- For fixes and audits, run command-line Xcode builds and tests from the
+  checkout root with `-derivedDataPath "$PWD/.derivedData"`. Reuse this cache
+  across runs and destinations. Use a separate cache only when the task
+  requires an isolated checkout or build environment.
+- Put temporary `.xcresult` bundles and temporary source or `.xcodeproj`
+  copies in a task-specific scratch directory. Record test outcomes, save any
+  needed diagnostics, and export screenshots before removing those bundles and
+  copies. Clean up once the last build or test exits, including after a failure.
+- Keep `SourcePackages` package checkouts, release archives and exports, and
+  screenshots. Limit cleanup to temporary files created for the current task.
+
 ### Simulator cleanup
 
 After every simulator build, test, launch, or manual check, terminate all
