@@ -19,6 +19,7 @@ final class BackupSyncModel {
     @ObservationIgnored private var client: SupabaseClient?
     @ObservationIgnored private var factory: (@MainActor () throws -> BackupSyncComponents)?
     @ObservationIgnored private var preferences: UserDefaults?
+    @ObservationIgnored private let journalStore: SyncJournalStore?
     @ObservationIgnored private var challenge: AppleSignInChallenge?
     @ObservationIgnored private var deletionPrompt = false
     @ObservationIgnored private var deletionPreparationID: UUID?
@@ -40,11 +41,13 @@ final class BackupSyncModel {
 
     init(session: CloudAccountSession? = nil, runtime: BackupSyncRuntime? = nil,
          client: SupabaseClient? = nil, preferences: UserDefaults? = nil,
-         deletion: CloudDeletionController? = nil, deletionAvailable: Bool = false) {
+         journalStore: SyncJournalStore? = nil, deletion: CloudDeletionController? = nil,
+         deletionAvailable: Bool = false) {
         self.session = session
         self.runtime = runtime
         self.client = client
         self.preferences = preferences
+        self.journalStore = journalStore
         self.deletion = deletion
         self.deletionAvailable = deletionAvailable
     }
@@ -150,9 +153,9 @@ final class BackupSyncModel {
                            preferences: UserDefaults) -> BackupSyncModel {
         do {
             let config = try SupabaseConfiguration(infoDictionary: Bundle.main.infoDictionary ?? [:])
-            let model = BackupSyncModel(deletionAvailable: config.cloudDeletionIsAvailable(
-                infoDictionary: Bundle.main.infoDictionary ?? [:]))
-            model.preferences = preferences
+            let model = BackupSyncModel(preferences: preferences,
+                journalStore: SyncJournalStore(container: container),
+                deletionAvailable: config.cloudDeletionIsAvailable(infoDictionary: Bundle.main.infoDictionary ?? [:]))
             let confirmation = FunctionsClient(url: config.url.appending(path: "functions/v1"),
                 headers: ["apikey": config.publishableKey])
             let deletionTransport = SupabaseCloudDeletionTransport(authenticated: { [weak model] in
@@ -201,6 +204,19 @@ final class BackupSyncModel {
         await completeDeletionSessionCleanup()
         guard businessActive, deletion?.isFenced != true else { return }
         if let preferences, CloudAccountSession.prefersLocalOnly(in: preferences) { return }
+        if let journalStore {
+            do {
+                // Keychain credentials can outlive an uninstall. Automatic
+                // restore also needs consent or a binding in this app's data.
+                let enabled = preferences.map { CloudAccountSession.hasEnabledBackup(in: $0) } ?? false
+                if !enabled {
+                    guard try journalStore.journal() != nil else { return }
+                }
+            } catch {
+                alert = FeatureAlert(title: BackupSyncCopy.statusFailureTitle, message: BackupSyncCopy.statusFailure)
+                return
+            }
+        }
         guard ensureComponents() else { return }
         await session?.restore()
     }
@@ -268,15 +284,47 @@ final class BackupSyncModel {
     #if DEBUG
     @ObservationIgnored var sharingFixture: FarrierSharingAccess?
     #endif
-    func sharingAccess() throws -> FarrierSharingAccess {
+    var sharingScope: SharingScope {
+        SharingScope(state: accountState, accountID: session?.accountID, workspaceID: runtime?.workspaceID,
+            isFenced: deletion?.isFenced == true || !businessActive,
+            hasConflicts: (protectionStatus?.conflictCount ?? 0) > 0)
+    }
+
+    struct SharingScope: Equatable {
+        let state: CloudAccountSessionState
+        let accountID: UUID?
+        let workspaceID: UUID?
+        let isFenced: Bool
+        let hasConflicts: Bool
+    }
+
+    var canCreateSharedRecords: Bool {
+        #if DEBUG
+        if sharingFixture != nil { return true }
+        #endif
+        return accountState == .connected && !sharingScope.isFenced && protectionStatus?.isActiveDataProtected == true
+    }
+
+    func sharingAccess(requireProtected: Bool = true) throws -> FarrierSharingAccess {
         #if DEBUG
         if let sharingFixture { return sharingFixture }
         #endif
         guard businessActive, accountState == .connected, deletion?.isFenced != true, let runtime, let client,
               session?.accountID == runtime.accountID else { throw ClientSharingError.syncRequired }
-        let journal = try runtime.sharingJournal()
+        let journal = try runtime.sharingJournal(requireProtected: requireProtected)
         let configuration = try SupabaseConfiguration(infoDictionary: Bundle.main.infoDictionary ?? [:])
         return FarrierSharingAccess(journal: journal, transport: SupabaseClientSharingTransport(client: client, configuration: configuration))
+    }
+
+    func appointmentWasSaved() {
+        guard businessActive, accountState == .connected, deletion?.isFenced != true else { return }
+        runtime?.requestSync()
+    }
+
+    func syncAppointmentsBeforeChangingMode() async -> Bool {
+        guard businessActive, accountState == .connected, deletion?.isFenced != true,
+              let runtime else { return true }
+        return await runtime.syncPendingAppointments()
     }
 
     func continueLocally() async {
@@ -367,7 +415,7 @@ final class BackupSyncModel {
                       self.session?.accountID == account, self.runtime?.workspaceID == workspace else { return }
                 // Rejoining can miss broadcasts; fetch the authorized cursor
                 // regardless of the payload or advertised revision.
-                if status == .subscribed { self.runtime?.requestSync() }
+                if status == .subscribed { self.runtime?.scheduleSync() }
             }
         }
         do {
@@ -375,7 +423,7 @@ final class BackupSyncModel {
             for await _ in events {
                 try Task.checkCancellation()
                 guard session?.accountID == account, runtime.workspaceID == workspace else { break }
-                runtime.requestSync()
+                runtime.scheduleSync()
             }
         } catch {
             // Realtime is a hint, not durability. Foreground/reconnect/retry

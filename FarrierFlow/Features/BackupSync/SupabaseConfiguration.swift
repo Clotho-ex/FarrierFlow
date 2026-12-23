@@ -15,9 +15,10 @@ nonisolated struct SupabaseConfiguration: Sendable {
                                   environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         if infoDictionary["SUPABASE_CLOUD_DELETION_ENABLED"] as? Bool == true { return true }
         #if DEBUG
-        // Acceptance testing must not enable deletion for another project or Release.
+        // Development builds can opt in only on the Development project.
         return url.host == "xufledziawaapvrifbfv.supabase.co" &&
-            environment["FARRIERFLOW_DEV_CLOUD_DELETION_TEST"] == "1"
+            (infoDictionary["SUPABASE_DEV_CLOUD_DELETION_ENABLED"] as? Bool == true ||
+                environment["FARRIERFLOW_DEV_CLOUD_DELETION_TEST"] == "1")
         #else
         return false
         #endif

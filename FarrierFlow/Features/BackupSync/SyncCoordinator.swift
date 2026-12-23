@@ -124,23 +124,30 @@ final class SyncCoordinator {
     }
 
     private func pull(workspaceID: UUID, epoch: UUID) async throws {
-        var hasMore = true
-        while hasMore {
+        guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
+        var cursor = journal.cursor
+        var transactions: [SyncRemoteTransaction] = []
+        var page: SyncPullPage
+        repeat {
             try check(epoch)
-            guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
-            guard journal.deferredRemote == nil else { throw SyncJournalError.unresolvedConflicts }
-            let page = try await transport.pull(workspaceID: workspaceID, cursor: journal.cursor,
+            page = try await transport.pull(workspaceID: workspaceID, cursor: cursor,
                 protocolVersion: .appointmentTimeZones)
             try check(epoch)
-            for transaction in page.transactions {
-                try check(epoch)
-                if try store.receive(transaction) { didRestoreBusinessProfile = true }
+            guard page.workspaceID == workspaceID,
+                  page.cursor == (page.transactions.last?.revision ?? cursor),
+                  !page.hasMore || page.cursor > cursor else {
+                throw SyncTransportError.invalidResponse
             }
-            try store.update {
-                $0.invoicingGeneration = page.invoicingGeneration
-                $0.invoicingDeviceID = page.invoicingDeviceID
-            }
-            hasMore = page.hasMore
+            transactions.append(contentsOf: page.transactions)
+            cursor = page.cursor
+        } while page.hasMore
+
+        // Review or restore the complete fetched graph. An older commit can
+        // temporarily conflict with dependencies that a later commit repairs.
+        if try store.receive(transactions) { didRestoreBusinessProfile = true }
+        try store.update {
+            $0.invoicingGeneration = page.invoicingGeneration
+            $0.invoicingDeviceID = page.invoicingDeviceID
         }
     }
 

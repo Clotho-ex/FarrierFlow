@@ -31,6 +31,10 @@ final class CloudAccountSession {
         preferences.bool(forKey: localOnlyPreference)
     }
 
+    static func hasEnabledBackup(in preferences: UserDefaults) -> Bool {
+        (preferences.object(forKey: localOnlyPreference) as? Bool) == false
+    }
+
     static func chooseLocalOnly(in preferences: UserDefaults) {
         preferences.set(true, forKey: localOnlyPreference)
     }

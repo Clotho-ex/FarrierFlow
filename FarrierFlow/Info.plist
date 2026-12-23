@@ -14,6 +14,10 @@
 #else
 	<false/>
 #endif
+#if FARRIERFLOW_DEV_CLOUD_DELETION_ENABLED
+	<key>SUPABASE_DEV_CLOUD_DELETION_ENABLED</key>
+	<true/>
+#endif
 	<key>PostHogHost</key>
 	<string>$(POSTHOG_HOST)</string>
 	<key>PostHogProjectToken</key>

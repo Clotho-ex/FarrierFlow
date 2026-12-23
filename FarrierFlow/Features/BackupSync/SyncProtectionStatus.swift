@@ -1,9 +1,16 @@
 import Foundation
 
+nonisolated struct BackupRecordCount: Equatable, Sendable {
+    var total = 0
+    var protected = 0
+}
+
 nonisolated struct SyncProtectionStatus: Equatable, Sendable {
     let recordCount: Int
     let protectedRecordCount: Int
+    let recordCounts: [SyncRecordKind: BackupRecordCount]
     let pendingRecordCount: Int
+    let hasPendingAppointmentChanges: Bool
     let photoCount: Int
     let protectedPhotoCount: Int
     let pendingPhotoDeletionCount: Int
@@ -19,10 +26,22 @@ nonisolated struct SyncProtectionStatus: Equatable, Sendable {
         let local = try SyncJournal.index(current)
         let baseline = try SyncJournal.index(journal?.baseline ?? [])
         var pending = Set(local.keys).union(baseline.keys).filter { local[$0] != baseline[$0] }
-        if let batch = journal?.pending {
-            pending.formUnion(batch.mutations.filter { $0.record != baseline[$0.id] }.map(\.id))
+        let pendingMutations = journal?.pending?.mutations.filter { $0.record != baseline[$0.id] } ?? []
+        pending.formUnion(pendingMutations.map(\.id))
+        let appointmentKinds: Set<SyncRecordKind> = [.appointment, .appointmentHorse]
+        let hasPendingAppointmentChanges = pending.contains { id in
+            guard let kind = (local[id] ?? baseline[id])?.kind else { return false }
+            return appointmentKinds.contains(kind)
+        } || pendingMutations.contains { appointmentKinds.contains($0.kind) }
+        var protectedRecords = 0
+        var recordCounts: [SyncRecordKind: BackupRecordCount] = [:]
+        for record in current {
+            recordCounts[record.kind, default: BackupRecordCount()].total += 1
+            if baseline[record.id] == record {
+                protectedRecords += 1
+                recordCounts[record.kind, default: BackupRecordCount()].protected += 1
+            }
         }
-        let protectedRecords = current.filter { baseline[$0.id] == $0 }.count
         let photos = current.filter { $0.kind == .photograph }
         var receipts: [UUID: SyncPhotoManifestEntry] = [:]
         for receipt in journal?.verifiedPhotoReceipts ?? [] {
@@ -44,8 +63,8 @@ nonisolated struct SyncProtectionStatus: Equatable, Sendable {
         let activeProtected = journal?.lastSuccessfulSync != nil && journal?.pending == nil &&
             pending.isEmpty && protectedPhotos == photos.count && deletions == 0 && conflicts == 0
         return Self(
-            recordCount: current.count, protectedRecordCount: protectedRecords,
-            pendingRecordCount: pending.count, photoCount: photos.count,
+            recordCount: current.count, protectedRecordCount: protectedRecords, recordCounts: recordCounts,
+            pendingRecordCount: pending.count, hasPendingAppointmentChanges: hasPendingAppointmentChanges, photoCount: photos.count,
             protectedPhotoCount: protectedPhotos, pendingPhotoDeletionCount: deletions,
             conflictCount: conflicts, localOnlyInvoiceCount: historyCount, pendingBillingHoldCount: pendingHolds,
             lastRecordSync: journal?.lastSuccessfulSync,

@@ -36,8 +36,8 @@ struct SyncConflictModelTests {
         #expect(try store.stage() == nil)
     }
 
-    @Test
-    func dependencyDeferralWithoutSameRecordConflictCanBeReviewedAfterLocalRepair() throws {
+    @Test(arguments: [SyncConflictChoice.keepIPhone, .useCloud])
+    func deferredHorseMoveShowsBothLocationsAndCanKeepThePhoneAppointment(choice: SyncConflictChoice) throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
         let client = Client(name: "Client"), barnA = Barn(name: "Barn A"), barnB = Barn(name: "Barn B")
@@ -74,6 +74,21 @@ struct SyncConflictModelTests {
         try model.load(accountID: account)
         #expect(!model.needsInvoiceRecovery)
         #expect(model.conflicts.map(\.id) == [horseID])
+        let conflict = try #require(model.conflicts.first)
+        #expect(model.changedFields(in: conflict) == ["currentBarn"])
+        #expect(model.value(in: conflict, field: "currentBarn", cloud: false, locale: .current) == "Barn A")
+        #expect(model.value(in: conflict, field: "currentBarn", cloud: true, locale: .current) == "Barn B")
+        if choice == .keepIPhone {
+            try model.resolve([horseID: .keepIPhone], accountID: account)
+            #expect(try SyncGraphCodec.capture(in: ModelContext(container)) == before)
+            #expect(try store.journal()?.deferredRemote == nil)
+            #expect(try store.journal()?.cursor == 2)
+            let next = try #require(try store.stage())
+            #expect(next.mutations.first(where: { $0.id == horseID })?.expectedRevision == 2)
+            #expect(next.mutations.first(where: { $0.id == horseID })?.record?.fields["currentBarn"] ==
+                .string(try #require(barnA.syncID).uuidString.lowercased()))
+            return
+        }
         #expect(throws: (any Error).self) { try model.resolve([horseID: .useCloud], accountID: account) }
         #expect(try store.journal()?.deferredRemote == move)
         #expect(try store.journal()?.cursor == 1)
@@ -86,6 +101,67 @@ struct SyncConflictModelTests {
         #expect(try store.journal()?.cursor == 2)
         let next = try #require(try store.stage())
         #expect(next.mutations.count == 1 && next.mutations.first?.id == client.syncID)
+    }
+
+    @Test
+    func keepingIPhoneResolvesRelatedAppointmentAndLaterChangesInOneReview() throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let context = container.mainContext
+        let client = Client(name: "Client"), phoneBarn = Barn(name: "Phone Barn"), cloudBarn = Barn(name: "Cloud Barn")
+        context.insert(client)
+        context.insert(phoneBarn)
+        context.insert(cloudBarn)
+        let horse = ModelFixtures.makeHorse(client: client, barn: phoneBarn)
+        context.insert(horse)
+        client.horses.append(horse)
+        phoneBarn.horses.append(horse)
+        let appointment = ModelFixtures.makeAppointment(barn: phoneBarn, horses: [horse], in: context)
+        try DomainGraphValidator.save(context)
+
+        let account = UUID(), workspace = UUID(), store = SyncJournalStore(container: container)
+        try store.bind(accountID: account, workspaceID: workspace, deviceID: UUID())
+        let initial = try #require(try store.stage())
+        try store.acknowledge(operationID: initial.operationID, revision: 1)
+        try store.receive(.init(workspaceID: workspace, revision: 1, mutations: initial.mutations))
+        let baseline = try #require(try store.journal()?.baseline)
+        let horseID = try #require(horse.syncID), appointmentID = try #require(appointment.syncID)
+        let barnID = try #require(cloudBarn.syncID), clientID = try #require(client.syncID)
+        var horseFields = try #require(baseline.first { $0.id == horseID }).fields
+        var appointmentFields = try #require(baseline.first { $0.id == appointmentID }).fields
+        horseFields["currentBarn"] = .string(barnID.uuidString.lowercased())
+        horseFields["safetyNotes"] = .string("Cloud safety note")
+        appointmentFields["barn"] = .string(barnID.uuidString.lowercased())
+        appointmentFields["notes"] = .string("Cloud arrival note")
+        horse.safetyNotes = "Phone safety note"
+        try DomainGraphValidator.save(context)
+        let move = SyncRemoteTransaction(workspaceID: workspace, revision: 2, mutations: [
+            .init(id: horseID, kind: .horse, expectedRevision: 1,
+                  record: .init(id: horseID, kind: .horse, fields: horseFields)),
+            .init(id: appointmentID, kind: .appointment, expectedRevision: 1,
+                  record: .init(id: appointmentID, kind: .appointment, fields: appointmentFields)),
+        ])
+        var clientFields = try #require(baseline.first { $0.id == clientID }).fields
+        clientFields["notes"] = .string("Independent cloud note")
+        let later = SyncRemoteTransaction(workspaceID: workspace, revision: 3, mutations: [
+            .init(id: clientID, kind: .client, expectedRevision: 1,
+                  record: .init(id: clientID, kind: .client, fields: clientFields)),
+        ])
+        #expect(throws: SyncJournalError.unresolvedConflicts) { try store.receive([move, later]) }
+        #expect(try store.journal()?.deferredTransactions == [move, later])
+        let model = SyncConflictModel(container: container)
+        try model.load(accountID: account)
+        #expect(model.conflicts.map(\.id) == [horseID])
+        try model.resolve([horseID: .keepIPhone], accountID: account)
+        #expect(try store.journal()?.cursor == 3)
+        #expect(try store.journal()?.deferredTransactions.isEmpty == true)
+        #expect(appointment.barn?.syncID == phoneBarn.syncID)
+        #expect(horse.currentBarn?.syncID == phoneBarn.syncID)
+        #expect(horse.safetyNotes == "Phone safety note")
+        #expect(appointment.notes == "Cloud arrival note")
+        #expect(client.notes == "Independent cloud note")
+        let batch = try #require(try store.stage())
+        #expect(Set(batch.mutations.map(\.id)) == [horseID, appointmentID])
+        #expect(batch.mutations.allSatisfy { $0.record != nil && $0.expectedRevision == 2 })
     }
 
     @Test
@@ -148,6 +224,21 @@ struct SyncConflictModelTests {
         try model.resolve([fixture.id: .keepIPhone], accountID: fixture.account)
         let current = try SyncGraphCodec.capture(in: ModelContext(fixture.container))
         #expect(current.first { $0.id == fixture.id }?.fields["name"] == (deleted ? nil : .string("Latest saved edit")))
+    }
+
+    @Test
+    func alreadyMatchingCopiesCanAcknowledgeTheConflictWithoutAChoice() throws {
+        let fixture = try makeFixture()
+        fixture.client.name = "Cloud name"
+        try fixture.container.mainContext.save()
+        let model = SyncConflictModel(container: fixture.container)
+        try model.load(accountID: fixture.account)
+        #expect(model.conflicts.isEmpty)
+        #expect(model.hasPendingReview)
+        try model.resolve([:], accountID: fixture.account)
+        #expect(!model.hasPendingReview)
+        #expect(try fixture.store.journal()?.conflicts.isEmpty == true)
+        #expect(try fixture.store.stage() == nil)
     }
 
     @Test

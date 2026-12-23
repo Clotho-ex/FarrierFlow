@@ -23,6 +23,7 @@ final class SyncConflictModel {
     private(set) var confirmedRejection: SyncConfirmedRejection?
     private(set) var relatedChanges: [SyncConflict] = []
     private(set) var needsInvoiceRecovery = false
+    private(set) var hasPendingReview = false
 
     init(container: ModelContainer) {
         self.container = container
@@ -37,12 +38,15 @@ final class SyncConflictModel {
         reviewedJournal = journal
         deferredRemote = journal.deferredRemote
         confirmedRejection = journal.confirmedRejection
+        hasPendingReview = !journal.conflicts.isEmpty || deferredRemote != nil
         needsInvoiceRecovery = confirmedRejection != nil
         var tentative = journal
-        var localChoices = current
-        if let transaction = deferredRemote {
-            let merged = try tentative.receive(transaction, current: current)
-            localChoices = merged
+        var comparisonGraph = current
+        var dependencyChoices: [SyncConflict] = []
+        relatedChanges = []
+        if !journal.deferredTransactions.isEmpty {
+            let merged = try tentative.receive(journal.deferredTransactions, current: current)
+            comparisonGraph = merged
             let graph = try SyncJournal.index(current)
             if let localProfile = current.first(where: { $0.kind == .businessProfile }),
                let cloudProfile = tentative.baseline.first(where: { $0.kind == .businessProfile }),
@@ -52,24 +56,36 @@ final class SyncConflictModel {
                 return number
             }
             if Set(numbers).count != numbers.count { needsInvoiceRecovery = true }
-            conflicts = tentative.conflicts
-            if conflicts.isEmpty && !needsInvoiceRecovery {
-                // A change can conflict with a newly created related record
-                // without a same-UUID field conflict (for example a horse move
-                // versus an offline appointment). Review the transaction's
-                // changed records instead of misrouting it to invoice recovery.
-                conflicts = transaction.mutations.filter { graph[$0.id] != $0.record }
-                    .map { .init(id: $0.id, kind: $0.kind, local: graph[$0.id], remote: $0.record) }
+            let cloud = try SyncJournal.index(tentative.baseline)
+            var changedKinds: [UUID: SyncRecordKind] = [:]
+            for transaction in journal.deferredTransactions {
+                for mutation in transaction.mutations {
+                    if transaction.revision > (journal.revisions[mutation.id] ?? 0) {
+                        changedKinds[mutation.id] = mutation.kind
+                    }
+                }
             }
-            relatedChanges = transaction.mutations.filter { mutation in
-                !conflicts.contains(where: { $0.id == mutation.id }) && graph[mutation.id] != mutation.record
-            }.map { .init(id: $0.id, kind: $0.kind, local: graph[$0.id], remote: $0.record) }
-        } else { relatedChanges = []; conflicts = tentative.conflicts }
-        let localByID = try SyncJournal.index(localChoices)
-        conflicts = conflicts.map {
-            SyncConflict(id: $0.id, kind: $0.kind, local: localByID[$0.id], remote: $0.remote,
-                         unresolvedFields: $0.unresolvedFields)
+            let changedRecords = changedKinds.keys.sorted { $0.uuidString < $1.uuidString }.compactMap { id -> SyncConflict? in
+                guard let kind = changedKinds[id], graph[id] != cloud[id] else { return nil }
+                return .init(id: id, kind: kind, local: graph[id], remote: cloud[id])
+            }
+            if tentative.conflicts.isEmpty && !needsInvoiceRecovery {
+                // The tentative merge can contain a cloud move that breaks a
+                // phone-only appointment. Compare against the saved phone graph.
+                dependencyChoices = changedRecords
+            } else {
+                let conflictedIDs = Set(tentative.conflicts.map(\.id))
+                relatedChanges = changedRecords.filter { !conflictedIDs.contains($0.id) }
+            }
         }
+        let candidateByID = try SyncJournal.index(comparisonGraph)
+        let conflictingEdits = tentative.conflicts.compactMap { conflict -> SyncConflict? in
+            let local = candidateByID[conflict.id]
+            guard local != conflict.remote else { return nil }
+            return .init(id: conflict.id, kind: conflict.kind, local: local, remote: conflict.remote,
+                         unresolvedFields: conflict.unresolvedFields)
+        }
+        conflicts = conflictingEdits + dependencyChoices
         reviewedCloudGraph = tentative.baseline
     }
 
@@ -83,15 +99,12 @@ final class SyncConflictModel {
             throw SyncConflictResolutionError.changedSinceReview
         }
         guard !needsInvoiceRecovery else { throw SyncJournalError.unresolvedConflicts }
-        let merged: [SyncRecord]
-        if let transaction = journal.deferredRemote {
-            merged = try journal.receive(transaction, current: current)
-        } else { merged = current }
+        guard Set(choices.keys) == Set(conflicts.map(\.id)) else {
+            throw SyncConflictResolutionError.incompleteChoices
+        }
+        let merged = try journal.receive(journal.deferredTransactions, current: current)
         let resolved: [SyncRecord]
         if journal.conflicts.isEmpty && deferredRemote != nil {
-            guard Set(choices.keys) == Set(conflicts.map(\.id)) else {
-                throw SyncConflictResolutionError.incompleteChoices
-            }
             var records = try SyncJournal.index(merged)
             for conflict in conflicts {
                 if choices[conflict.id] == .useCloud { records[conflict.id] = conflict.remote }
@@ -101,15 +114,65 @@ final class SyncConflictModel {
                 }
             }
             resolved = records.values.sorted { $0.id.uuidString < $1.id.uuidString }
-        } else { resolved = try journal.resolveConflicts(choices, current: merged) }
+        } else {
+            // Identical records require no user choice, but the journal must
+            // still acknowledge those conflict entries when the review is applied.
+            let journalChoices = journal.conflicts.reduce(into: choices) { decisions, conflict in
+                if decisions[conflict.id] == nil { decisions[conflict.id] = .useCloud }
+            }
+            resolved = try journal.resolveConflicts(journalChoices, current: merged)
+        }
         // Graph validation and journal save are one transaction. A dependency
         // conflict cannot clear the review queue while leaving a broken graph.
-        try SyncGraphCodec.apply(resolved, in: container.mainContext, journal: journal)
-        reviewedGraph = resolved
+        let applied: [SyncRecord]
+        do {
+            try SyncGraphCodec.apply(resolved, in: container.mainContext, journal: journal)
+            applied = resolved
+        } catch DomainGraphViolation.horseOutsideAppointmentBarn {
+            let connected = try keepingPhoneLocations(in: resolved, current: current, choices: choices)
+            guard connected != resolved else { throw DomainGraphViolation.horseOutsideAppointmentBarn }
+            try SyncGraphCodec.apply(connected, in: container.mainContext, journal: journal)
+            applied = connected
+        }
+        reviewedGraph = applied
         self.reviewedJournal = journal
         conflicts = journal.conflicts
         deferredRemote = journal.deferredRemote
+        hasPendingReview = !conflicts.isEmpty || deferredRemote != nil
         relatedChanges = []
+    }
+
+    private func keepingPhoneLocations(in proposed: [SyncRecord], current: [SyncRecord],
+                                       choices: [UUID: SyncConflictChoice]) throws -> [SyncRecord] {
+        let saved = try SyncJournal.index(current)
+        let incoming = try SyncJournal.index(proposed)
+        var updated = incoming
+        // A horse and its appointment can have changes in the same cloud batch.
+        // Keep their saved locations together without undoing unrelated edits or
+        // removing an appointment that only exists in the cloud.
+        for membership in proposed where membership.kind == .appointmentHorse {
+            guard let phoneMembership = saved[membership.id],
+                  membership.fields["appointment"] == phoneMembership.fields["appointment"],
+                  membership.fields["horse"] == phoneMembership.fields["horse"],
+                  case .string(let appointmentKey) = membership.fields["appointment"],
+                  case .string(let horseKey) = membership.fields["horse"],
+                  let appointmentID = UUID(uuidString: appointmentKey), let horseID = UUID(uuidString: horseKey),
+                  [membership.id, appointmentID, horseID].contains(where: { choices[$0] == .keepIPhone }),
+                  let appointment = incoming[appointmentID], let horse = incoming[horseID],
+                  appointment.fields["barn"] != horse.fields["currentBarn"],
+                  let location = saved[appointmentID]?.fields["barn"],
+                  location == saved[horseID]?.fields["currentBarn"],
+                  case .string(let barnKey) = location, let barnID = UUID(uuidString: barnKey),
+                  incoming[barnID]?.kind == .barn,
+                  choices[appointmentID] != .useCloud || appointment.fields["barn"] == location,
+                  choices[horseID] != .useCloud || horse.fields["currentBarn"] == location else { continue }
+            for (record, field) in [(appointment, "barn"), (horse, "currentBarn")] {
+                var fields = record.fields
+                fields[field] = location
+                updated[record.id] = .init(id: record.id, kind: record.kind, fields: fields)
+            }
+        }
+        return updated.values.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     func changedFields(in conflict: SyncConflict) -> [String] {
@@ -120,8 +183,11 @@ final class SyncConflictModel {
 
     func identity(in conflict: SyncConflict, locale: Locale) -> String {
         guard let record = conflict.local ?? conflict.remote else { return conflict.id.uuidString }
-        return SyncConflictPresentation.identity(record,
-            graph: conflict.local == nil ? reviewedCloudGraph : reviewedGraph, locale: locale)
+        let (source, other) = conflict.local == nil
+            ? (reviewedCloudGraph, reviewedGraph) : (reviewedGraph, reviewedCloudGraph)
+        let title = SyncConflictPresentation.identity(record, graph: source, locale: locale)
+        if title != record.id.uuidString { return title }
+        return SyncConflictPresentation.identity(record, graph: other, locale: locale)
     }
 
     func value(in conflict: SyncConflict, field: String, cloud: Bool, locale: Locale) -> String {

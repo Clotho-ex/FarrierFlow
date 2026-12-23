@@ -16,6 +16,66 @@ struct BackupSyncModelTests {
     }
 
     @Test
+    func freshInstallIgnoresRetainedCredentialsUntilAppleSignInIsChosen() async throws {
+        let auth = SurfaceAuthentication()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let container = try ModelContainerFactory.inMemoryTest()
+        let store = SyncJournalStore(container: container)
+        let session = CloudAccountSession(authentication: auth, preferences: preferences, connected: { _ in
+            container.mainContext.insert(Client(name: "Client from the backup"))
+            try container.mainContext.save()
+        }, stopped: {})
+        let model = BackupSyncModel(session: session, preferences: preferences, journalStore: store)
+
+        await model.restore()
+        await model.retry()
+        await model.connectionBecameAvailable()
+
+        #expect(await auth.restoreCount == 0)
+        #expect(model.accountState == .localOnly)
+        #expect(model.shouldOfferInvitation)
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<Client>()) == 0)
+
+        _ = try #require(model.prepareAppleSignIn())
+        await model.completeAppleSignIn(identityToken: Data("native-token".utf8))
+
+        #expect(await auth.exchangeCount == 1)
+        #expect(model.accountState == .connected)
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<Client>()) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func establishedBackupResumesEvenIfEitherThePreferenceOrBindingIsMissing(isBound: Bool) async throws {
+        let auth = SurfaceAuthentication()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let container = try ModelContainerFactory.inMemoryTest()
+        let store = SyncJournalStore(container: container)
+        func makeModel() -> BackupSyncModel {
+            BackupSyncModel(session: CloudAccountSession(authentication: auth, preferences: preferences,
+                connected: { _ in }, stopped: {}), preferences: preferences, journalStore: store)
+        }
+        if isBound {
+            try store.bind(accountID: auth.id, workspaceID: UUID(), deviceID: UUID())
+        } else {
+            let started = makeModel()
+            _ = try #require(started.prepareAppleSignIn())
+            await started.completeAppleSignIn(identityToken: Data("native-token".utf8))
+            #expect(try store.journal() == nil)
+        }
+
+        let reopened = makeModel()
+        await reopened.restore()
+
+        #expect(await auth.restoreCount == 1)
+        #expect(reopened.session?.accountID == auth.id)
+        #expect(reopened.accountState == .connected)
+    }
+
+    @Test
     func nativeChallengeIsConsumedOnceAndNeverAcceptsAnUnsolicitedToken() async throws {
         let auth = SurfaceAuthentication()
         let name = UUID().uuidString
@@ -47,6 +107,28 @@ struct BackupSyncModelTests {
         #expect(!model.isBusy)
         #expect(model.alert == nil)
         #expect(await auth.exchangeCount == 0)
+    }
+
+    @Test
+    func failedNativeSignInClearsProgressAndAllowsRetry() async throws {
+        let auth = SurfaceAuthentication()
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let session = CloudAccountSession(authentication: auth, preferences: preferences,
+            connected: { _ in }, stopped: {})
+        let model = BackupSyncModel(session: session)
+
+        _ = try #require(model.prepareAppleSignIn())
+        #expect(model.isBusy)
+        model.nativeSignInFailed()
+        #expect(!model.isBusy)
+        #expect(model.alert != nil)
+        #expect(await auth.exchangeCount == 0)
+
+        _ = try #require(model.prepareAppleSignIn())
+        #expect(model.alert == nil)
+        model.cancelAppleSignIn()
     }
 
     @Test

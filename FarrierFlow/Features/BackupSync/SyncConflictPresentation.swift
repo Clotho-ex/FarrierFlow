@@ -42,6 +42,15 @@ nonisolated enum SyncConflictPresentation {
             return [invoice, text("clientNameSnapshot")].compactMap { $0 }.joined(separator: " · ")
         }
         if let name = text("horseNameSnapshot") ?? text("serviceNameSnapshot") { return name }
+        if record.kind == .appointmentHorse,
+           let appointment = relatedRecord("appointment", record: record, graph: graph),
+           appointment.kind == .appointment {
+            let booking = identity(appointment, graph: graph, locale: locale)
+            if booking != appointment.id.uuidString {
+                let horse = relatedName("horse", record: record, graph: graph)
+                return [horse, booking].compactMap { $0 }.joined(separator: " · ")
+            }
+        }
         if let horse = relatedName("horse", record: record, graph: graph) { return horse }
         let dateKey = record.kind == .appointment ? "startDate" : "startedAt"
         if let rawDate = text(dateKey), let seconds = Double(rawDate), seconds.isFinite, abs(seconds) <= 1e12 {
@@ -55,10 +64,14 @@ nonisolated enum SyncConflictPresentation {
     }
 
     private static func relatedName(_ key: String, record: SyncRecord, graph: [SyncRecord]) -> String? {
-        guard case .string(let rawID) = record.fields[key], let id = UUID(uuidString: rawID),
-              let related = graph.first(where: { $0.id == id }),
+        guard let related = relatedRecord(key, record: record, graph: graph),
               case .string(let name) = related.fields["name"], !name.isEmpty else { return nil }
         return name
+    }
+
+    private static func relatedRecord(_ key: String, record: SyncRecord, graph: [SyncRecord]) -> SyncRecord? {
+        guard case .string(let rawID) = record.fields[key], let id = UUID(uuidString: rawID) else { return nil }
+        return graph.first { $0.id == id }
     }
 
     static func value(_ value: SyncValue?, key: String, record: SyncRecord?, graph: [SyncRecord], locale: Locale) -> String {

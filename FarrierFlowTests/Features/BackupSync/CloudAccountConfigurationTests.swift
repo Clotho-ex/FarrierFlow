@@ -91,6 +91,22 @@ struct CloudAccountConfigurationTests {
         #endif
     }
 
+    @Test
+    func configuredDevelopmentBuildOffersDeletionOnlyOnDevelopment() throws {
+        let flag = ["SUPABASE_DEV_CLOUD_DELETION_ENABLED": true]
+        let development = try developmentConfiguration()
+        #if DEBUG
+        #expect(development.cloudDeletionIsAvailable(infoDictionary: flag, environment: [:]))
+        #else
+        #expect(!development.cloudDeletionIsAvailable(infoDictionary: flag, environment: [:]))
+        #endif
+        let other = try SupabaseConfiguration(infoDictionary: [
+            "SUPABASE_URL": "https://anotherproject.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY": development.publishableKey,
+        ])
+        #expect(!other.cloudDeletionIsAvailable(infoDictionary: flag, environment: [:]))
+    }
+
     @Test(arguments: ["", "0", "true", "yes"])
     func devDeletionOverrideRequiresExactOptIn(_ value: String) throws {
         let configuration = try developmentConfiguration()

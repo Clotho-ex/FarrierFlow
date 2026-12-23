@@ -64,7 +64,7 @@ nonisolated struct SyncJournal: Codable, Equatable, Sendable {
         conflicts = conflicts.filter { !resolvingConflictIDs.contains($0.id) }.map {
             SyncConflict(id: $0.id, kind: $0.kind, local: local[$0.id], remote: remote[$0.id])
         }
-        deferredRemote = nil
+        deferRemote([])
         confirmedRejection = nil
     }
     var invoicingGeneration: Int64 = 0
@@ -73,6 +73,16 @@ nonisolated struct SyncJournal: Codable, Equatable, Sendable {
     var lastSuccessfulSync: Date?
     private(set) var conflicts: [SyncConflict] = []
     var deferredRemote: SyncRemoteTransaction?
+    private var deferredRemoteContinuation: [SyncRemoteTransaction]?
+    var deferredTransactions: [SyncRemoteTransaction] {
+        guard let deferredRemote else { return [] }
+        return [deferredRemote] + (deferredRemoteContinuation ?? [])
+    }
+
+    mutating func deferRemote(_ transactions: [SyncRemoteTransaction]) {
+        deferredRemote = transactions.first
+        deferredRemoteContinuation = transactions.count > 1 ? Array(transactions.dropFirst()) : nil
+    }
     private(set) var photoReceipts: [SyncPhotoManifestEntry]?
     var verifiedPhotoReceipts: [SyncPhotoManifestEntry] { photoReceipts ?? [] }
     private var photoDeletions: [UUID]?
@@ -253,6 +263,14 @@ nonisolated struct SyncJournal: Codable, Equatable, Sendable {
     }
 
     mutating func receive(
+        _ transactions: [SyncRemoteTransaction], current: [SyncRecord]
+    ) throws -> [SyncRecord] {
+        try transactions.reduce(current) { graph, transaction in
+            try receive(transaction, current: graph)
+        }
+    }
+
+    mutating func receive(
         _ transaction: SyncRemoteTransaction, current: [SyncRecord]
     ) throws -> [SyncRecord] {
         guard transaction.workspaceID == workspaceID else {
@@ -325,7 +343,7 @@ nonisolated struct SyncJournal: Codable, Equatable, Sendable {
         }
         updated.baseline = baseline.values.sorted { $0.id.uuidString < $1.id.uuidString }
         updated.cursor = transaction.revision
-        updated.deferredRemote = nil
+        updated.deferRemote([])
         self = updated
         return local.values.sorted { $0.id.uuidString < $1.id.uuidString }
     }

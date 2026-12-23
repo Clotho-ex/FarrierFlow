@@ -7,6 +7,7 @@ final class BackupSyncUITests: XCTestCase {
             let app = openCloudFixture(state: "conflicts", dark: largeText, accessibility: largeText)
             let review = app.buttons["backup-sync-review"]
             XCTAssertTrue(review.waitForExistence(timeout: 5))
+            for _ in 0..<6 where !review.isHittable { app.swipeUp() }
             review.tap()
             XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 3))
             let customerNames = ["Casey Bennett", "Jordan Ellis", "Morgan Reed"]
@@ -20,11 +21,91 @@ final class BackupSyncUITests: XCTestCase {
                 app.swipeUp()
             }
             XCTAssertEqual(seen, Set(customerNames), "Every phone-only conflict must identify its customer")
-            let apply = app.buttons["Apply Reviewed Choices"]
+            XCTAssertFalse(app.buttons["Choose a Version"].exists)
+            let apply = app.buttons["backup-sync-apply-choices"]
             for _ in 0..<10 where !apply.exists { app.swipeUp() }
-            XCTAssertFalse(apply.isEnabled)
+            XCTAssertTrue(apply.exists && !apply.isEnabled)
             app.terminate()
         }
+    }
+
+    @MainActor
+    func testMultipleConflictsCanKeepIPhoneVersionsInOneReview() {
+        continueAfterFailure = false
+        let app = openCloudFixture(state: "conflicts")
+        defer { app.terminate() }
+        let review = app.buttons["backup-sync-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
+        let keep = app.buttons["backup-sync-keep-all-iphone"]
+        XCTAssertTrue(keep.isHittable)
+        keep.tap()
+        let confirmation = app.alerts["Apply These Choices?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Apply"].tap()
+        XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testConflictComparesLocationsAndKeepsExplicitChoiceAfterRejection() {
+        continueAfterFailure = false
+        let app = openCloudFixture(state: "appointment-conflict")
+        defer { app.terminate() }
+        let review = app.buttons["backup-sync-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.isHittable)
+        XCTAssertTrue(app.descendants(matching: .any)["backup-sync-status"].label.contains("Review Needed"))
+        XCTAssertGreaterThanOrEqual(review.frame.height, 44 - 0.001)
+        XCTAssertLessThan(review.frame.height, 52)
+        XCTAssertGreaterThanOrEqual(review.frame.width, app.frame.width - 96)
+        attachHistoryScreenshot(app, name: "Prominent Review Changes action")
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Review Horse"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Phone Test Barn")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Cloud Test Barn")).firstMatch.exists)
+
+        let phone = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "backup-sync-keep-iphone-")).firstMatch
+        let cloud = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "backup-sync-use-cloud-")).firstMatch
+        let apply = app.buttons["backup-sync-apply-choices"]
+        for _ in 0..<6 where !apply.exists { app.swipeUp() }
+        XCTAssertTrue(apply.exists && !apply.isEnabled)
+        XCTAssertTrue(phone.exists && !phone.isSelected)
+        XCTAssertTrue(cloud.exists && !cloud.isSelected)
+        XCTAssertFalse(app.buttons["Choose a Version"].exists)
+        attachHistoryScreenshot(app, name: "Conflict values and unselected version choices")
+
+        for _ in 0..<6 where !cloud.isHittable { app.swipeUp() }
+        cloud.tap()
+        XCTAssertTrue(cloud.isSelected)
+        XCTAssertFalse(phone.isSelected)
+        for _ in 0..<6 where !apply.isHittable { app.swipeUp() }
+        XCTAssertTrue(apply.isEnabled)
+        apply.tap()
+        let confirmation = app.alerts["Apply These Choices?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirmation.staticTexts["Applies the choices shown here. Existing invoice numbers stay the same."].exists)
+        confirmation.buttons["Cancel"].tap()
+        XCTAssertTrue(cloud.isSelected)
+        apply.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Apply"].tap()
+        let failure = app.alerts["Horse and Appointment Locations Differ"]
+        XCTAssertTrue(failure.waitForExistence(timeout: 5))
+        failure.buttons["OK"].tap()
+        XCTAssertTrue(cloud.isSelected)
+
+        for _ in 0..<6 where !phone.isHittable { app.swipeDown() }
+        phone.tap()
+        XCTAssertTrue(phone.isSelected)
+        XCTAssertFalse(cloud.isSelected)
+        for _ in 0..<6 where !apply.isHittable { app.swipeUp() }
+        apply.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Apply"].tap()
+        XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 5))
     }
     @MainActor
     func testBackupSettingsHierarchyIsCompactAndNative() {
@@ -34,6 +115,32 @@ final class BackupSyncUITests: XCTestCase {
     @MainActor
     func testBackupSettingsHierarchyRemainsReadableInDarkModeAtAccessibilityXXXL() {
         verifySettingsHierarchy(dark: true, accessibility: true)
+    }
+
+    @MainActor
+    func testBackupDetailsRevealProtectedCountsByCategoryAboveHelp() {
+        continueAfterFailure = false
+        let app = openCloudFixture(state: "appointment-conflict")
+        defer { app.terminate() }
+        let disclosure = app.buttons["backup-sync-protection-progress"]
+        let appointment = app.descendants(matching: .any)["backup-detail-appointment"].firstMatch
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        XCTAssertFalse(appointment.exists)
+        disclosure.tap()
+
+        let settings = app.collectionViews.firstMatch
+        for _ in 0..<6 {
+            if appointment.exists && appointment.isHittable { break }
+            settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+                .press(forDuration: 0.05, thenDragTo: settings.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)))
+        }
+        attachHistoryScreenshot(app, name: "Expanded backup breakdown and bottom Help")
+        XCTAssertTrue(appointment.exists && appointment.isHittable, app.debugDescription)
+        XCTAssertTrue(appointment.label.contains("Appointments"), appointment.label)
+        XCTAssertTrue("\(appointment.label) \(appointment.value as? String ?? "")".contains(" of "))
+        let help = app.descendants(matching: .any)["backup-sync-faq"].firstMatch
+        XCTAssertTrue(help.isHittable)
+        XCTAssertGreaterThan(help.frame.midY, app.frame.midY)
     }
 
     @MainActor
@@ -70,6 +177,11 @@ final class BackupSyncUITests: XCTestCase {
         // This connected-account fixture has no sync runtime or completed backup.
         XCTAssertTrue(status.label.contains("Waiting to Sync"), status.label)
         XCTAssertTrue(status.label.contains("No successful sync yet"), status.label)
+        let help = app.descendants(matching: .any)["backup-sync-faq"].firstMatch
+        if !accessibility {
+            XCTAssertTrue(help.isHittable)
+            XCTAssertGreaterThan(help.frame.midY, app.frame.midY)
+        }
         let retry = app.buttons["backup-sync-retry"]
         for _ in 0..<8 where !retry.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable)
@@ -101,6 +213,11 @@ final class BackupSyncUITests: XCTestCase {
         for _ in 0..<8 where !deletionHint.isHittable { app.swipeUp() }
         XCTAssertTrue(deletionHint.isHittable)
         attachHistoryScreenshot(app, name: "Account and danger zones \(dark ? "Dark XXXL" : "Light")")
+        if accessibility {
+            for _ in 0..<8 where !help.isHittable { app.swipeUp() }
+            XCTAssertTrue(help.isHittable, app.debugDescription)
+            attachHistoryScreenshot(app, name: "Scrollable Help at largest text")
+        }
     }
 
     @MainActor
@@ -196,15 +313,18 @@ final class BackupSyncUITests: XCTestCase {
         let save = app.buttons["invoice-recovery-continue"]
         for _ in 0..<10 where !save.isHittable || save.frame.maxY > app.frame.maxY - 44 { app.swipeUp() }
         XCTAssertTrue(save.exists && !save.isEnabled)
+        XCTAssertFalse(app.buttons["Choose a Version"].exists)
         for _ in 0..<8 where !app.buttons["Use Cloud Settings"].isHittable { app.swipeDown() }
-        app.buttons["Use Cloud Settings"].tap()
+        let cloudSettings = app.buttons["Use Cloud Settings"]
+        XCTAssertFalse(cloudSettings.isSelected)
+        cloudSettings.tap()
+        XCTAssertTrue(cloudSettings.isSelected)
         for _ in 0..<10 where !save.isHittable || save.frame.maxY > app.frame.maxY - 44 { app.swipeUp() }
         XCTAssertTrue(save.isEnabled)
         save.tap()
         let alert = app.alerts["Keep History & Continue"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
-            "Invoices stay on this iPhone only, with unchanged numbers and payments.")).firstMatch.exists)
+        XCTAssertTrue(alert.staticTexts["The listed invoices stay on this iPhone only, with their original numbers and payments."].exists)
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(cancel.isHittable)
         cancel.tap()
@@ -212,7 +332,7 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Review Invoice History"].exists)
         XCTAssertTrue(save.isEnabled)
         save.tap()
-        let confirm = alert.buttons["Keep History & Continue"]
+        let confirm = alert.buttons["Continue"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
@@ -241,7 +361,7 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
         XCTAssertTrue(delete.isEnabled)
         delete.tap()
-        let confirm = alert.buttons["Delete Cloud Account"]
+        let confirm = alert.buttons["Delete"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Delete Cloud Account"].waitForExistence(timeout: 3))
@@ -287,7 +407,7 @@ final class BackupSyncUITests: XCTestCase {
             guard delete.isHittable else { app.terminate(); return }
             delete.tap()
             let confirmation = app.alerts["Delete Cloud Account?"]
-            let confirm = confirmation.buttons["Delete Cloud Account"]
+            let confirm = confirmation.buttons["Delete"]
             XCTAssertTrue(confirmation.buttons["Cancel"].waitForExistence(timeout: 3))
             XCTAssertTrue(confirmation.buttons["Cancel"].isHittable)
             XCTAssertTrue(confirm.waitForExistence(timeout: 3))
@@ -465,6 +585,40 @@ final class BackupSyncUITests: XCTestCase {
     }
 
     @MainActor
+    func testSigningInProgressReplacesAppleButtonWithoutAddingARow() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "BackupSigningIn-\(UUID().uuidString)"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "app-store-showcase"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_CLOUD_STATE"] = "signing-in"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        app.openBusinessRoot()
+        let backup = app.buttons["backup-sync-open"]
+        for _ in 0..<12 where !backup.isHittable || backup.frame.maxY > app.frame.maxY - 60 {
+            app.swipeUp()
+        }
+        XCTAssertTrue(backup.isHittable)
+        backup.tap()
+
+        let apple = app.buttons["backup-sync-sign-in"]
+        let progress = app.descendants(matching: .any)["backup-sync-signing-in"].firstMatch
+        let continueLocally = app.buttons["backup-sync-continue-local"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertFalse(apple.exists && apple.isHittable && apple.isEnabled)
+        XCTAssertFalse(continueLocally.isEnabled)
+        XCTAssertEqual(progress.frame.midX, continueLocally.frame.midX, accuracy: 2)
+        XCTAssertEqual(progress.frame.height, 50, accuracy: 2)
+        XCTAssertLessThan(progress.frame.maxY, continueLocally.frame.minY)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Inline Backup & Sync sign-in progress"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testOptionalBackupIsReadableInDarkMode() {
         verifyAccountSurface(dark: true, accessibility: false)
     }
@@ -534,9 +688,12 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["backup-sync-unavailable"].exists)
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
-        let privacy = app.staticTexts["backup-sync-privacy"]
-        for _ in 0..<6 where !privacy.isHittable { app.swipeUp() }
-        XCTAssertTrue(privacy.isHittable)
+        let continueLocally = app.buttons["backup-sync-continue-local"]
+        for _ in 0..<6 where !continueLocally.isHittable { app.swipeUp() }
+        XCTAssertTrue(continueLocally.isHittable)
+        XCTAssertEqual(continueLocally.frame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertEqual(app.staticTexts["backup-sync-unavailable"].label, "Your records remain on this iPhone.")
+        XCTAssertFalse(app.staticTexts["Optional. Free for every user."].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Backup & Sync \(dark ? "Dark" : "Light") \(accessibility ? "XXXL" : "Default")"
         shot.lifetime = .keepAlways

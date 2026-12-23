@@ -7,7 +7,6 @@ private enum BackupSyncLayout {
     static let subtitleGap: CGFloat = 2
     static let rowGap: CGFloat = 8
     static let contentGap: CGFloat = 12
-    static let cardPadding: CGFloat = 16
     static let sectionGap: CGFloat = 28
     static let cardRadius: CGFloat = 20
     static let symbolSide: CGFloat = 24
@@ -39,7 +38,6 @@ struct BackupSyncSheet: View {
 
 struct BackupSyncView: View {
     @Environment(\.backupSync) private var model
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -52,6 +50,7 @@ struct BackupSyncView: View {
     @State private var historyUnavailable = false
     @State private var showsHistory = false
     @State private var showsReview = false
+    @State private var pushesReview = false
 
     var body: some View {
         Form {
@@ -66,30 +65,16 @@ struct BackupSyncView: View {
                             Text(BackupSyncCopy.benefits)
                                 .accessibilityIdentifier("backup-sync-benefits")
                         } else {
-                            Text("Backup & Sync unavailable").font(.headline)
+                            Label("Backup & Sync Unavailable", systemImage: "exclamationmark.circle")
+                                .font(.headline)
+                                .accessibilityAddTraits(.isHeader)
                             Text(BackupSyncCopy.unavailable)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("backup-sync-unavailable")
                         }
                         if let model, model.isAvailable {
-                            SignInWithAppleButton(.signIn) { request in
-                                model.prepareAppleSignIn()?.configure(request)
-                            } onCompletion: { result in
-                                switch result {
-                                case .success(let authorization):
-                                    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                                          let token = credential.identityToken else { model.nativeSignInFailed(); return }
-                                    Task { await model.completeAppleSignIn(identityToken: token) }
-                                case .failure(let error):
-                                    if let appleError = error as? ASAuthorizationError, appleError.code == .canceled {
-                                        model.cancelAppleSignIn()
-                                    } else { model.nativeSignInFailed() }
-                                }
-                            }
-                            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                            .backupSyncAppleAction()
-                            .disabled(!model.isAvailable || model.isBusy)
-                            .accessibilityIdentifier("backup-sync-sign-in")
-                            if model.isBusy { ProgressView(BackupSyncCopy.signingIn) }
+                            signInAction(for: model)
                             if let message = accountMessage(model.accountState) {
                                 BackupStatusPill(title: message, tone: .warning)
                             }
@@ -97,25 +82,21 @@ struct BackupSyncView: View {
                                 Button(BackupSyncCopy.signOut) { Task { await model.signOut() } }
                             }
                         }
-                        BackupSyncCardDivider()
                         Button {
                             Task { await model?.continueLocally(); dismiss() }
                         } label: {
-                            rowActionLabel(BackupSyncCopy.continueLocally, symbol: "iphone")
+                            Text(BackupSyncCopy.continueLocally)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .farrierFlowStandardPrimaryActionLabel()
                         }
-                        .tint(ColorTokens.brandActionText)
+                        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
                         .disabled(model?.isBusy == true)
                         .accessibilityIdentifier("backup-sync-continue-local")
                     }
-                    .backupSyncCard()
+                    .listRowBackground(ColorTokens.surface)
                 } header: {
                     zoneHeading(BackupSyncCopy.backupZone, identifier: "backup-sync-backup-heading")
-                } footer: {
-                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                        Text(BackupSyncCopy.optional)
-                        Text(BackupSyncCopy.privacy)
-                            .accessibilityIdentifier("backup-sync-privacy")
-                    }
                 }
             }
 
@@ -165,37 +146,20 @@ struct BackupSyncView: View {
                     }
                 }
             }
-            Section {
-                VStack(spacing: 0) {
-                    if let faqURL = URL(string: "https://farrierflow.vercel.app/support/#backup-sync") {
-                        Link(destination: faqURL) {
-                            helpLinkLabel(BackupSyncCopy.faq)
-                        }
-                        .accessibilityIdentifier("backup-sync-faq")
-                    }
-                    if URL(string: "https://farrierflow.vercel.app/support/#backup-sync") != nil,
-                       URL(string: "https://farrierflow.vercel.app/privacy/") != nil {
-                        Divider()
-                            .padding(.horizontal, BackupSyncLayout.contentGap)
-                    }
-                    if let privacyURL = URL(string: "https://farrierflow.vercel.app/privacy/") {
-                        Link(destination: privacyURL) {
-                            helpLinkLabel("Privacy Policy")
-                        }
-                    }
+            if dynamicTypeSize.isAccessibilitySize {
+                Section {
+                    helpLinks(inFooter: false)
+                } header: {
+                    zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
                 }
-                .padding(.vertical, BackupSyncLayout.subtitleGap * 2)
-                .background(
-                    ColorTokens.surface,
-                    in: RoundedRectangle(cornerRadius: BackupSyncLayout.cardRadius, style: .continuous)
-                )
-                .backupSyncCardRow()
-            } header: {
-                zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
+                .listRowBackground(ColorTokens.surface)
             }
         }
         .listSectionSpacing(.custom(BackupSyncLayout.sectionGap))
         .farrierFlowScrollBackground()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !dynamicTypeSize.isAccessibilitySize { helpFooter }
+        }
         .navigationTitle(BackupSyncCopy.title)
         .sheet(isPresented: $showsHistory) {
             InvoiceHistorySheet(container: context.container).dynamicTypeSize(dynamicTypeSize)
@@ -205,22 +169,19 @@ struct BackupSyncView: View {
         }
         .toolbarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
-        .navigationDestination(for: SyncReviewRoute.self) { route in
-            switch route {
-            case .review: SyncConflictReviewView(container: context.container)
-            case .invoiceRecovery: SyncInvoiceRecoveryView()
-            }
+        .navigationDestination(isPresented: $pushesReview) {
+            SyncConflictReviewView(container: context.container)
         }
         .alert(BackupSyncCopy.signOutQuestion, isPresented: $confirmsSignOut) {
                 Button(BackupSyncCopy.signOut, role: .destructive) { Task { await model?.signOut() } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.signOutExplanation) }
         .alert(BackupSyncCopy.takeOverInvoicing, isPresented: $confirmsInvoicingTakeover) {
-                Button(BackupSyncCopy.takeOverInvoicing, role: .destructive) { model?.runtime?.requestInvoicingTakeover() }
+                Button("Switch", role: .destructive) { model?.runtime?.requestInvoicingTakeover() }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.takeOverConfirmation) }
         .alert(BackupSyncCopy.deleteCloudQuestion, isPresented: $confirmsCloudDeletion) {
-                Button(BackupSyncCopy.deleteCloudAccount, role: .destructive) {
+                Button("Delete", role: .destructive) {
                     Task { if await model?.beginCloudDeletion() == true { authorizesCloudDeletion = true } }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -245,6 +206,27 @@ struct BackupSyncView: View {
             }
         }
         .onChange(of: model?.runtime?.recordsVersion) { refreshHistory() }
+    }
+
+    private func signInAction(for model: BackupSyncModel) -> some View {
+        FarrierFlowAppleSignInAction(
+            isBusy: model.isBusy,
+            signInID: "backup-sync-sign-in",
+            progressID: "backup-sync-signing-in"
+        ) { request in
+            model.prepareAppleSignIn()?.configure(request)
+        } onCompletion: { result in
+            switch result {
+            case .success(let authorization):
+                guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                      let token = credential.identityToken else { model.nativeSignInFailed(); return }
+                Task { await model.completeAppleSignIn(identityToken: token) }
+            case .failure(let error):
+                if let appleError = error as? ASAuthorizationError, appleError.code == .canceled {
+                    model.cancelAppleSignIn()
+                } else { model.nativeSignInFailed() }
+            }
+        }
     }
 
     private func refreshHistory() {
@@ -288,6 +270,35 @@ struct BackupSyncView: View {
         .contentShape(Rectangle())
     }
 
+    private var helpFooter: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
+                .padding(.horizontal, BackupSyncLayout.contentGap)
+            VStack(spacing: 0) {
+                helpLinks(inFooter: true)
+                    .padding(.horizontal, BackupSyncLayout.contentGap)
+            }
+            .background(ColorTokens.surface, in: .rect(cornerRadius: BackupSyncLayout.cardRadius))
+        }
+        .padding(.horizontal, SpacingTokens.standard)
+        .padding(.vertical, SpacingTokens.compact)
+        .background(ColorTokens.background)
+    }
+
+    @ViewBuilder
+    private func helpLinks(inFooter: Bool) -> some View {
+        let faqURL = URL(string: "https://farrierflow.vercel.app/support/#backup-sync")
+        let privacyURL = URL(string: "https://farrierflow.vercel.app/privacy/")
+        if let faqURL {
+            Link(destination: faqURL) { helpLinkLabel(BackupSyncCopy.faq) }
+                .accessibilityIdentifier("backup-sync-faq")
+        }
+        if inFooter, faqURL != nil, privacyURL != nil { Divider() }
+        if let privacyURL {
+            Link(destination: privacyURL) { helpLinkLabel("Privacy Policy") }
+        }
+    }
+
     private func helpLinkLabel(_ title: LocalizedStringResource) -> some View {
         HStack(spacing: BackupSyncLayout.rowGap) {
             Text(title)
@@ -301,7 +312,6 @@ struct BackupSyncView: View {
                 .accessibilityHidden(true)
         }
         .foregroundStyle(ColorTokens.brandActionText)
-        .padding(.horizontal, BackupSyncLayout.contentGap)
         .padding(.vertical, BackupSyncLayout.rowGap)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
@@ -321,8 +331,8 @@ struct BackupSyncView: View {
                         .disabled(!runtime.canTakeOverInvoicing || model.isBusy)
                         .accessibilityIdentifier("backup-sync-invoicing-takeover")
                     }
+                    BackupSyncCardDivider()
                 }
-                BackupSyncCardDivider()
                 Button(role: .destructive) { confirmsSignOut = true } label: {
                     borderedActionLabel(
                         BackupSyncCopy.signOut,
@@ -333,7 +343,7 @@ struct BackupSyncView: View {
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("backup-sync-sign-out")
             }
-            .backupSyncCard()
+            .listRowBackground(ColorTokens.surface)
         } header: {
             zoneHeading(BackupSyncCopy.accountZone, identifier: "backup-sync-account-heading")
         } footer: {
@@ -383,6 +393,7 @@ struct BackupSyncView: View {
         } footer: {
             Text(BackupSyncCopy.deletionLocalOnly)
         }
+        .listRowBackground(ColorTokens.surface)
     }
 
     private func deletionMessage(_ state: CloudDeletionRunState) -> LocalizedStringResource {
@@ -396,61 +407,34 @@ struct BackupSyncView: View {
     }
 
     private func protectionSection(_ model: BackupSyncModel) -> some View {
-        Section {
-            let state = model.runtime?.state ?? .pending
-            VStack(alignment: .leading, spacing: BackupSyncLayout.contentGap) {
-                BackupSummaryStatusRow(
-                    title: statusMessage(state),
-                    tone: statusTone(state),
-                    systemImage: statusSystemImage(state),
-                    lastSuccessfulSync: model.protectionStatus?.lastRecordSync,
-                    locale: locale
-                )
-                .accessibilityIdentifier("backup-sync-status")
-                BackupSyncCardDivider()
-                if let status = model.protectionStatus {
-                    VStack(alignment: .leading, spacing: BackupSyncLayout.contentGap) {
-                        if status.conflictCount > 0 {
-                            Group {
-                                if #available(iOS 26, *) {
-                                    NavigationLink(value: SyncReviewRoute.review) { Text(BackupSyncCopy.reviewTitle) }
-                                } else {
-                                    Button { showsReview = true } label: { Text(BackupSyncCopy.reviewTitle) }
-                                }
-                            }
-                            .accessibilityIdentifier("backup-sync-review")
-                        }
-                        if status.pendingBillingHoldCount > 0 {
-                            LabeledContent {
-                                BackupStatusPill(title: BackupSyncCopy.needsReview, tone: .warning)
-                            } label: {
-                                Text(BackupSyncCopy.pendingBillingHold)
-                                Text(status.pendingBillingHoldCount, format: .number)
-                                    .rollingStateText(value: status.pendingBillingHoldCount)
-                                    .foregroundStyle(ColorTokens.textSecondary)
-                            }
-                        }
-                        VStack(spacing: BackupSyncLayout.rowGap) {
-                            BackupProtectionProgressRow(
-                                title: BackupSyncCopy.records,
-                                completeValue: BackupSyncCopy.recordsBackedUp(status.protectedRecordCount, locale: locale),
-                                systemImage: "doc.text",
-                                protectedCount: status.protectedRecordCount,
-                                totalCount: status.recordCount,
-                                locale: locale
-                            )
-                            .accessibilityIdentifier("backup-sync-protection-progress")
-                            BackupProtectionProgressRow(
-                                title: BackupSyncCopy.photos,
-                                completeValue: BackupSyncCopy.photosBackedUp(status.protectedPhotoCount, locale: locale),
-                                systemImage: "photo.on.rectangle",
-                                protectedCount: status.protectedPhotoCount,
-                                totalCount: status.photoCount,
-                                locale: locale
-                            )
-                        }
+        let status = model.protectionStatus
+        let needsReview = (status?.conflictCount ?? 0) > 0
+        let state: BackupSyncRunState = needsReview ? .needsReview : (model.runtime?.state ?? .pending)
+        return Section {
+            BackupSummaryStatusRow(
+                title: statusMessage(state),
+                tone: statusTone(state),
+                systemImage: statusSystemImage(state),
+                lastSuccessfulSync: status?.lastRecordSync,
+                locale: locale
+            )
+            .accessibilityIdentifier("backup-sync-status")
+            if let status {
+                if status.pendingBillingHoldCount > 0 {
+                    LabeledContent {
+                        BackupStatusPill(title: BackupSyncCopy.needsReview, tone: .warning)
+                    } label: {
+                        Text(BackupSyncCopy.pendingBillingHold)
+                        Text(status.pendingBillingHoldCount, format: .number)
+                            .rollingStateText(value: status.pendingBillingHoldCount)
+                            .foregroundStyle(ColorTokens.textSecondary)
                     }
                 }
+                BackupProtectionDetails(status: status)
+            }
+            if needsReview {
+                reviewChangesAction
+            } else {
                 Button { Task { await model.retry() } } label: {
                     syncActionLabel(state)
                 }
@@ -458,13 +442,31 @@ struct BackupSyncView: View {
                 .disabled(model.runtime?.state == .syncingRecords || model.runtime?.state == .syncingPhotos)
                 .accessibilityIdentifier("backup-sync-retry")
             }
-            .backupSyncCard()
         } header: {
             zoneHeading(BackupSyncCopy.backupZone, identifier: "backup-sync-backup-heading")
         } footer: {
             Text(BackupSyncCopy.protectionExplanation)
                 .accessibilityIdentifier("backup-sync-protection-explanation")
         }
+        .listRowBackground(ColorTokens.surface)
+    }
+
+    private var reviewChangesAction: some View {
+        Button {
+            if #available(iOS 26, *) { pushesReview = true }
+            else { showsReview = true }
+        } label: {
+            reviewChangesLabel
+        }
+        .farrierFlowStandardPrimaryAction()
+        .accessibilityIdentifier("backup-sync-review")
+    }
+
+    private var reviewChangesLabel: some View {
+        Text(BackupSyncCopy.reviewTitle)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
     }
 
     private func syncActionLabel(_ state: BackupSyncRunState) -> some View {
@@ -495,7 +497,7 @@ struct BackupSyncView: View {
             Text(title)
                 .font(.body.weight(.semibold))
         }
-        .frame(maxWidth: .infinity)
+        .farrierFlowStandardPrimaryActionLabel()
     }
 
     private func statusSystemImage(_ state: BackupSyncRunState) -> String {
@@ -688,81 +690,60 @@ private struct BackupDeviceRow: View {
     }
 }
 
-private struct BackupProtectionProgressRow: View {
-    let title: LocalizedStringResource
-    let completeValue: LocalizedStringResource
-    let systemImage: String
-    let protectedCount: Int
-    let totalCount: Int
-    let locale: Locale
+private struct BackupProtectionDetails: View {
+    @Environment(\.locale) private var locale
+    let status: SyncProtectionStatus
 
-    private var isComplete: Bool {
-        totalCount == 0 || protectedCount >= totalCount
-    }
-
-    private var progress: Double {
-        guard totalCount > 0 else { return 1 }
-        return Double(min(max(protectedCount, 0), totalCount)) / Double(totalCount)
-    }
-
-    private var tone: StatusTone {
-        isComplete ? .success : .warning
-    }
+    private static let categories: [(kind: SyncRecordKind, title: LocalizedStringResource)] = [
+        (.businessProfile, "Business Profile"), (.client, "Clients"), (.horse, "Horses"),
+        (.barn, "Service Locations"), (.service, "Services"), (.appointment, "Appointments"),
+        (.visit, "Visits"), (.invoice, "Invoices"), (.payment, "Payments")
+    ]
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: BackupSyncLayout.rowGap) {
-                rowLabel
-                Spacer(minLength: BackupSyncLayout.contentGap)
-                protectionValue
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: BackupSyncLayout.contentGap) {
+                ForEach(Self.categories, id: \.kind) { category in
+                    if let count = status.recordCounts[category.kind], count.total > 0 {
+                        countRow(category.title, protected: count.protected, total: count.total)
+                            .accessibilityIdentifier("backup-detail-\(category.kind.rawValue)")
+                    }
+                }
+                if status.photoCount > 0 {
+                    countRow("Photos", protected: status.protectedPhotoCount, total: status.photoCount)
+                        .accessibilityIdentifier("backup-detail-photograph")
+                }
+                if status.recordCount == 0 && status.photoCount == 0 {
+                    Text("No business records on this iPhone yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
+                if status.pendingRecordCount > 0 || status.pendingPhotoDeletionCount > 0 {
+                    Text("Some changes are waiting to sync.")
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
             }
-            VStack(alignment: .leading, spacing: BackupSyncLayout.rowGap) {
-                rowLabel
-                protectionValue
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            .padding(.vertical, SpacingTokens.compact)
+        } label: {
+            Label("What’s Backed Up", systemImage: "tray.full")
+                .foregroundStyle(ColorTokens.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                .contentShape(.rect)
+                .accessibilityIdentifier("backup-sync-protection-progress")
         }
-        .accessibilityElement(children: .combine)
+        .tint(ColorTokens.brandActionText)
     }
 
-    private var rowLabel: some View {
-        HStack(spacing: BackupSyncLayout.rowGap) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(ColorTokens.textSecondary)
-                .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-        }
-    }
-
-    private var protectionValue: some View {
-        HStack(spacing: BackupSyncLayout.rowGap) {
-            Text(
-                isComplete
-                    ? completeValue
-                    : BackupSyncCopy.counts(protected: protectedCount, total: totalCount, locale: locale)
-            )
-                .rollingStateText(value: "\(isComplete)-\(protectedCount)-\(totalCount)")
-                .font(.subheadline)
+    private func countRow(_ title: LocalizedStringResource, protected: Int, total: Int) -> some View {
+        LabeledContent {
+            Text(BackupSyncCopy.counts(protected: protected, total: total, locale: locale))
                 .monospacedDigit()
-                .foregroundStyle(ColorTokens.textSecondary)
-                .multilineTextAlignment(.trailing)
-            if isComplete {
-                Image(systemName: "checkmark.circle")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(StatusTone.success.emphasis)
-                    .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                    .accessibilityHidden(true)
-            } else {
-                ProgressView(value: progress)
-                    .progressViewStyle(.circular)
-                    .tint(tone.emphasis)
-                    .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                    .accessibilityHidden(true)
-            }
+        } label: {
+            Text(title)
         }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -780,21 +761,6 @@ extension View {
         frame(maxWidth: .infinity)
             .frame(height: 50)
             .clipShape(.capsule)
-    }
-
-    fileprivate func backupSyncCard() -> some View {
-        padding(BackupSyncLayout.cardPadding)
-            .background(
-                ColorTokens.surface,
-                in: RoundedRectangle(cornerRadius: BackupSyncLayout.cardRadius, style: .continuous)
-            )
-            .backupSyncCardRow()
-    }
-
-    fileprivate func backupSyncCardRow() -> some View {
-        listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
     }
 }
 
@@ -845,7 +811,7 @@ private struct CloudDeletionAuthorizationSheet: View {
                         .disabled(model?.isBusy != false)
                         .accessibilityIdentifier("backup-sync-deletion-session")
                         .alert(BackupSyncCopy.deleteCloudQuestion, isPresented: $confirmsSessionDeletion) {
-                                Button(BackupSyncCopy.deleteCloudAccount, role: .destructive) {
+                                Button("Delete", role: .destructive) {
                                     Task { await model?.completeCloudDeletionWithoutApple(); dismiss() }
                                 }
                                 .accessibilityIdentifier("backup-sync-deletion-session-confirm")
@@ -883,12 +849,12 @@ enum BackupSyncCopy {
     static let noSyncYet = LocalizedStringResource("backupSync.noSyncYet", defaultValue: "No successful sync yet")
     static let faq = LocalizedStringResource("backupSync.faq", defaultValue: "Backup & Sync FAQ")
     static let syncFailed = LocalizedStringResource("backupSync.syncFailed", defaultValue: "Sync Failed")
-    static let relatedChangesTitle = LocalizedStringResource("backupSync.review.relatedChanges.title", defaultValue: "Related Cloud Changes")
-    static let relatedChangesExplanation = LocalizedStringResource("backupSync.review.relatedChanges.explanation", defaultValue: "These records change together with your choices.")
+    static let relatedChangesTitle = LocalizedStringResource("backupSync.review.relatedChanges.title", defaultValue: "Related Records")
+    static let relatedChangesExplanation = LocalizedStringResource("backupSync.review.relatedChanges.explanation", defaultValue: "Keeping an iPhone version can also keep the location of a linked appointment or horse.")
     static let invoiceRecoveryTitle = LocalizedStringResource("backupSync.recovery.title", defaultValue: "Review Invoice History")
     static let invoiceRecoveryExplanation = LocalizedStringResource("backupSync.recovery.explanation", defaultValue: "Keep these invoices on this iPhone to continue syncing.")
     static let invoiceRecoveryContinue = LocalizedStringResource("backupSync.recovery.continue", defaultValue: "Keep History & Continue")
-    static let invoiceRecoveryConfirmation = LocalizedStringResource("backupSync.recovery.confirmation", defaultValue: "Invoices stay on this iPhone only, with unchanged numbers and payments. Export PDFs for another copy. Safe records can sync.")
+    static let invoiceRecoveryConfirmation = LocalizedStringResource("backupSync.recovery.confirmation", defaultValue: "The listed invoices stay on this iPhone only, with their original numbers and payments.")
     static let invoiceRecoveryFailure = LocalizedStringResource("backupSync.recovery.failure", defaultValue: "Recovery could not be confirmed. Your original invoices and pending changes are kept. Save any open edits, reconnect and review again. Different currencies or incompatible histories cannot be merged.")
     static let loadingReview = LocalizedStringResource("backupSync.recovery.loading", defaultValue: "Loading cloud history…")
     static let keepLocalSettings = LocalizedStringResource("backupSync.recovery.keepLocalSettings", defaultValue: "Keep iPhone Settings")
@@ -900,7 +866,7 @@ enum BackupSyncCopy {
     static let updateRequired = LocalizedStringResource("backupSync.updateRequired", defaultValue: "Update App to Sync")
     static let deleteCloudAccount = LocalizedStringResource("backupSync.deletion.title", defaultValue: "Delete Cloud Account")
     static let deleteCloudQuestion = LocalizedStringResource("backupSync.deletion.question", defaultValue: "Delete Cloud Account?")
-    static let deletionConfirmation = LocalizedStringResource("backupSync.deletion.confirmation", defaultValue: "Cloud account and backups are permanently deleted. Local records and photos stay; all devices lose sync.")
+    static let deletionConfirmation = LocalizedStringResource("backupSync.deletion.confirmation", defaultValue: "Deletes your cloud account and backups. Records on this iPhone stay.")
     static let deletionRetention = LocalizedStringResource("backupSync.deletion.retention", defaultValue: "Your records and photos stay on this iPhone. Apple billing continues unless you cancel your subscription.")
     static let manageSubscription = LocalizedStringResource("backupSync.deletion.subscriptions", defaultValue: "Manage Subscription")
     static let deletionUsingSession = LocalizedStringResource("backupSync.deletion.session", defaultValue: "Delete Using This Session")
@@ -924,22 +890,10 @@ enum BackupSyncCopy {
     static let invoicingElsewhere = LocalizedStringResource("backupSync.invoicing.elsewhere", defaultValue: "Another iPhone")
     static let invoicingExplanation = LocalizedStringResource("backupSync.invoicing.explanation", defaultValue: "Only one iPhone creates invoices, so offline invoice numbers do not collide. A replacement iPhone can take over while online.")
     static let takeOverInvoicing = LocalizedStringResource("backupSync.invoicing.takeOver", defaultValue: "Make This My Invoicing iPhone")
-    static let takeOverConfirmation = LocalizedStringResource("backupSync.invoicing.confirmation", defaultValue: "Requires an internet connection. The other iPhone stops invoicing at its next sync. Offline invoices keep their numbers for review.")
+    static let takeOverConfirmation = LocalizedStringResource("backupSync.invoicing.confirmation", defaultValue: "The other iPhone stops invoicing at its next sync. Offline invoice numbers stay.")
     static let continueLocally = LocalizedStringResource("backupSync.continueLocally", defaultValue: "Continue Without Signing In")
     static func counts(protected: Int, total: Int, locale: Locale) -> LocalizedStringResource {
         LocalizedStringResource("backupSync.counts", defaultValue: "\(protected.formatted(.number.locale(locale))) of \(total.formatted(.number.locale(locale)))")
-    }
-    static func recordsBackedUp(_ count: Int, locale: Locale) -> LocalizedStringResource {
-        LocalizedStringResource(
-            "backupSync.recordsBackedUp",
-            defaultValue: "\(count.formatted(.number.locale(locale))) records backed up"
-        )
-    }
-    static func photosBackedUp(_ count: Int, locale: Locale) -> LocalizedStringResource {
-        LocalizedStringResource(
-            "backupSync.photosBackedUp",
-            defaultValue: "\(count.formatted(.number.locale(locale))) photos backed up"
-        )
     }
     static func lastSyncToday(_ time: String) -> LocalizedStringResource {
         LocalizedStringResource("backupSync.lastSync.today", defaultValue: "Last sync today at \(time)")
@@ -951,32 +905,42 @@ enum BackupSyncCopy {
         LocalizedStringResource("backupSync.lastSync.date", defaultValue: "Last sync \(dateAndTime)")
     }
     static let reviewTitle = LocalizedStringResource("backupSync.review.title", defaultValue: "Review Changes")
-    static let reviewExplanation = LocalizedStringResource("backupSync.review.explanation", defaultValue: "Choose the version to keep. Both versions are kept until you confirm.")
-    static let reviewConfirmation = LocalizedStringResource("backupSync.review.confirmation", defaultValue: "Your choices replace conflicting versions. Other records aren’t merged, and invoice numbers stay unchanged.")
-    static let relatedReview = LocalizedStringResource("backupSync.review.related", defaultValue: "These histories could not be combined safely. No records have been replaced. Overlapping business settings or issued invoice numbers need review before sync can continue.")
-    static let reviewFailure = LocalizedStringResource("backupSync.review.failure", defaultValue: "The changes could not be applied safely. Save or cancel any open edit, then reload and review all related records. No choices have been applied.")
+    static let reviewExplanation = LocalizedStringResource("backupSync.review.explanation", defaultValue: "Compare the iPhone and cloud versions, then choose which to keep for each record.")
+    static let reviewConfirmation = LocalizedStringResource("backupSync.review.confirmation", defaultValue: "Applies the choices shown here. Existing invoice numbers stay the same.")
+    static let relatedReview = LocalizedStringResource("backupSync.review.related", defaultValue: "Review overlapping business settings or invoice history before continuing sync.")
+    static let reviewFailure = LocalizedStringResource("backupSync.review.failure", defaultValue: "Couldn’t load the changes to review.")
     static let noConflicts = LocalizedStringResource("backupSync.review.none", defaultValue: "There are no conflicting changes to review.")
     static let thisIPhone = LocalizedStringResource("backupSync.review.iPhone", defaultValue: "This iPhone")
     static let cloudVersion = LocalizedStringResource("backupSync.review.cloud", defaultValue: "Cloud")
-    static let chooseVersion = LocalizedStringResource("backupSync.review.choose", defaultValue: "Choose a Version")
-    static let keepVersion = LocalizedStringResource("backupSync.review.version", defaultValue: "Version to Keep")
-    static let keepIPhone = LocalizedStringResource("backupSync.review.keepIPhone", defaultValue: "Keep This iPhone’s Version")
-    static let useCloud = LocalizedStringResource("backupSync.review.useCloud", defaultValue: "Use the Cloud Version")
-    static let applyChoices = LocalizedStringResource("backupSync.review.apply", defaultValue: "Apply Reviewed Choices")
+    static let keepIPhone = LocalizedStringResource("backupSync.review.keepIPhone", defaultValue: "Keep iPhone Version")
+    static let keepIPhoneVersions = LocalizedStringResource("backupSync.review.keepIPhoneVersions", defaultValue: "Keep iPhone Versions")
+    static let keepIPhoneVersionsExplanation = LocalizedStringResource("backupSync.review.keepIPhoneVersions.explanation", defaultValue: "Keeps versions already on this iPhone and brings in records that are only in the backup.")
+    static let useCloud = LocalizedStringResource("backupSync.review.useCloud", defaultValue: "Use Cloud Version")
+    static let applyChoices = LocalizedStringResource("backupSync.review.apply", defaultValue: "Apply Choices")
+    static let applyChoicesQuestion = LocalizedStringResource("backupSync.review.applyQuestion", defaultValue: "Apply These Choices?")
+    static let loadingChanges = LocalizedStringResource("backupSync.review.loading", defaultValue: "Loading Changes…")
+    static let noChoicesNeeded = LocalizedStringResource("backupSync.review.noChoicesNeeded", defaultValue: "No choices are needed. You can continue syncing.")
+    static let continueSync = LocalizedStringResource("backupSync.review.continue", defaultValue: "Continue Sync")
+    static let continueSyncQuestion = LocalizedStringResource("backupSync.review.continueQuestion", defaultValue: "Continue Sync?")
+    static let continueSyncConfirmation = LocalizedStringResource("backupSync.review.continueConfirmation", defaultValue: "Applies the listed cloud changes before sync continues.")
+    static let moreChanges = LocalizedStringResource("backupSync.review.moreChanges", defaultValue: "More Changes")
+    static let versionDetails = LocalizedStringResource("backupSync.review.versionDetails", defaultValue: "Record Details")
+    static let noIPhoneRecord = LocalizedStringResource("backupSync.review.noIPhoneRecord", defaultValue: "Not on this iPhone")
+    static let cloudDeletionExplanation = LocalizedStringResource("backupSync.review.cloudDeletionExplanation", defaultValue: "The cloud backup no longer has this record. Accepting the deletion removes it from this iPhone.")
+    static let removeCloudCopy = LocalizedStringResource("backupSync.review.removeCloudCopy", defaultValue: "Not on this iPhone. Applying this choice removes the cloud copy when sync runs.")
+    static let removedFromCloud = LocalizedStringResource("backupSync.review.removedFromCloud", defaultValue: "Removed from the cloud backup")
+    static let acceptCloudDeletion = LocalizedStringResource("backupSync.review.acceptCloudDeletion", defaultValue: "Accept Cloud Deletion")
+    static let deletedInCloud = LocalizedStringResource("backupSync.review.deletedInCloud", defaultValue: "Will be removed from this iPhone")
+    static let chooseForEveryRecord = LocalizedStringResource("backupSync.review.chooseForEveryRecord", defaultValue: "Choose a version for each record.")
     static let title = LocalizedStringResource("backupSync.title", defaultValue: "Backup & Sync")
     static let restoreBusiness = LocalizedStringResource("backupSync.restoreBusiness", defaultValue: "Restore My Business")
     static let benefitsTitle = LocalizedStringResource("backupSync.benefits.title", defaultValue: "Keep Your Business Safe")
     static let benefits = LocalizedStringResource("backupSync.benefits", defaultValue: "Back up your records and photos.")
-    static let optional = LocalizedStringResource("backupSync.optional", defaultValue: "Optional. Free for every user.")
     static let privacyTitle = LocalizedStringResource("backupSync.privacy.title", defaultValue: "Your Business Stays Yours")
-    static let privacy = LocalizedStringResource("backupSync.privacy", defaultValue: "Your business data is not sold or used for ads.")
     static let analytics = LocalizedStringResource("backupSync.analytics", defaultValue: "Anonymous app analytics and subscription processing are separate. Signing in does not send your business records to those services.")
-    static let signingIn = LocalizedStringResource("backupSync.signingIn", defaultValue: "Signing in…")
     static let localOnly = LocalizedStringResource("backupSync.localOnly", defaultValue: "Backup Off")
-    static let unavailable = LocalizedStringResource("backupSync.unavailable", defaultValue: "Backup & Sync is unavailable. Your records remain on this iPhone.")
+    static let unavailable = LocalizedStringResource("backupSync.unavailable", defaultValue: "Your records remain on this iPhone.")
     static let protectionTitle = LocalizedStringResource("backupSync.protection.title", defaultValue: "Cloud Protection")
-    static let records = LocalizedStringResource("backupSync.records", defaultValue: "Records")
-    static let photos = LocalizedStringResource("backupSync.photos", defaultValue: "Photos")
     static let lastRecordSync = LocalizedStringResource("backupSync.lastRecordSync", defaultValue: "Last successful sync")
     static let protectionExplanation = LocalizedStringResource(
         "backupSync.protection.explanation",
@@ -998,6 +962,6 @@ enum BackupSyncCopy {
     static let signInFailure = LocalizedStringResource("backupSync.signInFailure.message", defaultValue: "Your records are still on this iPhone. Try signing in again when you have an internet connection.")
     static let signOut = LocalizedStringResource("backupSync.signOut", defaultValue: "Sign Out")
     static let signOutQuestion = LocalizedStringResource("backupSync.signOut.question", defaultValue: "Stop syncing this iPhone?")
-    static let signOutExplanation = LocalizedStringResource("backupSync.signOut.explanation", defaultValue: "Stops backup and sync on this iPhone. Local records and cloud backups stay; other iPhones remain signed in.")
+    static let signOutExplanation = LocalizedStringResource("backupSync.signOut.explanation", defaultValue: "Backup pauses on this iPhone. Your records and backups stay.")
     static let unconfirmedSignOut = LocalizedStringResource("backupSync.signOut.unconfirmed", defaultValue: "Sync has stopped, but sign-out could not be confirmed. Connect to the internet and retry signing out.")
 }

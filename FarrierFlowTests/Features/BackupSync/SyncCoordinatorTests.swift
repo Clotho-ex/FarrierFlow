@@ -181,6 +181,49 @@ struct SyncCoordinatorTests {
         #expect(try store.journal()?.cursor == 3)
     }
 
+    @Test(arguments: [false, true])
+    func freshRestoreWaitsForRelatedRecordsAcrossPages(alreadyDeferred: Bool) async throws {
+        let source = try ModelContainerFactory.inMemoryTest()
+        let client = Client(name: "Restored Client")
+        let barn = Barn(name: "Restored Barn")
+        source.mainContext.insert(client)
+        source.mainContext.insert(barn)
+        let horse = ModelFixtures.makeHorse(client: client, barn: barn)
+        source.mainContext.insert(horse)
+        client.horses.append(horse)
+        barn.horses.append(horse)
+        let appointment = ModelFixtures.makeAppointment(barn: barn, horses: [horse], in: source.mainContext)
+        try DomainGraphValidator.save(source.mainContext)
+        let records = try SyncGraphCodec.capture(in: source.mainContext)
+
+        let transport = CoordinatorTransport()
+        let transactions = [records.filter { $0.kind == .horse }, records.filter { $0.kind != .horse }]
+            .enumerated().map { index, group in
+                SyncRemoteTransaction(workspaceID: transport.workspaceID, revision: Int64(index + 1),
+                    mutations: group.map { .init(id: $0.id, kind: $0.kind, expectedRevision: 0, record: $0) })
+            }
+        await transport.setCommits(transactions)
+        await transport.setPageSize(1)
+        let target = try ModelContainerFactory.inMemoryTest()
+        let account = UUID(), device = UUID()
+        let store = SyncJournalStore(container: target)
+        if alreadyDeferred {
+            try store.bind(accountID: account, workspaceID: transport.workspaceID, deviceID: device)
+            #expect(throws: SyncJournalError.unresolvedConflicts) { try store.receive(transactions[0]) }
+            #expect(try store.journal()?.cursor == 0)
+        }
+        let coordinator = SyncCoordinator(container: target, transport: transport, deviceID: device)
+        coordinator.activate(accountID: account)
+        try await coordinator.sync()
+        #expect(await transport.pullCount == 2)
+        #expect(await transport.sentBatches().isEmpty)
+        #expect(try store.journal()?.deferredTransactions.isEmpty == true)
+        #expect(try store.journal()?.cursor == 2)
+        let restored = try #require(target.mainContext.fetch(FetchDescriptor<Appointment>()).first)
+        #expect(restored.syncID == appointment.syncID)
+        #expect(try SyncGraphCodec.capture(in: ModelContext(target)) == records)
+    }
+
     @Test
     func twoIndependentBusinessProfilesRequireReviewWithoutReplacingEither() async throws {
         let container = try ModelContainerFactory.inMemoryTest()
@@ -213,6 +256,7 @@ private actor CoordinatorTransport: SyncTransport {
     private(set) var pullCount = 0
     private var minimumProtocol: Int?
     private var billingRejection = false
+    private var pageSize = 50
     private var batches: [SyncBatch] = []
     private var commits: [SyncRemoteTransaction] = []
     private var offline = false
@@ -245,7 +289,7 @@ private actor CoordinatorTransport: SyncTransport {
     }
     func pull(workspaceID: UUID, cursor: Int64) async throws -> SyncPullPage {
         pullCount += 1
-        let transactions = Array(commits.filter { $0.revision > cursor }.prefix(50))
+        let transactions = Array(commits.filter { $0.revision > cursor }.prefix(pageSize))
         let nextCursor = transactions.last?.revision ?? cursor
         return .init(workspaceID: workspaceID, cursor: nextCursor,
                      hasMore: nextCursor < commits.count, transactions: transactions,
@@ -253,6 +297,7 @@ private actor CoordinatorTransport: SyncTransport {
     }
     func setOffline(_ value: Bool) { offline = value }
     func setMinimumProtocol(_ value: Int) { minimumProtocol = value }
+    func setPageSize(_ value: Int) { pageSize = value }
     func setBillingRejection() { billingRejection = true }
     func setCommits(_ value: [SyncRemoteTransaction]) { commits = value }
     func rejectNextPush() { reject = true }

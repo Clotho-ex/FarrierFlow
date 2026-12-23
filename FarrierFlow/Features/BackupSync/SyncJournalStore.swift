@@ -133,11 +133,23 @@ final class SyncJournalStore {
 
     @discardableResult
     func receive(_ transaction: SyncRemoteTransaction) throws -> Bool {
+        try receive([transaction])
+    }
+
+    @discardableResult
+    func receive(_ transactions: [SyncRemoteTransaction]) throws -> Bool {
         let context = ModelContext(container)
         var journal = try Self.read(in: context)
         var original = journal
+        guard transactions.allSatisfy({ $0.workspaceID == journal.workspaceID }) else {
+            throw SyncJournalError.accountMismatch
+        }
+        let incoming = transactions.filter { $0.revision > journal.cursor }
+        let deferred = original.deferredTransactions
+        guard incoming.starts(with: deferred) else { throw SyncTransportError.invalidResponse }
+        guard !incoming.isEmpty else { return false }
         let current = try SyncGraphCodec.capture(in: context)
-        let merged = try journal.receive(transaction, current: current)
+        let merged = try journal.receive(incoming, current: current)
         do {
             // Read committed data independently, but apply through the app's
             // context so open screens keep their existing, updated objects.
@@ -150,9 +162,11 @@ final class SyncJournalStore {
             }
             guard error is DomainGraphViolation || error is SyncGraphError else { throw error }
             context.rollback()
-            original.deferredRemote = transaction
-            try Self.write(original, in: context)
-            try context.save()
+            if deferred != incoming {
+                original.deferRemote(incoming)
+                try Self.write(original, in: context)
+                try context.save()
+            }
             throw SyncJournalError.unresolvedConflicts
         }
     }

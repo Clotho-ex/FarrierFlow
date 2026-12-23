@@ -17,9 +17,11 @@ final class BackupSyncRuntime {
     private let transport: any SyncTransport
     private let coordinator: SyncCoordinator
     private let photographs: SyncPhotographTransfer
+    private let automaticSyncDelay: Duration
     private nonisolated let tasks = Mutex<[UUID: Task<Void, Never>]>([:])
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var runningID: UUID?
+    @ObservationIgnored private var scheduledID: UUID?
     @ObservationIgnored private var requested = false
     @ObservationIgnored private var reviewing = false
     @ObservationIgnored private var lastGraph: [SyncRecord] = []
@@ -70,10 +72,12 @@ final class BackupSyncRuntime {
     }
 
     init(container: ModelContainer, transport: any SyncTransport,
-         photoTransport: any SyncPhotoTransport, library: PhotographLibrary, deviceID: UUID) {
+         photoTransport: any SyncPhotoTransport, library: PhotographLibrary, deviceID: UUID,
+         automaticSyncDelay: Duration = .seconds(2)) {
         self.container = container
         self.deviceID = deviceID
         self.transport = transport
+        self.automaticSyncDelay = automaticSyncDelay
         store = SyncJournalStore(container: container)
         coordinator = SyncCoordinator(container: container, transport: transport, deviceID: deviceID)
         photographs = SyncPhotographTransfer(store: store, library: library, transport: photoTransport)
@@ -95,6 +99,7 @@ final class BackupSyncRuntime {
         epoch = UUID()
         accountID = nil
         runningID = nil
+        scheduledID = nil
         requested = false
         reviewing = false
         tasks.withLock { for task in $0.values { task.cancel() } }
@@ -102,19 +107,45 @@ final class BackupSyncRuntime {
         state = .localOnly
     }
 
-    func sharingJournal() throws -> SyncJournal {
-        let context = ModelContext(container)
-        let graph = try SyncGraphCodec.capture(in: context)
+    func sharingJournal(requireProtected: Bool = true) throws -> SyncJournal {
         guard let accountID, let journal = try store.journal(), journal.accountID == accountID,
-              try store.retainedDeletion() == nil,
-              try SyncProtectionStatus.make(current: graph, journal: journal).isActiveDataProtected else {
+              try store.retainedDeletion() == nil, journal.conflicts.isEmpty,
+              journal.deferredRemote == nil, journal.confirmedRejection == nil else {
             throw ClientSharingError.syncRequired
+        }
+        if requireProtected {
+            let graph = try SyncGraphCodec.capture(in: ModelContext(container))
+            guard try SyncProtectionStatus.make(current: graph, journal: journal).isActiveDataProtected else {
+                throw ClientSharingError.syncRequired
+            }
         }
         return journal
     }
 
+    func syncPendingAppointments() async -> Bool {
+        guard accountID != nil else { return true }
+        do { try refreshStatus() }
+        catch { return false }
+        guard status?.hasPendingAppointmentChanges == true else { return true }
+        let generation = epoch
+        requestSync()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while epoch == generation, clock.now < deadline {
+            if status?.hasPendingAppointmentChanges == false { return true }
+            if runningID == nil { return false }
+            do { try await Task.sleep(for: .milliseconds(150)) }
+            catch { return false }
+        }
+        return epoch == generation && status?.hasPendingAppointmentChanges == false
+    }
+
     func requestSync() {
         guard accountID != nil, !reviewing else { return }
+        if let scheduledID {
+            self.scheduledID = nil
+            tasks.withLock { $0[scheduledID]?.cancel() }
+        }
         requested = true
         guard runningID == nil else { return }
         let id = UUID()
@@ -128,12 +159,28 @@ final class BackupSyncRuntime {
         tasks.withLock { $0[id] = task }
     }
 
+    func scheduleSync() {
+        guard accountID != nil, !reviewing, scheduledID == nil else { return }
+        let id = UUID(), generation = epoch
+        scheduledID = id
+        let task = Task { [weak self, automaticSyncDelay] in
+            defer { self?.tasks.withLock { $0[id] = nil } }
+            do { try await Task.sleep(for: automaticSyncDelay) }
+            catch { return }
+            guard let self, self.epoch == generation, self.scheduledID == id else { return }
+            self.scheduledID = nil
+            self.requestSync()
+        }
+        tasks.withLock { $0[id] = task }
+    }
+
     func prepareRecovery(currentAccount: @escaping @MainActor () -> UUID?) async throws -> SyncInvoiceRecoveryModel {
         guard accountID != nil else { throw SyncJournalError.accountMismatch }
         reviewing = true
         epoch = UUID()
         requested = false
         runningID = nil
+        scheduledID = nil
         tasks.withLock { for task in $0.values { task.cancel() } }
         coordinator.deactivate()
         await waitUntilIdle()
@@ -201,7 +248,7 @@ final class BackupSyncRuntime {
         }
         do {
             let changed = try refreshStatus()
-            if !identifiers.isEmpty || changed { requestSync() }
+            if status?.isActiveDataProtected != true, changed || !identifiers.isEmpty { scheduleSync() }
         } catch { state = .failed }
     }
 

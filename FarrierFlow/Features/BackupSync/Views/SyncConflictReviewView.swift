@@ -1,8 +1,6 @@
 import SwiftData
 import SwiftUI
 
-enum SyncReviewRoute: Hashable { case review, invoiceRecovery }
-
 // The legacy presentation shares the same review model and atomic save path.
 struct SyncConflictReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -16,12 +14,6 @@ struct SyncConflictReviewSheet: View {
                             .farrierFlowToolbarAction()
                     }
                 }
-                .navigationDestination(for: SyncReviewRoute.self) { route in
-                    switch route {
-                    case .review: SyncConflictReviewView(container: container)
-                    case .invoiceRecovery: SyncInvoiceRecoveryView()
-                    }
-                }
         }
     }
 }
@@ -32,9 +24,12 @@ struct SyncConflictReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: SyncConflictModel
     @State private var choices: [UUID: SyncConflictChoice] = [:]
-    @State private var loadFailed = false
+    @State private var loadState: LoadState = .loading
     @State private var confirmsChoices = false
+    @State private var showsInvoiceRecovery = false
     @State private var alert: FeatureAlert?
+
+    private enum LoadState { case loading, loaded, failed }
 
     init(container: ModelContainer) {
         _model = State(initialValue: SyncConflictModel(container: container))
@@ -42,103 +37,311 @@ struct SyncConflictReviewView: View {
 
     var body: some View {
         Form {
-            if loadFailed {
-                Text(BackupSyncCopy.reviewFailure)
-                Button("Retry", action: reload)
-            } else if model.needsInvoiceRecovery {
-                Text(BackupSyncCopy.relatedReview)
-                NavigationLink(value: SyncReviewRoute.invoiceRecovery) { Text(BackupSyncCopy.invoiceRecoveryTitle) }
-                    .accessibilityIdentifier("backup-sync-invoice-recovery")
-            } else if model.conflicts.isEmpty && model.deferredRemote == nil {
-                Text(BackupSyncCopy.noConflicts)
-            } else {
-                Section { Text(BackupSyncCopy.reviewExplanation) }
-                if !model.relatedChanges.isEmpty {
-                    Section {
-                        Text(BackupSyncCopy.relatedChangesExplanation)
-                        ForEach(model.relatedChanges) { change in
-                            DisclosureGroup {
-                                ForEach(model.changedFields(in: change), id: \.self) { field in
-                                    RecordDetailField(Text(SyncConflictPresentation.titles[field] ?? "Record Details")) {
-                                        Text(verbatim: model.value(in: change, field: field, cloud: true, locale: locale))
-                                    }
-                                }
-                            } label: {
-                                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                                    Text(change.kind.localizedTitle)
-                                    Text(verbatim: model.identity(in: change, locale: locale))
-                                        .foregroundStyle(ColorTokens.textSecondary)
-                                }
-                            }
-                        }
-                    } header: { Text(BackupSyncCopy.relatedChangesTitle).recordSectionHeading() }
-                }
-                ForEach(model.conflicts) { conflict in
-                    Section {
-                        ForEach(model.changedFields(in: conflict), id: \.self) { field in
-                            DisclosureGroup {
-                                RecordDetailField(Text(BackupSyncCopy.thisIPhone)) {
-                                    Text(verbatim: model.value(in: conflict, field: field, cloud: false, locale: locale))
-                                }
-                                RecordDetailField(Text(BackupSyncCopy.cloudVersion)) {
-                                    Text(verbatim: model.value(in: conflict, field: field, cloud: true, locale: locale))
-                                }
-                            } label: { Text(SyncConflictPresentation.titles[field] ?? "Record Details") }
-                        }
-                        Picker(selection: Binding<SyncConflictChoice?>(
-                            get: { choices[conflict.id] }, set: { choices[conflict.id] = $0 }
-                        )) {
-                            Text(BackupSyncCopy.chooseVersion).tag(Optional<SyncConflictChoice>.none)
-                            if conflict.remote != nil {
-                                Text(BackupSyncCopy.keepIPhone).tag(Optional(SyncConflictChoice.keepIPhone))
-                            }
-                            Text(BackupSyncCopy.useCloud).tag(Optional(SyncConflictChoice.useCloud))
-                        } label: { Text(BackupSyncCopy.keepVersion) }
-                        .pickerStyle(.inline)
-                        DisclosureGroup("Record ID") { Text(conflict.id.uuidString).textSelection(.enabled) }
-                    } header: {
-                        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                            Text(conflict.kind.localizedTitle).recordSectionHeading()
-                            Text(verbatim: model.identity(in: conflict, locale: locale))
-                                .font(.headline)
-                                .foregroundStyle(ColorTokens.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .textCase(nil)
-                    }
-                }
+            switch loadState {
+            case .loading:
+                ProgressView(BackupSyncCopy.loadingChanges)
+            case .failed:
                 Section {
-                    Button(BackupSyncCopy.applyChoices) { confirmsChoices = true }
-                        .disabled(choices.count != model.conflicts.count)
+                    Text(BackupSyncCopy.reviewFailure)
+                    Button(action: reload) { actionLabel(Text("Retry")) }
+                        .farrierFlowStandardPrimaryAction()
                 }
+                .listRowBackground(ColorTokens.recordSurface)
+            case .loaded:
+                reviewContents
             }
         }
         .farrierFlowScrollBackground()
+        .listRowSeparatorTint(ColorTokens.border)
         .navigationTitle(BackupSyncCopy.reviewTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsInvoiceRecovery) { SyncInvoiceRecoveryView() }
         .task { reload() }
-        .alert(BackupSyncCopy.applyChoices, isPresented: $confirmsChoices) {
-            Button(BackupSyncCopy.applyChoices, role: .destructive, action: apply)
+        .alert(model.conflicts.isEmpty ? BackupSyncCopy.continueSyncQuestion : BackupSyncCopy.applyChoicesQuestion,
+               isPresented: $confirmsChoices) {
+            Button(model.conflicts.isEmpty ? "Continue" : "Apply", role: .destructive, action: apply)
             Button("Cancel", role: .cancel) {}
-        } message: { Text(BackupSyncCopy.reviewConfirmation) }
+        } message: {
+            Text(model.conflicts.isEmpty ? BackupSyncCopy.continueSyncConfirmation : BackupSyncCopy.reviewConfirmation)
+        }
         .alert(item: $alert) { Alert(title: Text($0.title), message: Text($0.message)) }
     }
 
+    @ViewBuilder
+    private var reviewContents: some View {
+        if model.needsInvoiceRecovery {
+            Section {
+                Text(BackupSyncCopy.relatedReview)
+                Button { showsInvoiceRecovery = true } label: {
+                    actionLabel(Text(BackupSyncCopy.invoiceRecoveryTitle))
+                }
+                .farrierFlowStandardPrimaryAction()
+                .accessibilityIdentifier("backup-sync-invoice-recovery")
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+        } else if !model.hasPendingReview {
+            Text(BackupSyncCopy.noConflicts)
+                .listRowBackground(ColorTokens.recordSurface)
+        } else {
+            Section {
+                Text(model.conflicts.isEmpty ? BackupSyncCopy.noChoicesNeeded : BackupSyncCopy.reviewExplanation)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                if let phoneChoices {
+                    Text(BackupSyncCopy.keepIPhoneVersionsExplanation)
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                    Button {
+                        choices = phoneChoices
+                        confirmsChoices = true
+                    } label: {
+                        actionLabel(Text(BackupSyncCopy.keepIPhoneVersions))
+                    }
+                    .farrierFlowStandardPrimaryAction()
+                    .accessibilityIdentifier("backup-sync-keep-all-iphone")
+                }
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+            ForEach(model.conflicts) { conflict in
+                conflictSection(conflict)
+            }
+            if !model.relatedChanges.isEmpty {
+                relatedChangesSection
+            }
+            applySection
+        }
+    }
+
+    private func conflictSection(_ conflict: SyncConflict) -> some View {
+        let identity = model.identity(in: conflict, locale: locale)
+        let hasIdentity = identity != conflict.id.uuidString
+        let fields = model.changedFields(in: conflict)
+        let canCompare = conflict.local != nil && conflict.remote != nil
+        return Section {
+            if canCompare, let first = fields.first {
+                comparison(first, in: conflict)
+            }
+            let additionalFields = canCompare ? Array(fields.dropFirst()) : fields
+            if !additionalFields.isEmpty {
+                DisclosureGroup {
+                    ForEach(additionalFields, id: \.self) { field in
+                        comparison(field, in: conflict)
+                    }
+                } label: {
+                    Text(canCompare ? BackupSyncCopy.moreChanges : BackupSyncCopy.versionDetails)
+                }
+            }
+            if conflict.remote != nil {
+                SyncReviewChoiceRow(
+                    title: BackupSyncCopy.keepIPhone,
+                    isSelected: choices[conflict.id] == .keepIPhone,
+                    detail: conflict.local == nil ? Text(BackupSyncCopy.removeCloudCopy) : nil
+                ) { choices[conflict.id] = .keepIPhone }
+                .accessibilityIdentifier("backup-sync-keep-iphone-\(conflict.id.uuidString)")
+            } else {
+                Text(BackupSyncCopy.cloudDeletionExplanation)
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+            SyncReviewChoiceRow(
+                title: conflict.remote == nil ? BackupSyncCopy.acceptCloudDeletion : BackupSyncCopy.useCloud,
+                isSelected: choices[conflict.id] == .useCloud
+            ) { choices[conflict.id] = .useCloud }
+            .accessibilityIdentifier("backup-sync-use-cloud-\(conflict.id.uuidString)")
+            if !hasIdentity {
+                DisclosureGroup("Record ID") { Text(conflict.id.uuidString).textSelection(.enabled) }
+            }
+        } header: {
+            recordHeading(conflict.kind, identity: hasIdentity ? identity : nil)
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    private func comparison(_ field: String, in conflict: SyncConflict) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            Text(SyncConflictPresentation.titles[field] ?? "Record Details")
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            LabeledContent {
+                comparisonValue(field, in: conflict, cloud: false)
+            } label: { Text(BackupSyncCopy.thisIPhone) }
+            LabeledContent {
+                comparisonValue(field, in: conflict, cloud: true)
+            } label: { Text(BackupSyncCopy.cloudVersion) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func comparisonValue(_ field: String, in conflict: SyncConflict, cloud: Bool) -> Text {
+        guard (cloud ? conflict.remote : conflict.local) != nil else {
+            return Text(cloud ? BackupSyncCopy.removedFromCloud : BackupSyncCopy.noIPhoneRecord)
+        }
+        return Text(verbatim: model.value(in: conflict, field: field, cloud: cloud, locale: locale))
+    }
+
+    private var relatedChangesSection: some View {
+        Section {
+            ForEach(model.relatedChanges) { change in
+                relatedChange(change)
+            }
+        } header: {
+            Text(BackupSyncCopy.relatedChangesTitle).recordSectionHeading()
+        } footer: {
+            Text(BackupSyncCopy.relatedChangesExplanation)
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    private func relatedChange(_ change: SyncConflict) -> some View {
+        let identity = model.identity(in: change, locale: locale)
+        return DisclosureGroup {
+            ForEach(model.changedFields(in: change), id: \.self) { field in
+                comparison(field, in: change)
+            }
+            if identity == change.id.uuidString { Text(change.id.uuidString).textSelection(.enabled) }
+        } label: {
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                recordHeading(change.kind, identity: identity == change.id.uuidString ? nil : identity)
+                if change.remote == nil {
+                    Text(BackupSyncCopy.deletedInCloud)
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.destructive)
+                }
+            }
+        }
+    }
+
+    private func recordHeading(_ kind: SyncRecordKind, identity: String?) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            if let identity {
+                Text(verbatim: identity)
+                    .font(.headline)
+                    .foregroundStyle(ColorTokens.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(kind.localizedTitle)
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            } else {
+                Text(kind.localizedTitle)
+                    .font(.headline)
+                    .foregroundStyle(ColorTokens.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .textCase(nil)
+    }
+
+    private var applySection: some View {
+        Section {
+            Button {
+                if model.conflicts.isEmpty && !hasRelatedBillingOrDeletion { apply() }
+                else { confirmsChoices = true }
+            } label: {
+                actionLabel(Text(model.conflicts.isEmpty ? BackupSyncCopy.continueSync : BackupSyncCopy.applyChoices))
+            }
+            .farrierFlowStandardPrimaryAction()
+            .disabled(!canApply)
+            .accessibilityIdentifier("backup-sync-apply-choices")
+        } footer: {
+            if !model.conflicts.isEmpty && !canApply { Text(BackupSyncCopy.chooseForEveryRecord) }
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private var phoneChoices: [UUID: SyncConflictChoice]? {
+        guard model.conflicts.count > 1,
+              model.conflicts.contains(where: { $0.local != nil }),
+              model.conflicts.allSatisfy({ $0.remote != nil }) else { return nil }
+        return Dictionary(uniqueKeysWithValues: model.conflicts.map {
+            ($0.id, $0.local == nil ? .useCloud : .keepIPhone)
+        })
+    }
+
+    private var canApply: Bool {
+        model.conflicts.allSatisfy { choices[$0.id] != nil }
+    }
+
+    private var hasRelatedBillingOrDeletion: Bool {
+        model.relatedChanges.contains { change in
+            if change.remote == nil { return true }
+            switch change.kind {
+            case .invoice, .invoiceVisit, .invoiceLineItem, .payment: return true
+            default: return false
+            }
+        }
+    }
+
+    private func actionLabel(_ title: Text) -> some View {
+        title
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
+    }
+
     private func reload() {
-        guard let account = backupSync?.session?.accountID else { loadFailed = true; return }
-        do { try model.load(accountID: account); choices = [:]; loadFailed = false }
-        catch { loadFailed = true }
+        guard let account = backupSync?.session?.accountID else { loadState = .failed; return }
+        do {
+            try model.load(accountID: account)
+            choices = [:]
+            loadState = .loaded
+        } catch {
+            loadState = .failed
+        }
     }
 
     private func apply() {
-        guard let account = backupSync?.session?.accountID else { loadFailed = true; return }
+        guard let account = backupSync?.session?.accountID else { loadState = .failed; return }
         do {
             try model.resolve(choices, accountID: account)
             backupSync?.runtime?.requestSync()
             dismiss()
-        } catch {
-            alert = FeatureAlert(title: BackupSyncCopy.reviewTitle, message: BackupSyncCopy.reviewFailure)
+        } catch SyncConflictResolutionError.changedSinceReview {
             reload()
+            alert = FeatureAlert(title: "Records Changed", message: "Review the updated versions and choose again. No choices were applied.")
+        } catch SyncConflictResolutionError.incompleteChoices {
+            alert = FeatureAlert(title: "Choose a Version for Each Record", message: "Make a choice for each record, then try again. No choices were applied.")
+        } catch SyncConflictResolutionError.deletedIdentity {
+            alert = FeatureAlert(title: "Record Deleted in Cloud", message: "Choose the cloud deletion to continue. No choices were applied.")
+        } catch SyncGraphError.unsavedChanges {
+            alert = FeatureAlert(title: "Unsaved Edits", message: "Save or discard your open edit before applying choices. No choices were applied.")
+        } catch DomainGraphViolation.horseOutsideAppointmentBarn {
+            alert = FeatureAlert(title: "Horse and Appointment Locations Differ", message: "This location conflicts with a linked appointment. Choose the other version here to try again. Your records are unchanged.")
+        } catch SyncGraphError.immutableHistoryChanged, SyncGraphError.invoiceNumberCollision,
+                DomainGraphViolation.duplicateInvoiceNumber, DomainGraphViolation.businessProfileSequenceInvalid {
+            alert = FeatureAlert(title: "Invoice History Conflict", message: "These choices would alter issued invoice history or reuse an invoice number. Review the invoice changes. No choices were applied.")
+        } catch is DomainGraphViolation, is SyncGraphError {
+            alert = FeatureAlert(title: "Related Records Conflict", message: "The selected versions contain linked records that cannot be saved together. Choose the other version for those records here. Your records are unchanged.")
+        } catch {
+            alert = FeatureAlert(title: "Couldn’t Apply Choices", message: "No choices were applied. Try again.")
         }
+    }
+}
+
+struct SyncReviewChoiceRow: View {
+    let title: LocalizedStringResource
+    let isSelected: Bool
+    var detail: Text? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                Image(systemName: isSelected ? "circle.inset.filled" : "circle")
+                    .foregroundStyle(isSelected ? ColorTokens.brandActionText : ColorTokens.textSecondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text(title)
+                        .foregroundStyle(ColorTokens.textPrimary)
+                    if let detail {
+                        detail.font(.footnote).foregroundStyle(ColorTokens.textSecondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

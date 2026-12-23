@@ -25,6 +25,13 @@ struct SyncConflictPresentationTests {
             fields: ["barn": .string(barn.id.uuidString), "startDate": .string("813456789")])
         let title = SyncConflictPresentation.identity(appointment, graph: [barn], locale: Locale(identifier: "en_US"))
         #expect(title.contains("North Field") && title.contains("2026"))
+        let horse = SyncRecord(id: UUID(), kind: .horse, fields: ["name": .string("Clover")])
+        let scheduledHorse = SyncRecord(id: UUID(), kind: .appointmentHorse, fields: [
+            "horse": .string(horse.id.uuidString), "appointment": .string(appointment.id.uuidString),
+        ])
+        let scheduledHorseTitle = SyncConflictPresentation.identity(scheduledHorse,
+            graph: [horse, appointment, barn], locale: Locale(identifier: "en_US"))
+        #expect(scheduledHorseTitle.hasPrefix("Clover · North Field"))
         let invoice = SyncRecord(id: UUID(), kind: .invoice,
             fields: ["number": .integer(148), "clientNameSnapshot": .string("Original Client")])
         #expect(SyncConflictPresentation.identity(invoice, graph: [], locale: Locale(identifier: "en_US")) == "Invoice 0148 · Original Client")

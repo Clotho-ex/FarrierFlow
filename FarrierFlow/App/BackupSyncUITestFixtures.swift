@@ -7,31 +7,47 @@ import Synchronization
 @MainActor
 enum BackupSyncUITestFixtures {
     static func make(container: ModelContainer, preferences: UserDefaults) throws -> BackupSyncModel? {
-        guard ProcessInfo.processInfo.environment[UITestLaunchConfiguration.scenarioEnvironmentKey] == "app-store-showcase",
-              let state = ProcessInfo.processInfo.environment["FARRIERFLOW_UI_TEST_CLOUD_STATE"],
-              ["connected", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts"].contains(state) else { return nil }
+        let environment = ProcessInfo.processInfo.environment
+        let scenario = environment[UITestLaunchConfiguration.scenarioEnvironmentKey]
+        let state = environment["FARRIERFLOW_UI_TEST_CLOUD_STATE"]
+        if scenario == "owner-setup", state == "retained-session" {
+            return try retainedSession(container: container, preferences: preferences)
+        }
+        if scenario == "app-store-showcase", state == "signing-in" {
+            let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: UUID()),
+                preferences: preferences, connected: { _ in }, stopped: {})
+            let model = BackupSyncModel(session: session, preferences: preferences)
+            _ = model.prepareAppleSignIn()
+            return model
+        }
+        guard scenario == "app-store-showcase", let state,
+              ["connected", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
+               "appointment-conflict"].contains(state) else { return nil }
         let account = UUID(), workspace = UUID()
         let store = SyncJournalStore(container: container)
         let device = UUID()
         try store.bind(accountID: account, workspaceID: workspace, deviceID: device)
-        if state == "conflicts" {
-            guard let initial = try store.stage() else { throw SyncJournalError.invalidMutation }
-            try store.acknowledge(operationID: initial.operationID, revision: 1)
-            try store.receive(.init(workspaceID: workspace, revision: 1, mutations: initial.mutations))
-            let clients = try container.mainContext.fetch(FetchDescriptor<Client>())
-            let mutations = initial.mutations.filter { $0.kind == .client }.map { mutation in
-                var fields = mutation.record?.fields ?? [:]
-                fields["phone"] = .string("555-Cloud")
-                return SyncMutation(id: mutation.id, kind: .client, expectedRevision: 1,
-                    record: .init(id: mutation.id, kind: .client, fields: fields))
+        if state == "conflicts" || state == "appointment-conflict" {
+            if state == "appointment-conflict" {
+                try seedAppointmentConflict(in: container.mainContext, store: store, workspace: workspace)
+            } else {
+                let initial = try seedSyncedBaseline(store: store, workspace: workspace)
+                let clients = try container.mainContext.fetch(FetchDescriptor<Client>())
+                let mutations = initial.mutations.filter { $0.kind == .client }.map { mutation in
+                    var fields = mutation.record?.fields ?? [:]
+                    fields["phone"] = .string("555-Cloud")
+                    return SyncMutation(id: mutation.id, kind: .client, expectedRevision: 1,
+                        record: .init(id: mutation.id, kind: .client, fields: fields))
+                }
+                clients.forEach { $0.phone = "555-iPhone" }
+                try DomainGraphValidator.save(container.mainContext)
+                try store.receive(.init(workspaceID: workspace, revision: 2, mutations: mutations))
             }
-            clients.forEach { $0.phone = "555-iPhone" }
-            try DomainGraphValidator.save(container.mainContext)
-            try store.receive(.init(workspaceID: workspace, revision: 2, mutations: mutations))
             let runtime = BackupSyncRuntime(container: container, transport: OfflineUITestTransport(),
                 photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
                     fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Conflicts-\(account)"))), deviceID: device)
             try runtime.refreshStatus()
+            if state == "appointment-conflict" { try runtime.connect(accountID: account) }
             let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account),
                 preferences: preferences, connected: { _ in }, stopped: { runtime.stop() })
             return BackupSyncModel(session: session, runtime: runtime, preferences: preferences)
@@ -86,6 +102,70 @@ enum BackupSyncUITestFixtures {
         let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account),
             preferences: preferences, connected: { _ in }, stopped: {})
         return BackupSyncModel(session: session, preferences: preferences, deletion: deletion, deletionAvailable: true)
+    }
+
+    private static func retainedSession(container: ModelContainer, preferences: UserDefaults) throws -> BackupSyncModel {
+        let cloud = try ModelContainerFactory.inMemoryTest()
+        cloud.mainContext.insert(BusinessProfile(name: "Previous Backup"))
+        cloud.mainContext.insert(Client(name: "Previously Recorded Client"))
+        try DomainGraphValidator.save(cloud.mainContext)
+        let transport = RecoveryUITestTransport(workspace: UUID(),
+            records: try SyncGraphCodec.capture(in: cloud.mainContext))
+        let runtime = BackupSyncRuntime(container: container, transport: transport,
+            photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
+                fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Retained-Session-\(UUID())"))),
+            deviceID: UUID())
+        let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: UUID()),
+            preferences: preferences, connected: { try runtime.connect(accountID: $0) }, stopped: { runtime.stop() })
+        return BackupSyncModel(session: session, runtime: runtime,
+            preferences: preferences, journalStore: SyncJournalStore(container: container))
+    }
+
+    private static func seedSyncedBaseline(store: SyncJournalStore, workspace: UUID) throws -> SyncBatch {
+        guard let batch = try store.stage() else { throw SyncJournalError.invalidMutation }
+        try store.acknowledge(operationID: batch.operationID, revision: 1)
+        try store.receive(.init(workspaceID: workspace, revision: 1, mutations: batch.mutations))
+        return batch
+    }
+
+    private static func seedAppointmentConflict(in context: ModelContext,
+                                               store: SyncJournalStore, workspace: UUID) throws {
+        let client = Client(name: "Review Client")
+        let phoneBarn = Barn(name: "Phone Test Barn")
+        let cloudBarn = Barn(name: "Cloud Test Barn")
+        context.insert(client)
+        context.insert(phoneBarn)
+        context.insert(cloudBarn)
+        let horse = Horse(name: "Review Horse", client: client, currentBarn: phoneBarn)
+        context.insert(horse)
+        client.horses.append(horse)
+        phoneBarn.horses.append(horse)
+        try DomainGraphValidator.save(context)
+        let batch = try seedSyncedBaseline(store: store, workspace: workspace)
+        guard let horseID = horse.syncID, let cloudBarnID = cloudBarn.syncID,
+              let record = batch.mutations.first(where: { $0.id == horseID })?.record else {
+            throw SyncJournalError.invalidMutation
+        }
+
+        let appointment = Appointment(startDate: .now, barn: phoneBarn)
+        context.insert(appointment)
+        phoneBarn.appointments.append(appointment)
+        let member = AppointmentHorse(appointment: appointment, horse: horse)
+        context.insert(member)
+        appointment.appointmentHorses.append(member)
+        horse.appointmentHorses.append(member)
+        try DomainGraphValidator.save(context)
+
+        var fields = record.fields
+        fields["currentBarn"] = .string(cloudBarnID.uuidString.lowercased())
+        let move = SyncMutation(id: horseID, kind: .horse, expectedRevision: 1,
+            record: .init(id: horseID, kind: .horse, fields: fields))
+        do {
+            try store.receive(.init(workspaceID: workspace, revision: 2, mutations: [move]))
+            throw SyncJournalError.invalidMutation
+        } catch SyncJournalError.unresolvedConflicts {
+            // The cloud move leaves the phone-only appointment at a different barn.
+        }
     }
 }
 

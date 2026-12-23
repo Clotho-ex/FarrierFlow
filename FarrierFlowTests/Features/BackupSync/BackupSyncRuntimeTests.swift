@@ -160,6 +160,35 @@ struct BackupSyncRuntimeTests {
     }
 
     @Test
+    func savedAppointmentAndHorseAssignmentReachTheCloudBeforeSwitchingModes() async throws {
+        let fixture = try makeFixture()
+        let account = UUID()
+        try fixture.runtime.connect(accountID: account)
+        await fixture.runtime.waitUntilIdle()
+        let context = fixture.container.mainContext
+        let barn = Barn(name: "North Barn")
+        context.insert(barn)
+        let horse = ModelFixtures.makeHorse(client: fixture.client, barn: barn)
+        context.insert(horse)
+        fixture.client.horses.append(horse)
+        barn.horses.append(horse)
+        let appointment = ModelFixtures.makeAppointment(startDate: .now.addingTimeInterval(3600),
+            barn: barn, horses: [horse], in: context)
+        try DomainGraphValidator.save(context)
+
+        #expect(try fixture.runtime.sharingJournal(requireProtected: false).accountID == account)
+        #expect(throws: ClientSharingError.syncRequired) { try fixture.runtime.sharingJournal() }
+        #expect(await fixture.runtime.syncPendingAppointments())
+        #expect(fixture.runtime.status?.hasPendingAppointmentChanges == false)
+
+        let baseline = try #require(try fixture.store.journal()?.baseline)
+        let appointmentID = try #require(appointment.syncID)
+        #expect(baseline.contains { $0.kind == .appointment && $0.id == appointmentID })
+        #expect(baseline.contains { $0.kind == .appointmentHorse && $0.fields["appointment"] == .string(appointmentID.uuidString.lowercased()) })
+        await fixture.runtime.waitUntilIdle()
+    }
+
+    @Test
     func anotherStoresSaveCannotTriggerThisAccountsCloudRequests() async throws {
         let fixture = try makeFixture()
         try fixture.runtime.connect(accountID: UUID())
@@ -193,6 +222,32 @@ struct BackupSyncRuntimeTests {
         #expect(await fixture.transport.batches.count == 2)
         #expect(fixture.runtime.state == .upToDate)
         #expect(try fixture.store.journal()?.baseline.first?.fields["name"] == .string("Actual didSave"))
+    }
+
+    @Test
+    func burstsOfEditsAndCloudHintsShareOneAutomaticSync() async throws {
+        let fixture = try makeFixture()
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.runtime.waitUntilIdle()
+        let before = await fixture.photos.manifestCount
+        let context = fixture.container.mainContext
+        let event = Notification(name: ModelContext.didSave, object: context, userInfo: [
+            ModelContext.NotificationKey.updatedIdentifiers.rawValue: [fixture.client.persistentModelID]
+        ])
+        fixture.runtime.didSave(event)
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.photos.manifestCount == before)
+        for name in ["First edit", "Second edit", "Final edit"] {
+            fixture.client.name = name
+            try context.save()
+            fixture.runtime.didSave(event)
+            fixture.runtime.scheduleSync()
+        }
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.photos.manifestCount == before + 1)
+        #expect(await fixture.transport.batches.count == 2)
+        #expect(fixture.runtime.status?.recordCounts[.client] == BackupRecordCount(total: 1, protected: 1))
+        #expect(try fixture.store.journal()?.baseline.first?.fields["name"] == .string("Final edit"))
     }
 
     @Test(arguments: [false, true])
