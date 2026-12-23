@@ -5,6 +5,29 @@ import OSLog
 #endif
 
 extension View {
+    func actionConfirmation(
+        _ title: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        actionTitle: LocalizedStringKey,
+        cancelTitle: LocalizedStringKey = "Cancel",
+        role: ButtonRole? = nil,
+        actionIdentifier: String? = nil,
+        message: Text? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        alert(title, isPresented: isPresented) {
+            if let actionIdentifier {
+                Button(actionTitle, role: role, action: action)
+                    .accessibilityIdentifier(actionIdentifier)
+            } else {
+                Button(actionTitle, role: role, action: action)
+            }
+            Button(cancelTitle, role: .cancel) {}
+        } message: {
+            message
+        }
+    }
+
     func farrierFlowPrimaryAction() -> some View {
         modifier(FarrierFlowPrimaryActionModifier())
     }

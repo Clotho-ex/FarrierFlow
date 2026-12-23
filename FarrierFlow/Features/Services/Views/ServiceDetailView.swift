@@ -92,33 +92,31 @@ struct ServiceDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("service-edit-action")
-                            Button("Delete Service", systemImage: "trash") {
+                            if service.isArchived {
+                                Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
+                                    guard subscription.allowsMutations else { return }
+                                    _ = model.reactivate(in: ModelContext(context.container))
+                                }
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction(tint: ColorTokens.textSecondary)
+                                .accessibilityIdentifier("service-reactivate-action")
+                            } else {
+                                Button("Archive Service", systemImage: "archivebox") {
+                                    guard subscription.allowsMutations else { return }
+                                    if model.archive(in: ModelContext(context.container)) { dismiss() }
+                                }
+                                .labelStyle(.iconOnly)
+                                .farrierFlowToolbarAction(tint: ColorTokens.textSecondary)
+                                .accessibilityIdentifier("service-archive-action")
+                            }
+                            Button("Delete Service", systemImage: "trash", role: .destructive) {
                                 deletion.prepare(.service(serviceID), in: context.container)
                                 if deletion.impact != nil { showsDeleteConfirmation = true }
                                 else { model.alert = deletion.alert }
                             }
                             .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction()
+                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("service-delete-action")
-                            Menu {
-                                if service.isArchived {
-                                    Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
-                                        guard subscription.allowsMutations else { return }
-                                        _ = model.reactivate(in: ModelContext(context.container))
-                                    }
-                                    .accessibilityIdentifier("service-reactivate-action")
-                                    .tint(ColorTokens.textSecondary)
-                                } else {
-                                    Button("Archive Service", systemImage: "archivebox") {
-                                        guard subscription.allowsMutations else { return }
-                                        if model.archive(in: ModelContext(context.container)) { dismiss() }
-                                    }
-                                    .accessibilityIdentifier("service-archive-action")
-                                    .tint(ColorTokens.textSecondary)
-                                }
-                            } label: { Label("Service Actions", systemImage: "ellipsis") }
-                            .farrierFlowToolbarAction()
-                            .accessibilityIdentifier("service-actions-menu")
                         }
                     }
                 }
@@ -128,7 +126,7 @@ struct ServiceDetailView: View {
                 .disabled(deletion.isDeleting)
                 .alert("Delete Service?", isPresented: $showsDeleteConfirmation,
                        presenting: deletion.impact) { impact in
-                    Button("Delete Service", role: .destructive) {
+                    Button("Delete", role: .destructive) {
                         guard subscription.allowsMutations else { return }
                         Task {
                             if await deletion.delete(impact, using: photographLibrary) { dismiss() }
@@ -138,7 +136,7 @@ struct ServiceDetailView: View {
                     .accessibilityIdentifier("service-delete-confirmation")
                     Button("Cancel", role: .cancel) {}
                 } message: { impact in
-                    Text(impact.warning)
+                    if let warning = impact.warning { Text(warning) }
                 }
                 .tint(.primary)
             } else {

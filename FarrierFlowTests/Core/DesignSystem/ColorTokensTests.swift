@@ -7,10 +7,10 @@ import UIKit
 @MainActor
 struct ColorTokensTests {
     @Test
-    func recordSurfacesSeparateLightContentAndPreserveDarkTones() {
+    func recordSurfacesMatchStandardCardsInBothAppearances() {
         let light = UITraitCollection(userInterfaceStyle: .light)
         let dark = UITraitCollection(userInterfaceStyle: .dark)
-        expect(ColorTokens.Palette.recordSurface, hex: 0xFFFFFF, traits: light)
+        expect(ColorTokens.Palette.recordSurface, hex: 0xFAF8F5, traits: light)
         expect(ColorTokens.Palette.recordSurface, hex: 0x211E1B, traits: dark)
         expect(ColorTokens.Palette.featuredSurface, hex: 0xFBE6D5, traits: light)
         expect(ColorTokens.Palette.featuredSurface, hex: 0x3B2516, traits: dark)

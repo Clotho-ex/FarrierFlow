@@ -43,6 +43,10 @@ final class FormatterDisplayUITests: XCTestCase {
 
         app.buttons["Edit"].tap()
         let decrement = app.buttons["horse-more-details-Decrement"]
+        let careDefaults = app.buttons["horse-more-details"].firstMatch
+        XCTAssertTrue(careDefaults.waitForExistence(timeout: 3))
+        XCTAssertFalse(decrement.exists)
+        careDefaults.tap()
         XCTAssertTrue(decrement.waitForExistence(timeout: 3))
         for _ in 0..<5 {
             decrement.tap()

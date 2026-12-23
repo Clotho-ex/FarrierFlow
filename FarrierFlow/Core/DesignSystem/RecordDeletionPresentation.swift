@@ -6,7 +6,8 @@ extension View {
         _ target: RecordDeletionTarget,
         isPresented: Binding<Bool>,
         title: LocalizedStringKey,
-        confirmationTitle: LocalizedStringKey,
+        confirmationTitle: LocalizedStringKey = "Delete",
+        cancelTitle: LocalizedStringKey = "Cancel",
         accessibilityPrefix: String,
         alert: Binding<FeatureAlert?>,
         isDeleting: Binding<Bool> = .constant(false),
@@ -14,7 +15,7 @@ extension View {
     ) -> some View {
         modifier(RecordDeletionPresentation(
             target: target, isPresented: isPresented, alert: alert, isDeleting: isDeleting, title: title,
-            confirmationTitle: confirmationTitle, accessibilityPrefix: accessibilityPrefix,
+            confirmationTitle: confirmationTitle, cancelTitle: cancelTitle, accessibilityPrefix: accessibilityPrefix,
             onDelete: onDelete
         ))
     }
@@ -32,6 +33,7 @@ private struct RecordDeletionPresentation: ViewModifier {
     @Binding var isDeleting: Bool
     let title: LocalizedStringKey
     let confirmationTitle: LocalizedStringKey
+    let cancelTitle: LocalizedStringKey
     let accessibilityPrefix: String
     let onDelete: () -> Void
 
@@ -52,9 +54,9 @@ private struct RecordDeletionPresentation: ViewModifier {
                     performDeletion(impact)
                 }
                 .accessibilityIdentifier("\(accessibilityPrefix)-confirmation")
-                Button("Cancel", role: .cancel) {}
+                Button(cancelTitle, role: .cancel) {}
             } message: { impact in
-                Text(impact.warning)
+                if let warning = impact.warning { Text(warning) }
             }
             .tint(.primary)
     }

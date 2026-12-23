@@ -7,11 +7,6 @@ struct HorseEditorView: View {
         case safetyNotes
     }
 
-    private enum Layout {
-        static let labelGap: CGFloat = 8
-        static let minimumRowHeight: CGFloat = 54
-    }
-
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -23,7 +18,7 @@ struct HorseEditorView: View {
     @State private var presentedSheet: HorseEditorSheet?
     @State private var createdClientID: PersistentIdentifier?
     @State private var createdBarnID: PersistentIdentifier?
-    @State private var showsMoreDetails: Bool
+    @State private var showsMoreDetails = false
     @State private var selectedDetent: PresentationDetent
     @State private var dismissalBaseline: HorseDraft?
     @State private var showsValidation = false
@@ -43,7 +38,6 @@ struct HorseEditorView: View {
                 preselectedBarnID: preselectedBarnID
             )
         )
-        _showsMoreDetails = State(initialValue: horse != nil)
         _selectedDetent = State(initialValue: horse == nil ? .medium : .large)
         self.createdHorseID = createdHorseID
     }
@@ -95,10 +89,7 @@ struct HorseEditorView: View {
                         )
                         .accessibilityIdentifier("horse-barn-picker")
 
-                        DisclosureGroup(
-                            "Care Defaults",
-                            isExpanded: $showsMoreDetails
-                        ) {
+                        DisclosureGroup(isExpanded: $showsMoreDetails) {
                             Stepper(
                                 value: $model.draft.appointmentIntervalWeeks,
                                 in: 1...52
@@ -134,7 +125,7 @@ struct HorseEditorView: View {
                                 .foregroundStyle(ColorTokens.textSecondary)
                             }
 
-                            VStack(alignment: .leading, spacing: Layout.labelGap) {
+                            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
                                 Text("Handling & Safety Notes")
                                     .font(.caption)
                                     .foregroundStyle(ColorTokens.textSecondary)
@@ -146,6 +137,15 @@ struct HorseEditorView: View {
                                     .inputLimit($model.draft.safetyNotes, maximum: InputLimits.notes)
                             }
                             .focusedInputAnchor(Field.safetyNotes)
+                        } label: {
+                            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                                Text("Care Defaults")
+                                if hasUnavailableDefaultService {
+                                    Text("Default Service Unavailable")
+                                        .font(.footnote)
+                                        .foregroundStyle(ColorTokens.textSecondary)
+                                }
+                            }
                         }
                         .accessibilityIdentifier("horse-more-details")
                     }
@@ -155,7 +155,7 @@ struct HorseEditorView: View {
             }
             .environment(
                 \.defaultMinListRowHeight,
-                Layout.minimumRowHeight
+                SpacingTokens.minimumTouchTarget
             )
             .farrierFlowScrollBackground()
             .disabled(!subscription.allowsMutations)
@@ -401,12 +401,11 @@ struct HorseEditorView: View {
         }
     }
 
-    @ViewBuilder
     private func labeledField<Content: View>(
         _ title: LocalizedStringKey,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        let field = VStack(alignment: .leading, spacing: Layout.labelGap) {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(ColorTokens.textSecondary)
@@ -414,11 +413,6 @@ struct HorseEditorView: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if #available(iOS 26.0, *) {
-            field.listRowInsets(.vertical, SpacingTokens.related)
-        } else {
-            field
-        }
     }
 
     private func formattedPrice(for service: ServiceChoice) -> String {
@@ -440,6 +434,11 @@ struct HorseEditorView: View {
             localized: "\(service.name) · \(formattedPrice(for: service))",
             locale: locale
         )
+    }
+
+    private var hasUnavailableDefaultService: Bool {
+        guard let id = model.draft.defaultServiceID else { return false }
+        return !model.activeServiceChoices.contains { $0.id == id }
     }
 
     @ViewBuilder

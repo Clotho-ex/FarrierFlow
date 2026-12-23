@@ -95,11 +95,11 @@ struct HorseDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("horse-edit-action")
-                            Button("Delete Horse", systemImage: "trash") {
+                            Button("Delete Horse", systemImage: "trash", role: .destructive) {
                                 showsDeleteConfirmation = true
                             }
                             .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction()
+                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("horse-delete-action")
                         }
                     }
@@ -109,7 +109,7 @@ struct HorseDetailView: View {
                 }
                 .recordDeletionConfirmation(
                     .horse(horseID), isPresented: $showsDeleteConfirmation,
-                    title: "Delete Horse?", confirmationTitle: "Delete Horse",
+                    title: "Delete Horse?",
                     accessibilityPrefix: "horse-delete", alert: $model.alert
                 ) { dismiss() }
             } else {

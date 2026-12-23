@@ -28,14 +28,16 @@ final class ServiceDeletionUITests: XCTestCase {
         XCTAssertEqual(app.textFields["service-name-field"].value as? String, "Delete Me")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Delete Me"].waitForExistence(timeout: 3))
-        app.buttons["service-actions-menu"].tap()
-        app.buttons["service-archive-action"].tap()
+        let archive = app.buttons["service-archive-action"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 3))
+        XCTAssertLessThan(app.buttons["service-edit-action"].frame.midX, archive.frame.midX)
+        XCTAssertLessThan(archive.frame.midX, app.buttons["service-delete-action"].frame.midX)
+        archive.tap()
         XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 3))
         row.tap()
-        app.buttons["service-actions-menu"].tap()
         XCTAssertTrue(app.buttons["service-reactivate-action"].waitForExistence(timeout: 3))
         app.buttons["service-reactivate-action"].tap()
-        XCTAssertTrue(app.buttons["service-actions-menu"].waitForExistence(timeout: 3))
+        XCTAssertTrue(archive.waitForExistence(timeout: 3))
         openConfirmation(in: app)
         let alert = app.alerts["Delete Service?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
@@ -74,7 +76,7 @@ final class ServiceDeletionUITests: XCTestCase {
         let alert = app.alerts["Delete Service?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "Recorded work, invoices and photos stay.")
+            NSPredicate(format: "label CONTAINS %@", "Removes it from horse defaults and appointment plans.")
         ).firstMatch.exists)
         app.buttons["service-delete-confirmation"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 5))

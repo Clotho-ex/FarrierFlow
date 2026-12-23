@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HorseHistoryRow: View {
     let entry: HorseHistoryEntry
+    @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
 
@@ -41,7 +43,8 @@ struct HorseHistoryRow: View {
     }
 
     private var visitDate: some View {
-        Text(entry.startedAt, format: .dateTime.month().day().year())
+        let formatter = RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: calendar.timeZone)
+        return Text(verbatim: formatter.date(entry.startedAt, includesWeekday: true))
             .font(.title3.weight(.semibold))
             .foregroundStyle(ColorTokens.textPrimary)
     }

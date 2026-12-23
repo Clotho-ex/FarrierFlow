@@ -107,11 +107,11 @@ struct ClientDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("client-edit-action")
-                            Button("Delete Client", systemImage: "trash") {
+                            Button("Delete Client", systemImage: "trash", role: .destructive) {
                                 showsDeleteConfirmation = true
                             }
                             .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction()
+                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("client-delete-action")
                         }
                     }
@@ -124,7 +124,7 @@ struct ClientDetailView: View {
                 }
                 .recordDeletionConfirmation(
                     .client(clientID), isPresented: $showsDeleteConfirmation,
-                    title: "Delete Client?", confirmationTitle: "Delete Client",
+                    title: "Delete Client?",
                     accessibilityPrefix: "client-delete", alert: $model.alert
                 ) { dismiss() }
             } else {

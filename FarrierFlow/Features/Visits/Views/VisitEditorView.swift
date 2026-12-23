@@ -176,8 +176,8 @@ struct VisitEditorView: View {
         } message: { impact in
             if model.isDirty {
                 Text("Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost.")
-            } else {
-                Text(impact.warning)
+            } else if let warning = impact.warning {
+                Text(warning)
             }
         }
         .tint(.primary)

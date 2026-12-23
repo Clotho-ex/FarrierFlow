@@ -74,11 +74,11 @@ struct BarnDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("barn-edit-action")
-                            Button("Delete Service Location", systemImage: "trash") {
+                            Button("Delete Service Location", systemImage: "trash", role: .destructive) {
                                 showsDeleteConfirmation = true
                             }
                             .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction()
+                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("barn-delete-action")
                         }
                     }
@@ -94,7 +94,7 @@ struct BarnDetailView: View {
                 }
                 .recordDeletionConfirmation(
                     .barn(barnID), isPresented: $showsDeleteConfirmation,
-                    title: "Delete Service Location?", confirmationTitle: "Delete Service Location",
+                    title: "Delete Service Location?",
                     accessibilityPrefix: "barn-delete", alert: $model.alert
                 ) { dismiss() }
             } else {

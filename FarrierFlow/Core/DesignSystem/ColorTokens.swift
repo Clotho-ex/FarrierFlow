@@ -51,11 +51,8 @@ nonisolated enum ColorTokens {
 
         static let background = dynamic(light: 0xF4F0EB, dark: 0x171513)
         static let surface = dynamic(light: 0xFAF8F5, dark: 0x211E1B)
+        static let recordSurface = surface
         static let surfaceElevated = dynamic(light: 0xFFFFFF, dark: 0x2A2622)
-        static let recordSurface = UIColor { traits in
-            let source = traits.userInterfaceStyle == .dark ? surface : surfaceElevated
-            return source.resolvedColor(with: traits)
-        }
         static let noteSurface = dynamic(
             light: 0xF3F1EE,
             dark: 0x2A2622,

@@ -162,9 +162,11 @@ struct ClientEditorView: View {
             .alert(item: $model.alert) {
                 Alert(title: Text($0.title), message: Text($0.message))
             }
-            .alert("Discard Unsaved Changes?", isPresented: $showsDiscardConfirmation) {
-                Button("Cancel", role: .cancel) { }
-                Button("Discard", role: .destructive) { dismiss() }
+            .actionConfirmation(
+                "Discard Unsaved Changes?", isPresented: $showsDiscardConfirmation,
+                actionTitle: "Discard", role: .destructive
+            ) {
+                dismiss()
             }
         }
         .presentationDetents([.large])
