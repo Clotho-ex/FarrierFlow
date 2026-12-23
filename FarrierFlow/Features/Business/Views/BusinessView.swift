@@ -63,36 +63,23 @@ struct BusinessView: View {
             BusinessOverviewSection(model: overview, retry: reload) { path.append($0) }
 
             RecordSection(Text("Operations")) {
-                NavigationLink(value: BarnRoute.list) {
-                    Label("Service Locations", systemImage: "mappin.and.ellipse")
+                NavigationLink(value: InvoiceRoute.list) {
+                    Label("Invoices", systemImage: "doc.text")
                 }
+                NavigationLink(value: BusinessOverviewRoute.recordedWork) {
+                    Label("Recorded Work", systemImage: "checkmark.circle")
+                }
+                .accessibilityIdentifier("business-recorded-work")
                 NavigationLink(value: ServiceRoute.list) {
                     Label("Services", systemImage: "wrench.and.screwdriver")
                 }
-                NavigationLink(value: BusinessOverviewRoute.recordedWork) {
-                    Label {
-                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                            Text("Recorded Work")
-                            Text("Completed visits and saved work").font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                        }
-                    } icon: { Image(systemName: "checkmark.circle") }
-                }
-                .accessibilityIdentifier("business-recorded-work")
-                NavigationLink(value: InvoiceRoute.list) {
-                    Label("Invoices", systemImage: "doc.text")
+                NavigationLink(value: BarnRoute.list) {
+                    Label("Service Locations", systemImage: "mappin.and.ellipse")
                 }
             }
             .listRowBackground(ColorTokens.surface)
 
             RecordSection(Text("Settings")) {
-                NavigationLink { AppExperienceSettingsView() } label: { Label("App Mode", systemImage: "arrow.triangle.2.circlepath") }
-                    .accessibilityIdentifier("business-app-mode")
-                NavigationLink(value: BusinessProfileRoute.editor) {
-                    Label("Business Profile", systemImage: "person.text.rectangle")
-                }
-                NavigationLink(value: SubscriptionRoute.store) {
-                    Label("Subscription", systemImage: "creditcard")
-                }
                 NavigationLink(value: BackupSyncRoute.account) {
                     Label {
                         Text(BackupSyncCopy.title)
@@ -101,6 +88,14 @@ struct BusinessView: View {
                     }
                 }
                 .accessibilityIdentifier("backup-sync-open")
+                NavigationLink { AppExperienceSettingsView() } label: { Label("App Mode", systemImage: "arrow.triangle.2.circlepath") }
+                    .accessibilityIdentifier("business-app-mode")
+                NavigationLink(value: BusinessProfileRoute.editor) {
+                    Label("Business Profile", systemImage: "person.text.rectangle")
+                }
+                NavigationLink(value: SubscriptionRoute.store) {
+                    Label("Subscription", systemImage: "creditcard")
+                }
             }
             .listRowBackground(ColorTokens.surface)
 

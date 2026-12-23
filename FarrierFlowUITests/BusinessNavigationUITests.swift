@@ -59,6 +59,12 @@ final class BusinessNavigationUITests: XCTestCase {
         app.buttons["Business Profile"].tap()
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         XCTAssertEqual(name.value as? String, updatedName.trimmingCharacters(in: .whitespacesAndNewlines))
+        let dueDate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Due Date Suggestion")).firstMatch
+        let duration = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Appointment Duration")).firstMatch
+        reveal(duration, in: app)
+        XCTAssertTrue(dueDate.exists && duration.isHittable)
+        XCTAssertLessThan(dueDate.frame.midY, duration.frame.midY)
+        capture(app, "Business Profile appointment and invoice defaults")
     }
 
     @MainActor
@@ -69,9 +75,10 @@ final class BusinessNavigationUITests: XCTestCase {
             ("Service Locations", "Service Locations"),
             ("Services", "Services"),
             ("Invoices", "Invoices"),
+            ("backup-sync-open", "Backup & Sync"),
+            ("business-app-mode", "App Mode"),
             ("Business Profile", "Business Profile"),
             ("Subscription", "Subscription"),
-            ("backup-sync-open", "Backup & Sync"),
         ] {
             app.openBusinessRoot()
             let link = app.buttons[row]

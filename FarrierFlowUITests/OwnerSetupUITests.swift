@@ -4,6 +4,27 @@ import XCTest
 
 final class OwnerSetupUITests: XCTestCase {
     @MainActor
+    func testLoadDemoDataDuringBusinessSetupOpensToday() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "DemoBusinessSetup-\(UUID())"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "owner-setup"
+        app.launch()
+        defer { app.terminate() }
+
+        let start = app.buttons["onboarding-briefing-continue"]
+        XCTAssertTrue(waitUntilEnabled(start))
+        let name = app.textFields["business-profile-name-field"]
+        guard tapUntilDestinationAppears(start, destination: name, in: app) else { return }
+
+        let load = app.buttons["load-demo-data"]
+        for _ in 0..<4 where !load.isHittable { app.swipeUp() }
+        XCTAssertTrue(load.isHittable)
+        load.tap()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["today-run-sheet-scheduled"].label.contains("Copper Lark Farm"))
+    }
+
+    @MainActor
     func testBriefingAndBusinessOpenFullAppWithoutPurchase() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
@@ -29,7 +50,7 @@ final class OwnerSetupUITests: XCTestCase {
         ) else { return }
 
         XCTAssertTrue(
-            app.staticTexts["Start with the name your clients know and trust."]
+            app.staticTexts["onboarding-business-introduction"]
                 .exists
         )
 
@@ -80,7 +101,7 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts["Unsaved service details will be lost."].exists)
         XCTAssertTrue(alert.buttons["Cancel"].isHittable)
-        XCTAssertTrue(alert.buttons["Remove Service"].isHittable)
+        XCTAssertTrue(alert.buttons["Remove"].isHittable)
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertEqual(serviceName.value as? String, "Draft Trim")
@@ -88,7 +109,7 @@ final class OwnerSetupUITests: XCTestCase {
 
         tapAfterBringingIntoView(remove, in: app)
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        alert.buttons["Remove Service"].tap()
+        alert.buttons["Remove"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertFalse(serviceName.exists)
         XCTAssertFalse(remove.exists)
@@ -163,6 +184,9 @@ final class OwnerSetupUITests: XCTestCase {
         let currency = app.buttons["business-profile-currency-picker"]
         XCTAssertTrue(currency.waitForExistence(timeout: 3))
         XCTAssertTrue(currency.label.contains("British Pound (GBP)"))
+        XCTAssertGreaterThanOrEqual(currency.frame.height, 44 - 0.001)
+        XCTAssertEqual(name.label, "Business name")
+        XCTAssertTrue(currency.label.contains("Business currency"))
 
         currency.tap()
         let euro = app.buttons["Euro (EUR)"]
@@ -462,6 +486,41 @@ final class OwnerSetupUITests: XCTestCase {
     }
 
     @MainActor
+    func testChoosingFarrierStartsCleanEvenWhenAnOldBackupSessionExists() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "FreshFarrier-\(UUID().uuidString)"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "owner-setup"
+        app.launchEnvironment["FARRIERFLOW_CLIENT_FIXTURE"] = "chooser"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_CLOUD_STATE"] = "retained-session"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = "read-only"
+        app.launch()
+        defer { app.terminate() }
+
+        let farrier = app.buttons["choose-farrier"]
+        XCTAssertTrue(farrier.waitForExistence(timeout: 10))
+        farrier.tap()
+        let restore = app.buttons["backup-sync-restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Today"].exists)
+        let briefingContinue = app.buttons["onboarding-briefing-continue"]
+        XCTAssertTrue(waitUntilEnabled(briefingContinue))
+        let name = app.textFields["business-profile-name-field"]
+        guard tapUntilDestinationAppears(briefingContinue, destination: name, in: app) else { return }
+        XCTAssertNotEqual(name.value as? String, "Previous Backup")
+        focusAndType("Fresh Farrier", in: name, app: app)
+        guard tapUntilDestinationAppears(app.buttons["business-profile-save-action"],
+            destination: app.navigationBars["Today"], in: app) else { return }
+        let invitation = app.navigationBars["Backup & Sync"]
+        if invitation.waitForExistence(timeout: 3) {
+            invitation.buttons["Done"].tap()
+            XCTAssertTrue(invitation.waitForNonExistence(timeout: 5))
+        }
+        app.selectFarrierFlowTab("Clients")
+        XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Previously Recorded Client")).firstMatch.exists)
+    }
+
+    @MainActor
     func testOnboardingUsesCompactNativeConfirmationActions() {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] =
@@ -575,32 +634,30 @@ final class OwnerSetupUITests: XCTestCase {
         let hero = (0..<heroCandidates.count)
             .map { heroCandidates.element(boundBy: $0) }
             .max { $0.frame.width < $1.frame.width } ?? heroCandidates.firstMatch
-        let sectionTitle = app.staticTexts["Make it yours."]
+        let currency = app.buttons["business-profile-currency-picker"]
         let compositionLastLine = app.staticTexts[
             "Used for services, invoices, payments, PDFs, and exports. Confirm it before adding your first service."
         ]
         let continueAction = app.buttons["business-profile-save-action"]
         XCTAssertTrue(hero.waitForExistence(timeout: 3))
-        XCTAssertTrue(sectionTitle.waitForExistence(timeout: 3))
+        XCTAssertTrue(currency.waitForExistence(timeout: 3))
         XCTAssertTrue(compositionLastLine.waitForExistence(timeout: 3))
         XCTAssertTrue(continueAction.waitForExistence(timeout: 3))
         let addService = app.buttons["business-setup-add-service"]
         XCTAssertTrue(addService.waitForExistence(timeout: 3))
-        let compositionBottom = max(compositionLastLine.frame.maxY, addService.frame.maxY)
-
-        let contentTop = app.navigationBars["Your Business"].frame.maxY
-        let availableCenterY = (contentTop + continueAction.frame.minY) / 2
+        XCTAssertEqual(name.placeholderValue, "Add business name")
         XCTAssertLessThanOrEqual(
-            sectionTitle.frame.minY - hero.frame.maxY,
+            name.frame.minY - hero.frame.maxY,
             112,
-            "The title and identity form should read as one intentional composition."
+            "The grouped settings should read with the title."
         )
-        XCTAssertEqual(
-            (hero.frame.minY + compositionBottom) / 2,
-            availableCenterY,
-            accuracy: 48,
-            "The complete business composition should sit in the center of the usable space."
-        )
+        XCTAssertLessThan(name.frame.maxY, currency.frame.minY)
+        XCTAssertLessThan(compositionLastLine.frame.maxY, addService.frame.minY)
+        XCTAssertEqual(name.frame.midX, app.frame.midX, accuracy: 24)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Grouped business setup fields"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor

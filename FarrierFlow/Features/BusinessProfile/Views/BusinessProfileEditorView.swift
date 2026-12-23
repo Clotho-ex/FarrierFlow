@@ -5,9 +5,9 @@ private enum BusinessProfileLayout {
     static let subtitleGap: CGFloat = 4
     static let rowGap: CGFloat = 8
     static let contentGap: CGFloat = 12
-    static let sectionGap: CGFloat = 28
+    static let sectionGap = SpacingTokens.standard
     static let symbolSide: CGFloat = 24
-    static let rowMinimumHeight: CGFloat = 52
+    static let rowMinimumHeight = SpacingTokens.minimumTouchTarget
 }
 
 struct BusinessProfileEditorView: View {
@@ -22,7 +22,6 @@ struct BusinessProfileEditorView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model = BusinessProfileEditorModel()
     @State private var identityContinueFeedbackTrigger = 0
-    @State private var showsCurrencyLockExplanation = false
     @State private var pendingSetupServiceRemoval: UUID?
     @FocusState private var focusedField: Field?
     @FocusState private var focusedServiceField: ServiceFormFields.Field?
@@ -90,7 +89,7 @@ struct BusinessProfileEditorView: View {
             get: { pendingSetupServiceRemoval != nil },
             set: { if !$0 { pendingSetupServiceRemoval = nil } }
         ), presenting: pendingSetupServiceRemoval) { id in
-            Button("Remove Service", role: .destructive) {
+            Button("Remove", role: .destructive) {
                 model.setupServices.removeAll { $0.id == id }
             }
             Button("Cancel", role: .cancel) {}
@@ -135,8 +134,11 @@ struct BusinessProfileEditorView: View {
                 model.addSetupService()
             } label: {
                 Label("Add Service", systemImage: "plus")
-                    .frame(minHeight: 44, alignment: .leading)
+                    .frame(minHeight: 32, alignment: .leading)
             }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
             .accessibilityIdentifier("business-setup-add-service")
             if !model.setupServicesAreValid {
                 Text("Enter a name and valid price for each service, or remove it to continue.")
@@ -144,6 +146,7 @@ struct BusinessProfileEditorView: View {
                     .foregroundStyle(ColorTokens.textSecondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: model.draft.currencyCode) { model.synchronizeServiceCurrency() }
     }
 
@@ -159,12 +162,18 @@ struct BusinessProfileEditorView: View {
 
     private var identityEditor: some View {
         OnboardingPinnedTitleScrollView("Your Business") {
-            VStack(spacing: SpacingTokens.hero) {
+            VStack(spacing: SpacingTokens.generous) {
                 OnboardingHeroTitle(title: "Your Business")
                 identityGroup
+                if model.draft.name.isEmpty, model.setupServices.isEmpty {
+                    DemoDataButton {
+                        focusedField = nil
+                        onSaved?()
+                    }
+                }
                 setupServices
             }
-            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: 480)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 24)
             .padding(.top, 18)
@@ -196,69 +205,28 @@ struct BusinessProfileEditorView: View {
     }
 
     private var identityGroup: some View {
-        VStack(spacing: SpacingTokens.section) {
-            VStack(spacing: SpacingTokens.compact) {
-                Text("Make it yours.")
-                    .font(.title2.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text("Start with the name your clients know and trust.")
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(alignment: .leading, spacing: SpacingTokens.related) {
-                Text("Business name")
-                    .font(.headline)
-
-                TextField(
-                    "Business or farrier name",
-                    text: $model.draft.name
-                )
-                .textFieldStyle(.plain)
-
-                .font(.body.weight(.medium))
-                .padding(.horizontal, SpacingTokens.standard)
-                .frame(minHeight: 58)
-                .background(
-                    ColorTokens.surfaceElevated,
-                    in: RoundedRectangle(
-                        cornerRadius: 13,
-                        style: .continuous
+        VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                labeledField("Business name") {
+                    TextField(
+                        "Business name",
+                        text: $model.draft.name,
+                        prompt: Text("Add business name").foregroundStyle(ColorTokens.textSecondary)
                     )
-                )
-                .fieldBookElevation()
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: 13,
-                        style: .continuous
-                    )
-                    .stroke(
-                        identityFieldBorderColor,
-                        lineWidth: identityFieldBorderWidth
-                    )
-                    .animation(
-                        .easeOut(duration: 0.16),
-                        value: focusedField == .name
-                    )
+                    .textFieldStyle(.plain)
+                    .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                    .textContentType(.organizationName)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .focused($focusedField, equals: .name)
+                    .onSubmit(continueFromIdentitySetup)
+                    .accessibilityLabel("Business name")
+                    .accessibilityIdentifier("business-profile-name-field")
+                    .inputLimit($model.draft.name, maximum: InputLimits.name)
+                    .focusedInputAnchor(Field.name)
+                    .accessibilityHint("Required. Use letters, numbers, and spaces only.")
                 }
-                .textContentType(.organizationName)
-
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.go)
-                .focused($focusedField, equals: .name)
-                .onSubmit(continueFromIdentitySetup)
-                .accessibilityIdentifier("business-profile-name-field")
-                .inputLimit($model.draft.name, maximum: InputLimits.name)
-                .focusedInputAnchor(Field.name)
-                .accessibilityHint(
-                    "Required. Use letters, numbers, and spaces only."
-                )
 
                 if let identityNameErrorMessage {
                     Label(
@@ -271,28 +239,26 @@ struct BusinessProfileEditorView: View {
                 }
 
                 Text("Appears on invoices. You can change it later.")
-                .font(.footnote)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .accessibilityIdentifier(
-                    "onboarding-business-introduction"
-                )
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onboarding-business-introduction")
             }
 
-            VStack(alignment: .leading, spacing: SpacingTokens.related) {
-                Text("Business currency")
-                    .font(.headline)
+            Divider()
 
-                currencyControl
-
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                labeledField("Business currency") { identityCurrencyControl }
                 Text("Used for services, invoices, payments, PDFs, and exports. Confirm it before adding your first service.")
                     .font(.footnote)
                     .foregroundStyle(ColorTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(SpacingTokens.standard)
+        .background(ColorTokens.surface, in: .rect(cornerRadius: SpacingTokens.section))
     }
 
     private func continueFromIdentitySetup() {
@@ -317,7 +283,7 @@ struct BusinessProfileEditorView: View {
                             "Business or farrier name",
                             text: $model.draft.name,
                             prompt: Text("Add business name")
-                                .foregroundStyle(ColorTokens.brandActionText)
+                                .foregroundStyle(ColorTokens.textSecondary)
                         )
                         .foregroundStyle(ColorTokens.textPrimary)
                         .textContentType(.organizationName)
@@ -349,9 +315,15 @@ struct BusinessProfileEditorView: View {
                     }
                 }
 
-                currencyControl
             } header: {
                 Text("Business Details").recordSectionHeading()
+            }
+            .listRowBackground(ColorTokens.surface)
+
+            Section {
+                fullFormCurrencyControl
+            } header: {
+                Text("Currency").recordSectionHeading()
             }
             .listRowBackground(ColorTokens.surface)
 
@@ -361,7 +333,7 @@ struct BusinessProfileEditorView: View {
                         "Phone",
                         text: $model.draft.phone,
                         prompt: Text("Add phone")
-                            .foregroundStyle(ColorTokens.brandActionText)
+                            .foregroundStyle(ColorTokens.textSecondary)
                     )
                     .foregroundStyle(ColorTokens.textPrimary)
                     .textContentType(.telephoneNumber)
@@ -387,7 +359,7 @@ struct BusinessProfileEditorView: View {
                         "Email",
                         text: $model.draft.email,
                         prompt: Text("Add email")
-                            .foregroundStyle(ColorTokens.brandActionText)
+                            .foregroundStyle(ColorTokens.textSecondary)
                     )
                     .foregroundStyle(ColorTokens.textPrimary)
                     .textContentType(.emailAddress)
@@ -419,12 +391,12 @@ struct BusinessProfileEditorView: View {
                         "Address",
                         text: $model.draft.address,
                         prompt: Text("Add address")
-                            .foregroundStyle(ColorTokens.brandActionText),
+                            .foregroundStyle(ColorTokens.textSecondary),
                         axis: .vertical
                     )
                     .foregroundStyle(ColorTokens.textPrimary)
                     .textContentType(.fullStreetAddress)
-                    .lineLimit(2...4)
+                    .lineLimit(1...4)
                     .focused($focusedField, equals: .address)
                     .accessibilityLabel("Address")
                     .accessibilityIdentifier("business-profile-address-field")
@@ -457,18 +429,6 @@ struct BusinessProfileEditorView: View {
 
             Section {
                 Picker(
-                    "Appointment Duration",
-                    selection: $model.draft.defaultAppointmentDurationMinutes
-                ) {
-                    Text("No Default").tag(Int?.none)
-                    ForEach([30, 45, 60, 90, 120], id: \.self) { minutes in
-                        Text("\(minutes) minutes").tag(Int?.some(minutes))
-                    }
-                }
-                .tint(ColorTokens.brandActionText)
-                .disabled(!allowsEditing)
-
-                Picker(
                     "Due Date Suggestion",
                     selection: Binding(
                         get: { model.draft.defaultInvoiceDueDays ?? InvoiceDateRules.standardDueDays },
@@ -477,6 +437,18 @@ struct BusinessProfileEditorView: View {
                 ) {
                     ForEach([7, 14, 30], id: \.self) { days in
                         Text("\(days) days").tag(days)
+                    }
+                }
+                .tint(ColorTokens.brandActionText)
+                .disabled(!allowsEditing)
+
+                Picker(
+                    "Appointment Duration",
+                    selection: $model.draft.defaultAppointmentDurationMinutes
+                ) {
+                    Text("No Default").tag(Int?.none)
+                    ForEach([30, 45, 60, 90, 120], id: \.self) { minutes in
+                        Text("\(minutes) minutes").tag(Int?.some(minutes))
                     }
                 }
                 .tint(ColorTokens.brandActionText)
@@ -491,7 +463,7 @@ struct BusinessProfileEditorView: View {
                         axis: .vertical
                     )
                     .foregroundStyle(ColorTokens.textPrimary)
-                    .lineLimit(3...6)
+                    .lineLimit(2...6)
                     .focused($focusedField, equals: .defaultInvoiceNote)
                     .accessibilityLabel("Default Invoice Note")
                     .accessibilityHint("Used on future invoices.")
@@ -589,77 +561,32 @@ struct BusinessProfileEditorView: View {
     }
 
     @ViewBuilder
-    private var currencyControl: some View {
-        switch mode {
-        case .full:
-            fullFormCurrencyControl
-        case .identity:
-            identityCurrencyControl
-        }
-    }
-
-    @ViewBuilder
     private var fullFormCurrencyControl: some View {
         if model.isCurrencyLocked {
-            labeledField("Currency") {
-                HStack(spacing: BusinessProfileLayout.contentGap) {
-                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                        Text(currencyLabel(for: model.draft.currencyCode))
-                            .foregroundStyle(ColorTokens.textPrimary)
-                        Text("Locked because services or financial records use this currency.")
-                            .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: BusinessProfileLayout.contentGap)
-                    Button {
-                        showsCurrencyLockExplanation = true
-                    } label: {
-                        HStack(spacing: BusinessProfileLayout.rowGap) {
-                            Image(systemName: "lock.fill")
-                                .font(.body.weight(.semibold))
-                                .frame(
-                                    width: BusinessProfileLayout.symbolSide,
-                                    height: BusinessProfileLayout.symbolSide
-                                )
-                                .accessibilityHidden(true)
-                            Text("Locked")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .contentShape(Rectangle())
-                    .accessibilityLabel("Why currency is locked")
-                    .alert(
-                        "Currency is Locked",
-                        isPresented: $showsCurrencyLockExplanation
-                    ) {
-                        Button("OK", role: .cancel) {}
-                    } message: {
-                        Text(
-                            "Currency can’t be changed after services or financial records have been added."
-                        )
-                    }
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                Label {
+                    Text(verbatim: currencyLabel(for: model.draft.currencyCode))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "lock.fill")
+                        .accessibilityHidden(true)
                 }
+                Text("Locked because services or financial records use this currency.")
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .foregroundStyle(ColorTokens.textSecondary)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("business-profile-currency-locked")
         } else {
-            labeledField("Currency") {
-                Picker("Currency", selection: $model.draft.currencyCode) {
-                    ForEach(BusinessCurrency.allCases) { currency in
-                        Text(currencyLabel(for: currency.rawValue))
-                            .tag(currency.rawValue)
-                    }
-                }
+            currencyPicker
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .tint(ColorTokens.brandActionText)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .disabled(!allowsEditing)
                 .accessibilityLabel("Currency")
                 .accessibilityIdentifier("business-profile-currency-picker")
                 .accessibilityHint("Choose the currency used for business amounts.")
-            }
         }
     }
 
@@ -672,15 +599,34 @@ struct BusinessProfileEditorView: View {
             )
             .accessibilityIdentifier("business-profile-currency-locked")
         } else {
-            Picker("Business Currency", selection: $model.draft.currencyCode) {
-                ForEach(BusinessCurrency.allCases) { currency in
-                    Text(currencyLabel(for: currency.rawValue))
-                        .tag(currency.rawValue)
+            Menu {
+                currencyPicker
+            } label: {
+                HStack(spacing: SpacingTokens.related) {
+                    Text(verbatim: currencyLabel(for: model.draft.currencyCode))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             }
-            .pickerStyle(.menu)
+            .menuStyle(.button)
+            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+            .accessibilityLabel("Business currency, \(currencyLabel(for: model.draft.currencyCode))")
             .accessibilityIdentifier("business-profile-currency-picker")
             .accessibilityHint("Choose the currency used for business amounts.")
+        }
+    }
+
+    private var currencyPicker: some View {
+        Picker("Business currency", selection: $model.draft.currencyCode) {
+            ForEach(BusinessCurrency.allCases) { currency in
+                Text(currencyLabel(for: currency.rawValue))
+                    .tag(currency.rawValue)
+            }
         }
     }
 
@@ -725,18 +671,6 @@ struct BusinessProfileEditorView: View {
         }
     }
 
-    private var identityFieldBorderColor: Color {
-        if identityNameErrorMessage != nil {
-            return ColorTokens.destructive
-        }
-        return focusedField == .name
-            ? ColorTokens.brandPrimary
-            : ColorTokens.border
-    }
-
-    private var identityFieldBorderWidth: CGFloat {
-        focusedField == .name || identityNameErrorMessage != nil ? 2 : 1
-    }
 }
 
 private extension BusinessProfileEditorView {

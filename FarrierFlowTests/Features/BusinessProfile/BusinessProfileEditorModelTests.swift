@@ -59,7 +59,7 @@ struct BusinessProfileEditorModelTests {
     }
 
     @Test
-    func loadsAnEmptyDraftThenCreatesTheSoleProfileAtSequenceOne() throws {
+    func loadsAnEmptyDraftThenCreatesTheSoleProfileAtNumber1001() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
         let model = BusinessProfileEditorModel()
@@ -95,7 +95,7 @@ struct BusinessProfileEditorModelTests {
         #expect(profile.defaultInvoiceNote == "Thank you.")
         #expect(profile.defaultAppointmentDurationMinutes == 45)
         #expect(profile.defaultInvoiceDueDays == 30)
-        #expect(profile.nextInvoiceNumber == 1)
+        #expect(profile.nextInvoiceNumber == 1_001)
         #expect(profile.currencyCode == "GBP")
     }
 

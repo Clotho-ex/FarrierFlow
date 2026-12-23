@@ -150,7 +150,6 @@ final class BusinessProfileEditorModel {
             } else {
                 profile = BusinessProfile(
                     name: values.name,
-                    nextInvoiceNumber: 1,
                     currencyCode: values.currencyCode
                 )
                 context.insert(profile)
