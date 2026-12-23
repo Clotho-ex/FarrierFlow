@@ -117,6 +117,16 @@ apply the same role brief directly and disclose that fallback. The role is
 stored in the repository; a live subagent session is created or resumed when
 a check is requested.
 
+### UI delivery
+
+A feature or screen is ready for handoff once its user-facing states match
+FarrierFlow’s design system and the surrounding screens. Check the actual
+journey, including loading, empty, error, and disabled states it can reach.
+Verify layout and touch behavior at normal and accessibility text sizes as
+appropriate. Use progress indicators for work the user needs to wait for.
+Keep short background checks quiet and show actionable status when it changes.
+Record any required physical-device checks that still need to happen.
+
 ## Architecture
 
 Organize source code by feature.
