@@ -22,16 +22,26 @@ nonisolated struct VisitHorseResult: Equatable, Identifiable {
     let id: PersistentIdentifier
     let horseID: PersistentIdentifier
     let horseName: String
+    let clientName: String?
     let outcome: VisitOutcome
     let workNotes: String?
     let workItems: [VisitWorkItemResult]
     let subtotal: MoneyAvailability
 }
 
+nonisolated struct VisitInvoiceClient: Equatable, Identifiable {
+    let id: PersistentIdentifier
+    let name: String
+    let contact: String?
+
+    var label: String { [name, contact].compactMap { $0 }.joined(separator: " · ") }
+}
+
 nonisolated struct VisitDetail: Equatable {
     let visitID: PersistentIdentifier
     let startedAt: Date
     let completedAt: Date?
+    let timeZoneIdentifier: String?
     let serviceLocationNameSnapshot: String
     let serviceLocationAddressSnapshot: String?
     let barnID: PersistentIdentifier?
@@ -39,6 +49,7 @@ nonisolated struct VisitDetail: Equatable {
     let horses: [VisitHorseResult]
     let total: MoneyAvailability
     let invoices: [InvoiceSummary]
+    let invoiceClients: [VisitInvoiceClient]
     let isCorrectionLocked: Bool
 }
 
@@ -131,6 +142,7 @@ final class VisitDetailModel {
                 id: visitHorse.persistentModelID,
                 horseID: horse.persistentModelID,
                 horseName: horse.name,
+                clientName: horse.client.flatMap { TextNormalization.optional($0.name) },
                 outcome: outcome,
                 workNotes: TextNormalization.optional(visitHorse.workNotes ?? ""),
                 workItems: workItems,
@@ -192,6 +204,7 @@ final class VisitDetailModel {
             visitID: visitID,
             startedAt: visit.startedAt,
             completedAt: visit.completedAt,
+            timeZoneIdentifier: visit.appointment?.timeZoneIdentifier,
             serviceLocationNameSnapshot: visit.serviceLocationNameSnapshot,
             serviceLocationAddressSnapshot: visit.serviceLocationAddressSnapshot,
             barnID: visit.barn?.persistentModelID,
@@ -199,8 +212,30 @@ final class VisitDetailModel {
             horses: horses,
             total: try CheckedMoneyTotal.projectedTotal(horses.map(\.subtotal)),
             invoices: invoices,
+            invoiceClients: includesInvoices ? invoiceClients(for: visit, locale: locale) : [],
             isCorrectionLocked: InvoiceDomainRules.isCorrectionLocked(visit)
         )
+    }
+
+    private static func invoiceClients(for visit: Visit, locale: Locale) -> [VisitInvoiceClient] {
+        do {
+            let eligible = try InvoiceEligibilityRules.eligibleClientIDs(in: visit)
+            var clients: [PersistentIdentifier: VisitInvoiceClient] = [:]
+            for member in visit.visitHorses {
+                guard let client = member.horse?.client,
+                      eligible.contains(client.persistentModelID) else { continue }
+                let id = client.persistentModelID
+                let contact = TextNormalization.optional(client.email ?? "") ?? TextNormalization.optional(client.phone ?? "")
+                clients[id] = VisitInvoiceClient(id: id, name: client.name, contact: contact)
+            }
+            return clients.values.sorted {
+                let order = $0.label.compare($1.label, options: [.caseInsensitive, .numeric], locale: locale)
+                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+            }
+        } catch {
+            logger.error("Could not check invoice eligibility for visit: \(error, privacy: .private)")
+            return []
+        }
     }
 
     private static func workItemResults(

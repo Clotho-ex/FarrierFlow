@@ -119,7 +119,7 @@ struct PhotographCollectionView: View {
                 ),
                 presenting: pendingDeletion
             ) { item in
-                Button("Delete Photo", role: .destructive) {
+                Button("Delete", role: .destructive) {
                     guard subscription.allowsMutations else { return }
                     Task {
                         await model.delete(id: item.id)
@@ -127,11 +127,7 @@ struct PhotographCollectionView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(
-                    item.availability == .available
-                        ? "You can’t recover this photo after deleting it."
-                        : "The unavailable photo will be removed from this visit."
-                )
+                if item.availability == .available { Text("You can’t recover this photo after deleting it.") }
             }
             .tint(.primary)
             .alert(item: $model.alert) {
@@ -154,26 +150,12 @@ struct PhotographCollectionView: View {
                 }
 
                 ScrollView {
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.adaptive(minimum: 140), spacing: 12),
-                        ],
-                        spacing: 12
-                    ) {
-                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                            PhotographGridItemView(
-                                item: item,
-                                url: library.canonicalURL(for: item.id),
-                                position: index + 1,
-                                total: model.items.count,
-                                onOpen: { selectedPhotograph = item },
-                            onDelete: subscription.allowsMutations
-                                ? { pendingDeletion = item }
-                                : nil
-                            )
-                        }
-                    }
-                    .padding()
+                    PhotographGrid(
+                        items: model.items,
+                        library: library,
+                        onOpen: { selectedPhotograph = $0 },
+                        onDelete: subscription.allowsMutations ? { pendingDeletion = $0 } : nil
+                    )
 
                     if !model.canAdd,
                        model.availableCount >= PhotographConstants.maximumPhotographsPerVisitHorse {
@@ -336,6 +318,29 @@ struct PhotographCollectionView: View {
             title: "Camera Access Needed",
             message: "Allow camera access in Settings, or use the photo library."
         )
+    }
+}
+
+struct PhotographGrid: View {
+    let items: [PhotographItem]
+    let library: PhotographLibrary
+    let onOpen: (PhotographItem) -> Void
+    var onDelete: ((PhotographItem) -> Void)? = nil
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                PhotographGridItemView(
+                    item: item,
+                    url: library.canonicalURL(for: item.id),
+                    position: index + 1,
+                    total: items.count,
+                    onOpen: { onOpen(item) },
+                    onDelete: onDelete.map { delete in { delete(item) } }
+                )
+            }
+        }
+        .padding()
     }
 }
 

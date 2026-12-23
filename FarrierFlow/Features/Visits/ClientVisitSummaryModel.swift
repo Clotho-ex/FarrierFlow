@@ -83,7 +83,6 @@ nonisolated struct ClientVisitSummarySource: Hashable {
     let clients: [Client]
     let horses: [Horse]
     var billingByClient: [PersistentIdentifier: Billing] = [:]
-    var invoiceCreationClientIDs: Set<PersistentIdentifier> = []
 
     func billing(for recipient: VisitSummaryRecipient) -> Billing? {
         guard case .client(let id) = recipient else { return nil }
@@ -144,9 +143,9 @@ nonisolated struct ClientVisitSummarySource: Hashable {
         guard Set(horses.map(\.horseID)).count == horses.count else { throw VisitSummaryError.unavailable }
         let profiles = try context.fetch(FetchDescriptor<BusinessProfile>())
         guard profiles.count <= 1 else { throw VisitSummaryError.unavailable }
-        let options = includesBilling
-            ? invoiceOptions(for: visit, clientIDs: Set(clients.keys), locale: locale)
-            : (billing: [:], creationClientIDs: [])
+        let billing = includesBilling
+            ? availableBilling(for: visit, clientIDs: Set(clients.keys), locale: locale)
+            : [:]
         return Self(visitID: visitID, startedAt: detail.startedAt, completedAt: completedAt,
                     location: detail.serviceLocationNameSnapshot,
                     businessName: profiles.first.flatMap { TextNormalization.optional($0.name) },
@@ -154,24 +153,22 @@ nonisolated struct ClientVisitSummarySource: Hashable {
                         let order = $0.name.localizedStandardCompare($1.name)
                         return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
                     }, horses: horses,
-                    billingByClient: options.billing, invoiceCreationClientIDs: options.creationClientIDs)
+                    billingByClient: billing)
     }
 
     @MainActor
-    private static func invoiceOptions(for visit: Visit, clientIDs: Set<PersistentIdentifier>, locale: Locale)
-        -> (billing: [PersistentIdentifier: Billing], creationClientIDs: Set<PersistentIdentifier>) {
+    private static func availableBilling(for visit: Visit, clientIDs: Set<PersistentIdentifier>, locale: Locale)
+        -> [PersistentIdentifier: Billing] {
         var invoicesByClient: [PersistentIdentifier: [PersistentIdentifier: Invoice]] = [:]
-        var invoiceLinksAreValid = true
         for link in visit.invoiceVisits {
             guard link.sourceVisit === visit, let invoice = link.invoice else {
-                invoiceLinksAreValid = false
                 continue
             }
             guard let clientID = invoice.client?.persistentModelID, clientIDs.contains(clientID) else { continue }
             invoicesByClient[clientID, default: [:]][invoice.persistentModelID] = invoice
         }
 
-        let billing: [PersistentIdentifier: Billing] = invoicesByClient.compactMapValues { invoices in
+        return invoicesByClient.compactMapValues { invoices in
             // An ambiguous or invalid invoice has no safe balance to share.
             guard invoices.count == 1, let invoice = invoices.values.first,
                   invoice.invoiceVisits.contains(where: { $0.sourceVisit === visit }),
@@ -185,10 +182,6 @@ nonisolated struct ClientVisitSummarySource: Hashable {
                 payment: summary.status == .paid ? .paid : .due(minorUnits: balance, currencyCode: summary.currencyCode),
                 coversMultipleVisits: invoice.invoiceVisits.contains { $0.sourceVisit !== visit })
         }
-        let clientsWithoutInvoices = clientIDs.subtracting(invoicesByClient.keys)
-        guard invoiceLinksAreValid, !clientsWithoutInvoices.isEmpty,
-              let eligibleClients = try? InvoiceEligibilityRules.eligibleClientIDs(in: visit) else { return (billing, []) }
-        return (billing, clientsWithoutInvoices.intersection(eligibleClients))
     }
 }
 
@@ -205,7 +198,6 @@ nonisolated struct VisitSummaryRequest: Hashable {
     var withoutBilling: Self {
         var careSource = source
         careSource.billingByClient = [:]
-        careSource.invoiceCreationClientIDs = []
         var choices = selection
         choices.billingInvoiceID = nil
         return Self(source: careSource, selection: choices)
@@ -301,10 +293,6 @@ final class ClientVisitSummaryModel {
     }
     var hasUnsavedChanges: Bool { source != nil && selection != savedSelection }
     var availableBilling: ClientVisitSummarySource.Billing? { source?.billing(for: selection.recipient) }
-    var invoiceCreationClientID: PersistentIdentifier? {
-        guard case .client(let id) = selection.recipient, source?.invoiceCreationClientIDs.contains(id) == true else { return nil }
-        return id
-    }
     var includesBilling: Bool {
         guard let availableBilling else { return false }
         return selection.billingInvoiceID == availableBilling.invoiceID

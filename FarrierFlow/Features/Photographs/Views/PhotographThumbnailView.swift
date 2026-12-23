@@ -33,14 +33,20 @@ struct PhotographThumbnailView: View {
                 return
             }
             guard protectedDataIsAvailable else { return }
-            image = await PhotographImageLoader().load(
+            let loaded = await PhotographImageLoader().load(
                 url: url,
                 maximumPixelSize: 600
             )
-            protectedDataIsAvailable = UIApplication.shared.isProtectedDataAvailable
-            loadFinished = protectedDataIsAvailable
+            guard !Task.isCancelled, protectedDataIsAvailable,
+                  UIApplication.shared.isProtectedDataAvailable else { return }
+            image = loaded
+            loadFinished = true
         }
-        .onChange(of: item.availability) { _, _ in reloadToken += 1 }
+        .onChange(of: item.availability) { _, _ in
+            image = nil
+            loadFinished = false
+            reloadToken += 1
+        }
         .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in reloadToken += 1 }
         .onReceive(
             NotificationCenter.default.publisher(
@@ -48,6 +54,7 @@ struct PhotographThumbnailView: View {
             )
         ) { _ in
             protectedDataIsAvailable = false
+            image = nil
             loadFinished = false
         }
         .onReceive(

@@ -79,7 +79,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         app.buttons["visit-delete-action"].tap()
         let confirmation = app.alerts["Delete Recorded Work?"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
-        XCTAssertTrue(confirmation.staticTexts["You can’t recover this work or its photos. The appointment and saved invoices will stay."].exists)
+        XCTAssertTrue(confirmation.staticTexts["Also permanently deletes the recorded work and photos."].exists)
         capture(app, "Native Recorded Work deletion confirmation")
         confirmation.buttons["Cancel"].tap()
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 3))
@@ -116,7 +116,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         XCTAssertTrue(alert.staticTexts["You can’t recover this photo after deleting it."].exists)
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(cancel.isHittable)
-        XCTAssertTrue(alert.buttons["Delete Photo"].isHittable)
+        XCTAssertTrue(alert.buttons["Delete"].isHittable)
         capture(app, "Native photo deletion confirmation")
         cancel.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
@@ -129,28 +129,36 @@ final class UserControlledDeletionUITests: XCTestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
         app.buttons["Delete"].tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        alert.buttons["Delete Photo"].tap()
+        alert.buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         XCTAssertFalse(photo.exists)
 
         app.terminate()
         app.launch()
-        openMiloPhotos(in: app)
+        openMiloPhotos(in: app, usingAddPhotos: true)
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         XCTAssertFalse(photo.exists)
     }
 
     @MainActor
-    private func openMiloPhotos(in app: XCUIApplication) {
+    private func openMiloPhotos(in app: XCUIApplication, usingAddPhotos: Bool = false) {
         openClient(in: app)
         app.buttons["horse-row-Milo"].tap()
         let visit = app.buttons["horse-history-visit-Milo"].firstMatch
         reveal(visit, in: app)
         visit.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
-        let photos = app.buttons["visit-result-photographs-Milo"]
+        let photos = app.buttons[usingAddPhotos ? "visit-add-photos" : "visit-result-photographs-Milo"]
         reveal(photos, in: app)
         photos.tap()
+        if usingAddPhotos {
+            let milo = app.buttons.matching(NSPredicate(
+                format: "identifier == %@ OR label BEGINSWITH %@",
+                "visit-add-photos-horse-Milo", "Milo · "
+            )).firstMatch
+            XCTAssertTrue(milo.waitForExistence(timeout: 3))
+            milo.tap()
+        }
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
     }
 

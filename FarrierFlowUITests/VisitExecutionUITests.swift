@@ -12,9 +12,7 @@ final class VisitExecutionUITests: XCTestCase {
         defer { app.terminate() }
         openPendingVisit(in: app)
         expand("Milo", in: app)
-        let photos = app.buttons["visit-photographs-Milo"]
-        reveal(photos, in: app)
-        photos.tap()
+        openPhotos(for: "Milo", in: app)
 
         XCTAssertTrue(app.staticTexts["Add a photo from your photo library."].waitForExistence(timeout: 5))
         let add = app.buttons["photograph-empty-add-action"]
@@ -59,16 +57,15 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["visit-outcome-Milo"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["visit-draft-total"].exists)
         let notes = notesEditor("Milo", in: app)
-        notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         notes.typeText("Gate code 1428; rear shoe checked.")
         app.buttons["visit-dismiss-keyboard"].tap()
-        let unsavedPhotos = app.buttons["visit-photographs-Milo"]
-        reveal(unsavedPhotos, in: app)
-        unsavedPhotos.tap()
-        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        XCTAssertTrue(notes.waitForNonExistence(timeout: 3))
+        openPhotos(for: "Milo", in: app)
         app.navigationBars["Photos"].buttons["Visit"].tap()
-        reveal(notes, in: app)
-        XCTAssertEqual(notes.value as? String, "Gate code 1428; rear shoe checked.")
+        let reopenedNotes = notesEditor("Milo", in: app)
+        XCTAssertEqual(reopenedNotes.value as? String, "Gate code 1428; rear shoe checked.")
+        app.buttons["visit-dismiss-keyboard"].tap()
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.staticTexts["Discard Unsaved Changes?"].waitForExistence(timeout: 3))
         app.alerts["Discard Unsaved Changes?"].buttons["Cancel"].tap()
@@ -78,7 +75,7 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["visit-add-service-Scout"].exists)
         XCTAssertFalse(app.buttons["visit-record-planned-Scout"].exists)
         XCTAssertTrue(app.buttons["visit-work-notes-toggle-Scout"].label.contains("Reason"))
-        XCTAssertTrue(app.buttons["visit-photographs-Scout"].exists)
+        XCTAssertFalse(app.buttons["visit-photographs-Scout"].exists)
         XCTAssertFalse(app.buttons["Clear Recorded Work"].exists)
         XCTAssertTrue(app.buttons["visit-complete"].waitForExistence(timeout: 3))
         reveal(summary, in: app, towardTop: true)
@@ -110,14 +107,13 @@ final class VisitExecutionUITests: XCTestCase {
         let work = app.buttons["visit-work-item-Milo-Front Shoes"]
         reveal(work, in: app)
         XCTAssertTrue(work.exists)
-        let photos = app.buttons["visit-photographs-Milo"]
+        let photos = app.buttons["visit-add-photos"]
         reveal(photos, in: app)
-        XCTAssertTrue(photos.label.contains("Add Photo"), photos.label)
+        XCTAssertEqual(photos.label, "Add Photos")
         XCTAssertFalse(photos.label.contains("0"), photos.label)
         XCTAssertLessThanOrEqual(photos.frame.maxY, app.buttons["visit-complete"].frame.minY)
         capture("Visit final controls above completion footer", in: app)
-        photos.tap()
-        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        openPhotos(for: "Milo", in: app)
         XCTAssertTrue(app.staticTexts["No Photos"].exists)
         app.navigationBars["Photos"].buttons["Visit"].tap()
         app.buttons["visit-actions-menu"].tap()
@@ -127,7 +123,10 @@ final class VisitExecutionUITests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].exists)
         app.buttons["visit-complete"].tap()
-        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
+        reveal(app.buttons["today-next-appointment-open"], in: app)
+        XCTAssertTrue(app.buttons["today-next-appointment-open"].isHittable)
     }
 
     @MainActor
@@ -162,13 +161,13 @@ final class VisitExecutionUITests: XCTestCase {
         reveal(safety, in: app, towardTop: true)
         XCTAssertTrue(safety.label.contains("Atlas"), safety.label)
         XCTAssertTrue(safety.label.contains("watch the right-front flare"), safety.label)
-        expand("Beacon", in: app)
+        expand("Beacon", in: app, towardTop: false)
         XCTAssertFalse(app.buttons["visit-work-item-Atlas-Full Set"].exists)
         reveal(atlas, in: app, towardTop: true)
         reveal(safety, in: app, towardTop: true)
         XCTAssertTrue(safety.isHittable)
         capture("Visit compact safety remains visible when horse collapsed AX dark", in: app)
-        let photos = app.buttons["visit-photographs-Beacon"]
+        let photos = app.buttons["visit-add-photos"]
         reveal(photos, in: app)
         let complete = app.buttons["visit-complete"]
         XCTAssertTrue(complete.isHittable)
@@ -177,12 +176,10 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertLessThanOrEqual(photos.frame.maxY, footer.frame.minY)
         capture("Visit Photos and footer remain separate AX dark", in: app)
         let notes = app.buttons["visit-work-notes-toggle-Beacon"]
-        reveal(notes, in: app)
+        reveal(notes, in: app, towardTop: true)
         XCTAssertLessThanOrEqual(notes.frame.maxY, footer.frame.minY)
         capture("Visit final Notes row above native action footer AX dark", in: app)
-        reveal(photos, in: app, towardTop: true)
-        photos.tap()
-        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        openPhotos(for: "Beacon", in: app)
         app.navigationBars["Photos"].buttons["Visit"].tap()
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
@@ -204,16 +201,16 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(safety.frame.minY, header.frame.maxY - 1)
         XCTAssertLessThan(safety.frame.minY - header.frame.maxY, 25)
         XCTAssertFalse(app.staticTexts["Safety Notes"].exists)
-        let services = app.staticTexts["Services"]
-        XCTAssertLessThanOrEqual(services.frame.minY - safety.frame.maxY, 24)
+        XCTAssertEqual(header.value as? String, "Collapsed")
+        XCTAssertTrue(header.label.contains("Serviced"))
+        XCTAssertFalse(app.buttons["visit-work-item-Atlas-Full Set"].exists)
         capture("Visit compact warning directly below horse name", in: app)
-        let photos = app.buttons["visit-photographs-Atlas"]
+        let photos = app.buttons["visit-add-photos"]
         reveal(photos, in: app)
-        XCTAssertTrue(photos.label.contains("Add Photo"), photos.label)
+        XCTAssertEqual(photos.label, "Add Photos")
         XCTAssertFalse(photos.label.contains("0"), photos.label)
-        capture("Visit empty Add Photo row without a disclosure indicator", in: app)
-        photos.tap()
-        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        capture("One Add Photos action for the visit", in: app)
+        openPhotos(for: "Atlas", in: app)
         XCTAssertTrue(app.staticTexts["No Photos"].exists)
         app.navigationBars["Photos"].buttons["Visit"].tap()
         XCTAssertTrue(photos.waitForExistence(timeout: 3))
@@ -296,7 +293,7 @@ final class VisitExecutionUITests: XCTestCase {
         confirmation.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Edit Visit Service"].exists)
         remove.tap()
-        confirmation.buttons["Remove Service"].firstMatch.tap()
+        confirmation.buttons["Remove"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForNonExistence(timeout: 3))
         XCTAssertFalse(trim.exists)
         let draftTotal = app.descendants(matching: .any)["visit-draft-total"].firstMatch
@@ -343,7 +340,7 @@ final class VisitExecutionUITests: XCTestCase {
         let alert = app.alerts["Delete Visit?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts[
-            "Removes this visit from Today and Schedule. Recorded work, photos and saved invoices stay."
+            "Removes the booking from Schedule."
         ].exists)
         XCTAssertTrue(alert.buttons["Cancel"].isHittable)
         alert.buttons["Delete Visit"].firstMatch.tap()
@@ -397,7 +394,12 @@ final class VisitExecutionUITests: XCTestCase {
         app.selectFarrierFlowTab("Schedule")
         let appointment = app.buttons["appointment-row-Oak Ridge Farm"]
         reveal(appointment, in: app)
-        appointment.tap()
+        let appointmentBar = app.navigationBars["Appointment"]
+        appointment.press(forDuration: 0.1)
+        if !appointmentBar.waitForExistence(timeout: 4), appointment.isHittable {
+            appointment.press(forDuration: 0.1)
+        }
+        XCTAssertTrue(appointmentBar.waitForExistence(timeout: 5))
         let start = app.buttons["visit-start-action"]
         reveal(start, in: app)
         start.tap()
@@ -410,16 +412,32 @@ final class VisitExecutionUITests: XCTestCase {
         if !editor.exists {
             let toggle = app.buttons["visit-work-notes-toggle-\(name)"]
             reveal(toggle, in: app)
-            toggle.tap()
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
         }
+        XCTAssertTrue(editor.waitForExistence(timeout: 4), app.debugDescription)
         reveal(editor, in: app)
         return editor
     }
 
     @MainActor
-    private func expand(_ name: String, in app: XCUIApplication) {
+    private func openPhotos(for name: String, in app: XCUIApplication) {
+        let action = app.buttons["visit-add-photos"]
+        reveal(action, in: app)
+        XCTAssertTrue(action.isHittable)
+        action.tap()
+        let choice = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
+            "visit-add-photos-horse-\(name)", name, "\(name) · "
+        )).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 3))
+        choice.tap()
+        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func expand(_ name: String, in app: XCUIApplication, towardTop: Bool = true) {
         let toggle = app.buttons["visit-horse-toggle-\(name)"]
-        reveal(toggle, in: app, towardTop: true)
+        reveal(toggle, in: app, towardTop: towardTop)
         if toggle.value as? String == "Collapsed" { toggle.tap() }
     }
 

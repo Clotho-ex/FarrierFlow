@@ -85,6 +85,7 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertTrue(dates.exists)
         XCTAssertTrue(accessibilityText(of: dates).contains("Started"))
         XCTAssertTrue(accessibilityText(of: dates).contains("Finished"))
+        XCTAssertGreaterThan(notice.frame.minY, dates.frame.minY)
 
         let serviceLocation = app.descendants(matching: .any)[
             "visit-detail-service-location-snapshot"
@@ -94,16 +95,16 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertGreaterThan(status.frame.minX, serviceLocation.frame.maxX)
         XCTAssertLessThan(abs(status.frame.midY - serviceLocation.frame.minY), 40)
         XCTAssertEqual(app.staticTexts.matching(identifier: "visit-detail-status").count, 1)
+        capture("Invoiced Visit overview at default Dynamic Type", in: app)
         let summary = app.buttons["visit-summary-action"]
         XCTAssertTrue(bringIntoView(summary, in: app))
-        XCTAssertLessThan(notice.frame.minY, summary.frame.minY)
 
         XCTAssertFalse(app.staticTexts["Work Date"].exists)
         XCTAssertFalse(app.staticTexts["Service Location"].exists)
         XCTAssertFalse(app.staticTexts["Services"].exists)
         XCTAssertFalse(app.staticTexts["Subtotal"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Visit history default Dynamic Type"
+        screenshot.name = "Visit footer and invoice card spacing at default Dynamic Type"
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
@@ -150,11 +151,16 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertEqual(scoutToggle.value as? String, "Collapsed")
         XCTAssertFalse(app.buttons["visit-work-notes-toggle-Scout"].exists)
         XCTAssertTrue(bringIntoView(toggle, in: app, towardTop: true))
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        toggle.tap()
         let editor = app.descendants(matching: .any)["visit-work-notes-Milo"].firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        guard editor.waitForExistence(timeout: 5) else {
+            capture("Milo’s work notes editor did not open", in: app)
+            XCTFail("The work notes editor did not open after tapping Work Notes")
+            return
+        }
         let note = "Gate code 1428. Front shoes checked; use the rear gate and keep the horse in the shaded aisle."
         XCTAssertTrue(bringIntoView(editor, in: app))
+        editor.tap()
         editor.typeText(note)
         app.buttons["visit-dismiss-keyboard"].tap()
         app.buttons["visit-save-correction"].tap()
@@ -214,7 +220,10 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertTrue(bringIntoView(scout, in: app))
         let total = app.descendants(matching: .any)["visit-detail-total"].firstMatch
         XCTAssertTrue(bringIntoView(total, in: app))
-        XCTAssertTrue(app.buttons["visit-result-photographs-Scout"].exists)
+        XCTAssertFalse(app.buttons["visit-result-photographs-Scout"].exists)
+        let addPhotos = app.buttons["visit-add-photos"]
+        XCTAssertTrue(bringIntoView(addPhotos, in: app, towardTop: true))
+        XCTAssertEqual(addPhotos.label, "Add Photos")
         XCTAssertTrue(app.buttons["visit-edit-action"].exists)
         capture("Free Visit allows adding Photos", in: app)
     }

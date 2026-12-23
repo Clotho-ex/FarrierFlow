@@ -63,20 +63,17 @@ struct WorkItemEditorView: View {
                 }
             }
         }
-        .alert("Remove Service?", isPresented: $showsRemoveConfirmation) {
-            Button("Remove Service", role: .destructive) {
-                guard subscription.allowsMutations else { return }
-                if model.removeWorkItem(workItem.id, from: visitHorseID) {
-                    dismiss()
-                } else {
-                    showsUpdateError = true
-                }
+        .actionConfirmation(
+            "Remove Service?", isPresented: $showsRemoveConfirmation, actionTitle: "Remove", role: .destructive,
+            message: Text("This only removes the service from this visit.")
+        ) {
+            guard subscription.allowsMutations else { return }
+            if model.removeWorkItem(workItem.id, from: visitHorseID) {
+                dismiss()
+            } else {
+                showsUpdateError = true
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This only removes the service from this visit.")
         }
-        .tint(.primary)
         .alert("Couldn’t Update Work Item", isPresented: $showsUpdateError) {
             Button("OK", role: .cancel) {}
         } message: {

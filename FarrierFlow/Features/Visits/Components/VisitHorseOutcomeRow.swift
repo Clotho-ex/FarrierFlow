@@ -4,14 +4,22 @@ struct VisitHorseOutcomeRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let horse: VisitHorseDraft
+    let plannedService: ServiceChoice?
+    let onMarkServiced: () -> Void
     let onOutcomeSelected: (VisitOutcome) -> Void
 
     var body: some View {
         if horse.workItems.isEmpty {
             if horse.outcome == .notServiced {
-                action("Undo Not Serviced", systemImage: "arrow.uturn.backward", outcome: .pending)
+                outcomeAction("Undo Not Serviced", outcome: .pending)
             } else {
-                action("Mark Not Serviced", systemImage: "minus.circle", outcome: .notServiced)
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: SpacingTokens.compact))
+                    : AnyLayout(HStackLayout(spacing: SpacingTokens.compact))
+                layout {
+                    markServicedAction
+                    outcomeAction("Mark Not Serviced", outcome: .notServiced)
+                }
             }
         } else if horse.outcome != .serviced {
             if horse.outcome == .notServiced {
@@ -22,27 +30,39 @@ struct VisitHorseOutcomeRow: View {
                 )
                 .accessibilityIdentifier("visit-outcome-conflict-\(horse.horseName)")
             }
-            action("Confirm Recorded Work", systemImage: "checkmark", outcome: .serviced)
+            outcomeAction("Confirm Recorded Work", outcome: .serviced)
         }
     }
 
-    private func action(_ title: LocalizedStringKey, systemImage: String, outcome: VisitOutcome) -> some View {
+    private var markServicedAction: some View {
+        Button(action: onMarkServiced) {
+            actionLabel("Mark Serviced")
+        }
+        .farrierFlowStandardPrimaryAction()
+        .accessibilityHint(
+            plannedService.map { Text("Record \($0.name) as performed for \(horse.horseName)") }
+                ?? Text("Choose an active service to record the work performed.")
+        )
+        .accessibilityIdentifier(plannedService == nil
+                                 ? "visit-mark-serviced-\(horse.horseName)"
+                                 : "visit-record-planned-\(horse.horseName)")
+    }
+
+    private func outcomeAction(_ title: LocalizedStringKey, outcome: VisitOutcome) -> some View {
         Button {
             onOutcomeSelected(outcome)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Image(systemName: systemImage)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
-            .contentShape(.rect)
+            actionLabel(title)
         }
-        .buttonStyle(.borderless)
-        .tint(ColorTokens.brandActionText)
+        .farrierFlowBorderedAction()
         .accessibilityIdentifier("visit-outcome-\(horse.horseName)")
+    }
+
+    private func actionLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(Typography.recordMetadata.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
     }
 }

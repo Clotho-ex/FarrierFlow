@@ -5,20 +5,25 @@ struct VisitHorseResultRow: View {
     let horse: VisitHorseResult
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-            Text(horse.horseName)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.rowContent))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.related))
+        layout {
+            Text(verbatim: horse.horseName)
                 .font(Typography.recordTitle)
-            if dynamicTypeSize.isAccessibilitySize {
-                outcomeText
-                    .font(Typography.recordMetadata)
+                .fixedSize(horizontal: false, vertical: true)
+            if horse.outcome != .serviced {
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(horse.outcome.localizedTitle)
+                    .font(Typography.recordMetadata.weight(.semibold))
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityElement(children: .combine)
-        .badge(dynamicTypeSize.isAccessibilitySize ? nil : outcomeText)
-    }
-
-    private var outcomeText: Text {
-        Text(horse.outcome.localizedTitle)
-            .foregroundStyle(horse.outcome == .serviced ? ColorTokens.success : ColorTokens.textSecondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: horse.horseName))
+        .accessibilityValue(Text(horse.outcome.localizedTitle))
+        .accessibilityAddTraits(.isHeader)
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ClientVisitSummaryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.appClock) private var appClock
@@ -10,17 +11,10 @@ struct ClientVisitSummaryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PhotographLibrary.self) private var library
-    @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model: ClientVisitSummaryModel
-    @State private var invoiceDraft: InvoiceDraftPresentation?
     @State private var previewRequest: VisitSummaryRequest?
     @State private var showsDiscardConfirmation = false
     @State private var showsSaveFailure = false
-
-    private struct InvoiceDraftPresentation: Identifiable {
-        let clientID: PersistentIdentifier
-        var id: PersistentIdentifier { clientID }
-    }
 
     init(visitID: PersistentIdentifier) {
         _model = State(initialValue: ClientVisitSummaryModel(visitID: visitID))
@@ -48,6 +42,7 @@ struct ClientVisitSummaryView: View {
                             }
                         }
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                     let selectedHorses = model.availableHorses.filter { model.selection.visitHorseIDs.contains($0.id) }
                     ForEach(selectedHorses) { horse in
                         horseSection(horse)
@@ -56,32 +51,17 @@ struct ClientVisitSummaryView: View {
                         VisitSummaryBillingSection(billing: billing, isIncluded: Binding(
                             get: { model.includesBilling }, set: model.includeBilling
                         ))
-                    } else if subscription.allowsMutations, let clientID = model.invoiceCreationClientID {
-                        Section {
-                            Button {
-                                invoiceDraft = InvoiceDraftPresentation(clientID: clientID)
-                            } label: {
-                                Label("Create Invoice", systemImage: "doc.badge.plus")
-                                    .farrierFlowStandardPrimaryActionLabel()
-                            }
-                            .farrierFlowStandardPrimaryAction()
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                            .accessibilityIdentifier("visit-summary-create-invoice")
-                        } header: {
-                            Text("Billing")
-                        } footer: {
-                            Text("Save an invoice to make billing available in this PDF.")
-                        }
                     }
                     if selectedHorses.contains(where: { $0.nextAppointment != nil }) {
                         Section {
                             Toggle("Include Next Appointment", isOn: $model.selection.includesNextAppointment)
                                 .accessibilityIdentifier("visit-summary-next-appointment")
                         }
+                        .listRowBackground(ColorTokens.recordSurface)
                     }
                 }
                 .accessibilityIdentifier("visit-summary-form")
+                .listRowSeparatorTint(ColorTokens.border)
                 .farrierFlowScrollBackground()
             } else {
                 Form {
@@ -89,8 +69,13 @@ struct ClientVisitSummaryView: View {
                         Label("Visit Unavailable", systemImage: "exclamationmark.circle")
                     } description: {
                         Text("A completed visit and its client details are needed to create a summary.")
-                    } actions: { Button("Retry", action: load) }
-                }.farrierFlowScrollBackground()
+                    } actions: {
+                        Button("Retry", action: load)
+                            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                    }
+                    .listRowBackground(ColorTokens.recordSurface)
+                }
+                .farrierFlowScrollBackground()
             }
         }
         .farrierFlowScreenBackground()
@@ -136,13 +121,6 @@ struct ClientVisitSummaryView: View {
         }
         .navigationDestination(item: $previewRequest) { request in
             VisitSummaryPreviewView(request: request)
-        }
-        .sheet(item: $invoiceDraft, onDismiss: load) { [visitID = model.visitID, presentation = $invoiceDraft] draft in
-            NavigationStack {
-                InvoiceCreationView(clientID: draft.clientID, initiallySelectedVisitID: visitID, showsCancelAction: true) { _ in
-                    presentation.wrappedValue = nil
-                }
-            }
         }
         .onAppear(perform: load)
         .onChange(of: scenePhase) { _, phase in if phase == .active { load() } }
@@ -236,8 +214,10 @@ struct ClientVisitSummaryView: View {
                     Text("Next Appointment")
                         .font(.subheadline.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    Text(booking.startDate, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
-                        timeZone: booking.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current).timeZone(.specificName(.short)))
+                    let zone = booking.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
+                    let formatter = RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: zone)
+                    let zoneName = zone.abbreviation(for: booking.startDate) ?? zone.identifier
+                    Text("\(formatter.dateTime(booking.startDate)) \(zoneName)")
                     Text(verbatim: booking.location)
                         .font(.subheadline)
                         .foregroundStyle(ColorTokens.textSecondary)
@@ -246,6 +226,7 @@ struct ClientVisitSummaryView: View {
                 .accessibilityIdentifier("visit-summary-booking-\(horse.name)")
             }
         }
+        .listRowBackground(ColorTokens.recordSurface)
     }
 
     @ViewBuilder
@@ -318,5 +299,6 @@ private struct VisitSummaryBillingSection: View {
         } footer: {
             if billing.coversMultipleVisits { Text("This invoice also covers other visits.") }
         }
+        .listRowBackground(ColorTokens.recordSurface)
     }
 }

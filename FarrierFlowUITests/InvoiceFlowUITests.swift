@@ -717,6 +717,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(fullImage.waitForExistence(timeout: 3))
         XCTAssertTrue(fullImage.isHittable)
         XCTAssertTrue(app.navigationBars["Milo · 1 of 1"].exists)
+        XCTAssertFalse(app.switches["visit-summary-gallery-include"].exists)
     }
 
     @MainActor

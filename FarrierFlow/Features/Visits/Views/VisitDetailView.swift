@@ -1,10 +1,6 @@
 import SwiftData
 import SwiftUI
 
-private nonisolated struct ClientVisitSummaryRoute: Hashable {
-    let visitID: PersistentIdentifier
-}
-
 struct VisitDetailView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
@@ -17,12 +13,16 @@ struct VisitDetailView: View {
     @Environment(\.backupSync) private var backupSync
     @State private var model: VisitDetailModel
     @State private var nextAppointmentModel: NextAppointmentAssistantModel
+    @State private var addPhotosHorse: VisitPhotoHorseChoice?
     @State private var showsEditor = false
     @State private var didCompleteVisit = false
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var didDelete = false
-    @State private var showsNextAppointmentAssistant = false
+    @State private var showsVisitSummary = false
+    @State private var invoiceClient: VisitInvoiceClient?
+    @State private var issuedInvoiceID: PersistentIdentifier?
+    @State private var presentedInvoiceID: PersistentIdentifier?
     private let showsDismissAction: Bool
     private let allowsDeletingRecordedWork: Bool
 
@@ -74,8 +74,14 @@ struct VisitDetailView: View {
         }
         .navigationTitle("Visit")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: ClientVisitSummaryRoute.self) { route in
-            ClientVisitSummaryView(visitID: route.visitID)
+        .navigationDestination(isPresented: $showsVisitSummary) {
+            ClientVisitSummaryView(visitID: model.visitID)
+        }
+        .navigationDestination(item: $addPhotosHorse) { horse in
+            PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
+        }
+        .navigationDestination(item: $presentedInvoiceID) { invoiceID in
+            InvoiceDetailView(invoiceID: invoiceID)
         }
         .toolbar {
             if subscription.allowsMutations, model.loadState == .loaded {
@@ -109,7 +115,6 @@ struct VisitDetailView: View {
             allowsDeletingRecordedWork ? .visit(model.visitID) : .scheduledVisit(model.visitID),
             isPresented: $showsDeleteConfirmation,
             title: allowsDeletingRecordedWork ? "Delete Recorded Work?" : "Delete Visit?",
-            confirmationTitle: allowsDeletingRecordedWork ? "Delete Recorded Work" : "Delete Visit",
             accessibilityPrefix: "visit-delete", alert: $model.alert,
             isDeleting: $isDeleting
         ) {
@@ -126,7 +131,7 @@ struct VisitDetailView: View {
             if didCompleteVisit {
                 didCompleteVisit = false
                 if showsDismissAction { dismiss() }
-                workflowActions?.openCompletedSchedule()
+                if workflowActions?.selectedTab != .today { workflowActions?.openCompletedSchedule() }
             }
         }) {
             VisitEditorView(
@@ -137,11 +142,13 @@ struct VisitDetailView: View {
                 onCompleted: { _ in didCompleteVisit = true }
             )
         }
-        .sheet(
-            isPresented: $showsNextAppointmentAssistant,
-            onDismiss: reloadNextAppointmentProjection
-        ) {
-            NextAppointmentAssistantView(visitID: model.visitID)
+        .sheet(item: $invoiceClient, onDismiss: finishInvoicePresentation) { client in
+            NavigationStack {
+                InvoiceCreationView(clientID: client.id, initiallySelectedVisitID: model.visitID, showsCancelAction: true) { invoiceID in
+                    issuedInvoiceID = invoiceID
+                    invoiceClient = nil
+                }
+            }
         }
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
@@ -149,11 +156,14 @@ struct VisitDetailView: View {
     }
 
     private var deleteButton: some View {
-        Button(allowsDeletingRecordedWork ? LocalizedStringKey("Delete Recorded Work") : LocalizedStringKey("Delete Visit"), systemImage: "trash") {
+        Button(
+            allowsDeletingRecordedWork ? "Delete Recorded Work" : "Delete Visit",
+            systemImage: "trash", role: .destructive
+        ) {
             showsDeleteConfirmation = true
         }
         .labelStyle(.iconOnly)
-        .farrierFlowToolbarAction()
+        .farrierFlowToolbarAction(tint: ColorTokens.destructive)
         .accessibilityIdentifier("visit-delete-action")
     }
 
@@ -168,6 +178,17 @@ struct VisitDetailView: View {
         if let detail = model.detail {
             List {
                 visitOverview(detail)
+                if detail.horses.count > 1, subscription.allowsMutations {
+                    Section {
+                        VisitAddPhotosRow(horses: detail.horses.map { horse in
+                            VisitPhotoHorseChoice(id: horse.id, name: horse.horseName, clientName: horse.clientName)
+                        }) { horse in
+                            addPhotosHorse = horse
+                        }
+                    }
+                    .listRowBackground(ColorTokens.recordSurface)
+                    .visitCardRowInsets()
+                }
                 ForEach(detail.horses) { horse in
                     Section {
                         VisitHorseResultRow(horse: horse)
@@ -178,31 +199,21 @@ struct VisitDetailView: View {
                             horseName: horse.horseName,
                             library: photographLibrary,
                             identifier: "visit-result-photographs-\(horse.horseName)",
-                            hidesEmptyWhenReadOnly: true
+                            hidesEmptyWhenReadOnly: true,
+                            showsEmpty: detail.horses.count == 1
                         )
                         if let notes = horse.workNotes {
-                            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-                                Text(horse.outcome == .notServiced ? "Reason" : "Work Notes")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ColorTokens.textPrimary)
-                                Text(verbatim: notes)
-                                    .font(.body)
-                                    .foregroundStyle(ColorTokens.textPrimary)
-                                    .lineSpacing(3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .textSelection(.enabled)
-                            }
+                            RecordNoteView(
+                                title: horse.outcome == .notServiced ? "Reason" : "Work Notes",
+                                note: notes
+                            )
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("visit-result-notes-\(horse.horseName)")
                         }
                     }
-                    .listRowInsets(EdgeInsets(
-                        top: SpacingTokens.compact, leading: SpacingTokens.standard,
-                        bottom: SpacingTokens.compact, trailing: SpacingTokens.standard
-                    ))
-                    .listRowBackground(ColorTokens.surface)
+                    .listRowBackground(ColorTokens.recordSurface)
                     .listRowSeparator(.hidden)
+                    .visitCardRowInsets()
                 }
                 if detail.completedAt != nil, detail.horses.contains(where: { !$0.workItems.isEmpty }) {
                     Section {
@@ -213,15 +224,19 @@ struct VisitDetailView: View {
                         }
                         .accessibilityIdentifier("visit-detail-total")
                     }
-                    .listRowBackground(ColorTokens.surface)
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                    .visitCardRowInsets()
                 }
                 invoiceSection(detail)
                 if detail.completedAt != nil {
-                    nextAppointmentSection
+                    let invoiceClients = subscription.allowsMutations ? detail.invoiceClients : []
+                    bookedNextAppointmentSection
+                    visitActions(invoiceClients)
                 }
             }
             .listSectionSpacing(.custom(SpacingTokens.standard))
+            .environment(\.defaultMinListRowHeight, SpacingTokens.minimumTouchTarget)
             .farrierFlowScrollBackground()
         } else {
             ContentUnavailableView("Visit Unavailable", systemImage: "exclamationmark.circle")
@@ -241,41 +256,85 @@ struct VisitDetailView: View {
                     .accessibilityIdentifier("visit-invoice-\(invoice.number)")
                 }
             }
-            .listRowBackground(ColorTokens.surface)
+            .listRowBackground(ColorTokens.recordSurface)
         }
     }
 
     private func visitOverview(_ detail: VisitDetail) -> some View {
         Section {
             locationAndStatus(detail)
-            VisitWorkOverview(
-                startedAt: detail.startedAt,
-                completedAt: detail.completedAt
-            )
-            if detail.isCorrectionLocked {
-                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                    Text("This visit has invoiced work.")
-                        .font(Typography.recordMetadata.weight(.semibold))
-                    Text("Corrections do not change saved invoices.")
-                        .font(.footnote)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("visit-invoice-warning")
-            }
-            if detail.completedAt != nil {
-                RecordNavigationLink(value: ClientVisitSummaryRoute(visitID: model.visitID)) {
-                    RecordForwardActionLabel {
-                        Label("Visit Summary", systemImage: "doc.text")
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                VisitWorkOverview(
+                    startedAt: detail.startedAt,
+                    completedAt: detail.completedAt,
+                    timeZoneIdentifier: detail.timeZoneIdentifier
+                )
+                if detail.isCorrectionLocked {
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        Text("This visit has invoiced work.")
+                            .font(Typography.recordMetadata.weight(.semibold))
+                        Text("Corrections do not change saved invoices.")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("visit-invoice-warning")
                 }
-                .listRowSeparator(.visible, edges: .top)
-                .accessibilityIdentifier("visit-summary-action")
             }
         }
-        .listRowBackground(ColorTokens.surface)
+        .listRowBackground(ColorTokens.recordSurface)
         .listRowSeparator(.hidden)
+        .visitCardRowInsets()
+    }
+
+    private func visitActions(_ invoiceClients: [VisitInvoiceClient]) -> some View {
+        Section {
+            VStack(spacing: SpacingTokens.related) {
+                if !invoiceClients.isEmpty {
+                    createInvoiceAction(invoiceClients)
+                        .farrierFlowStandardPrimaryAction()
+                        .accessibilityIdentifier("visit-create-invoice")
+                }
+                if !invoiceClients.isEmpty {
+                    visitSummaryButton.farrierFlowBorderedAction()
+                } else {
+                    visitSummaryButton.farrierFlowStandardPrimaryAction()
+                }
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    @ViewBuilder
+    private func createInvoiceAction(_ clients: [VisitInvoiceClient]) -> some View {
+        if clients.count == 1, let client = clients.first {
+            Button { invoiceClient = client } label: { createInvoiceLabel }
+        } else {
+            Menu {
+                ForEach(clients) { client in
+                    Button { invoiceClient = client } label: { Text(verbatim: client.label) }
+                }
+            } label: { createInvoiceLabel }
+            .menuStyle(.button)
+        }
+    }
+
+    private var createInvoiceLabel: some View {
+        Text("Create Invoice")
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
+    }
+
+    private var visitSummaryButton: some View {
+        Button { showsVisitSummary = true } label: {
+            Text("Visit Summary")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .farrierFlowStandardPrimaryActionLabel()
+        }
+        .accessibilityIdentifier("visit-summary-action")
     }
 
     private func locationAndStatus(_ detail: VisitDetail) -> some View {
@@ -308,48 +367,33 @@ struct VisitDetailView: View {
     }
 
     @ViewBuilder
-    private var nextAppointmentSection: some View {
-        RecordSection(Text("Next Appointment")) {
-            switch nextAppointmentModel.loadState {
-            case .loading:
-                HStack {
-                    ProgressView()
-                    Text("Loading schedule…")
-                }
-            case .failed:
-                Text("Next Appointment Unavailable")
-                    .foregroundStyle(ColorTokens.textSecondary)
-                Button("Retry") {
-                    reloadNextAppointmentProjection()
-                }
-            case .loaded:
-                if let projection = nextAppointmentModel.projection {
-                    if subscription.allowsMutations, projection.options.contains(where: {
-                        $0.unavailabilityReason == nil
-                    }) {
-                        Button {
-                            showsNextAppointmentAssistant = true
+    private var bookedNextAppointmentSection: some View {
+        let booked = nextAppointmentModel.projection?.options.filter {
+            $0.scheduledAppointmentStart != nil
+        } ?? []
+        if !booked.isEmpty {
+            RecordSection(Text("Next Appointment")) {
+                ForEach(booked) { option in
+                    if let start = option.scheduledAppointmentStart {
+                        LabeledContent {
+                            Text(verbatim: bookedAppointmentDetails(start: start, location: option.scheduledServiceLocationName))
                         } label: {
-                            Text("Schedule Next Appointment")
-                                .font(.headline)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .farrierFlowStandardPrimaryActionLabel()
+                            Text(verbatim: option.horseName)
                         }
-                        .farrierFlowStandardPrimaryAction()
-                        .accessibilityIdentifier("schedule-next-appointment")
-                    } else {
-                        ForEach(projection.options) { option in
-                            LabeledContent(
-                                option.horseName,
-                                value: nextAppointmentStatus(for: option)
-                            )
-                        }
+                        .accessibilityIdentifier("visit-booked-follow-up-\(option.horseName)")
                     }
                 }
             }
+            .listRowBackground(ColorTokens.recordSurface)
         }
-        .listRowBackground(ColorTokens.surface)
+    }
+
+    private func finishInvoicePresentation() {
+        loadVisitDetail()
+        if let issuedInvoiceID {
+            presentedInvoiceID = issuedInvoiceID
+            self.issuedInvoiceID = nil
+        }
     }
 
     private func loadVisitDetail() {
@@ -370,52 +414,29 @@ struct VisitDetailView: View {
         )
     }
 
-    private func nextAppointmentStatus(for option: NextAppointmentHorseOption) -> String {
-        guard let reason = option.unavailabilityReason else {
-            return String(localized: "Available", locale: locale)
-        }
-        switch reason {
-        case .alreadyScheduled:
-            let date = option.scheduledAppointmentStart?.formatted(
-                .dateTime
-                    .month(.abbreviated)
-                    .day()
-                    .year()
-                    .hour()
-                    .minute()
-                    .locale(locale)
-            )
-            return [
-                String(localized: "Already Scheduled", locale: locale),
-                date,
-                option.scheduledServiceLocationName,
-            ]
+    private func bookedAppointmentDetails(start: Date, location: String?) -> String {
+        let formatter = RecordDateFormatter(
+            now: appClock.now(), calendar: calendar, locale: locale, timeZone: calendar.timeZone
+        )
+        return [formatter.dateTime(start), location]
             .compactMap { $0 }
             .formatted(.list(type: .and).locale(locale))
-        case .newerServicedVisit:
-            return String(localized: "Newer serviced Visit recorded", locale: locale)
-        case .moved:
-            if let currentLocation = option.currentServiceLocationName {
-                return String(localized: "Moved to \(currentLocation)", locale: locale)
-            }
-            return String(localized: "Moved to another Service Location", locale: locale)
-        case .clientUnavailable:
-            return String(localized: "Client unavailable", locale: locale)
-        case .invalidAppointmentInterval:
-            return String(localized: "Appointment interval unavailable", locale: locale)
-        case .invalidOutcome:
-            return String(localized: "Visit outcome unavailable", locale: locale)
-        case .invalidCurrentGraph:
-            return String(localized: "Horse details unavailable", locale: locale)
-        }
     }
 
     @ViewBuilder
     private func locationSnapshot(_ detail: VisitDetail, isLink: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-            Text(detail.serviceLocationNameSnapshot)
-                .font(.title2.weight(.semibold))
-                .underline(isLink)
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
+                Text(verbatim: detail.serviceLocationNameSnapshot)
+                    .font(.title2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if isLink {
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
             if let address = detail.serviceLocationAddressSnapshot {
                 Text(address)
                     .font(Typography.recordMetadata)
@@ -429,18 +450,13 @@ struct VisitDetailView: View {
     private func recordedServices(for horse: VisitHorseResult) -> some View {
         ForEach(horse.workItems) { workItem in
             if let serviceID = workItem.serviceID {
-                RecordNavigationLink {
+                NavigationLink {
                     ServiceDetailView(serviceID: serviceID, isCatalogPresentation: false)
                 } label: {
-                    HStack(spacing: SpacingTokens.related) {
-                        workItemRow(workItem)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "arrow.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ColorTokens.textSecondary)
-                            .accessibilityHidden(true)
-                    }
+                    workItemRow(workItem)
+                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
                 }
+                .navigationLinkIndicatorVisibility(.visible)
                 .accessibilityHint("Opens the service details")
                 .accessibilityIdentifier("visit-detail-work-item-\(horse.id)-\(workItem.id)")
             } else {
@@ -466,6 +482,8 @@ struct VisitDetailView: View {
                 ))
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if workItem.serviceIsArchived == true {
                 Text("Archived")
@@ -516,40 +534,55 @@ struct VisitDetailView: View {
     }
 }
 
+extension View {
+    @ViewBuilder
+    func visitCardRowInsets() -> some View {
+        if #available(iOS 26, *) {
+            listRowInsets(.vertical, SpacingTokens.tight)
+        } else {
+            listRowInsets(EdgeInsets(
+                top: SpacingTokens.tight, leading: SpacingTokens.standard,
+                bottom: SpacingTokens.tight, trailing: SpacingTokens.standard
+            ))
+        }
+    }
+}
+
 private struct VisitWorkOverview: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var timeZone
     let startedAt: Date
     let completedAt: Date?
+    let timeZoneIdentifier: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-            dateRow("Started", date: startedAt)
+        Group {
             if let completedAt {
-                dateRow("Finished", date: completedAt)
+                Text(verbatim: dateFormatter.dateTimeInterval(from: startedAt, to: completedAt))
+                    .accessibilityLabel("Started \(dateFormatter.dateTime(startedAt)). Finished \(dateFormatter.dateTime(completedAt)).")
             } else {
-                Text("In Progress")
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.brandActionText)
-                    .accessibilityIdentifier("visit-detail-status")
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text("Started \(dateFormatter.dateTime(startedAt))")
+                    Text("In Progress")
+                        .foregroundStyle(ColorTokens.brandActionText)
+                        .accessibilityIdentifier("visit-detail-status")
+                }
+                .accessibilityElement(children: .combine)
             }
         }
-        .accessibilityElement(children: .combine)
+        .font(Typography.recordMetadata)
+        .foregroundStyle(ColorTokens.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("visit-detail-work-dates")
     }
 
-    private func dateRow(_ title: LocalizedStringKey, date: Date) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.rowContent))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.related))
-        return layout {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(ColorTokens.textSecondary)
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(date, format: .dateTime.month().day().year().hour().minute())
-                .font(Typography.recordMetadata)
-                .foregroundStyle(ColorTokens.textPrimary)
-        }
+    private var dateFormatter: RecordDateFormatter {
+        RecordDateFormatter(
+            now: appClock.now(), calendar: calendar, locale: locale,
+            timeZone: timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? timeZone
+        )
     }
 }
 

@@ -15,7 +15,7 @@ struct VisitRecordedTotalView: View {
     }
 
     private var label: some View {
-        Text(isDraft ? LocalizedStringKey("Draft total \(amount)") : LocalizedStringKey("Saved total \(amount)"))
+        Text(isDraft ? LocalizedStringKey("Draft Total \(amount)") : LocalizedStringKey("Saved Total \(amount)"))
             .rollingStateText(value: "\(isDraft)-\(amount)")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(ColorTokens.textPrimary)

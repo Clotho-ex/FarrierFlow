@@ -11,26 +11,35 @@ struct VisitPhotographsRow: View {
     let library: PhotographLibrary
     let identifier: String
     let hidesEmptyWhenReadOnly: Bool
+    let showsEmpty: Bool
 
     init(
         visitHorseID: PersistentIdentifier,
         horseName: String,
         library: PhotographLibrary,
         identifier: String,
-        hidesEmptyWhenReadOnly: Bool = false
+        hidesEmptyWhenReadOnly: Bool = false,
+        showsEmpty: Bool = true
     ) {
         self.horseName = horseName
         self.library = library
         self.identifier = identifier
         self.hidesEmptyWhenReadOnly = hidesEmptyWhenReadOnly
+        self.showsEmpty = showsEmpty
         _model = State(initialValue: PhotographPreviewModel(visitHorseID: visitHorseID, library: library))
     }
 
     var body: some View {
         Group {
             if showsAddAction {
-                RecordNavigationLink { destination } label: { photoLabel }
-            } else if !hidesEmptyWhenReadOnly || model.state != .loaded([]) {
+                RecordNavigationLink { destination } label: {
+                    Text("Add Photos")
+                        .foregroundStyle(ColorTokens.brandActionText)
+                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                        .contentShape(.rect)
+                        .accessibilityIdentifier("visit-photographs-label-\(horseName)")
+                }
+            } else if model.state != .loaded([]) || (showsEmpty && !hidesEmptyWhenReadOnly) {
                 NavigationLink { destination } label: { photoLabel }
                     .navigationLinkIndicatorVisibility(.visible)
                     .accessibilityLabel(photosAccessibilityLabel)
@@ -38,7 +47,7 @@ struct VisitPhotographsRow: View {
         }
         .accessibilityHint(Text("View or add photos for this horse"), isEnabled: subscription.allowsMutations)
         .accessibilityIdentifier(identifier)
-        .onAppear { model.load() }
+        .task { model.load() }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in model.load() }
         .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in model.load() }
         .onReceive(ModelSaveChanges.publisher(in: context.container, entities: ["Photograph"])) { model.load() }
@@ -55,18 +64,15 @@ struct VisitPhotographsRow: View {
         VisitPhotoRowLabel(
             items: items,
             library: library,
-            showsAddAction: showsAddAction,
             titleIdentifier: "visit-photographs-label-\(horseName)"
         ) {
-            if !showsAddAction {
-                switch model.state {
-                case .loading:
-                    ProgressView().controlSize(.small)
-                case .loaded:
-                    photosAccessibilityLabel
-                case .unavailable:
-                    Text("Unavailable")
-                }
+            switch model.state {
+            case .loading:
+                ProgressView().controlSize(.small)
+            case .loaded:
+                photosAccessibilityLabel
+            case .unavailable:
+                Text("Unavailable")
             }
         }
     }
@@ -77,7 +83,7 @@ struct VisitPhotographsRow: View {
     }
 
     private var showsAddAction: Bool {
-        subscription.allowsMutations && model.state == .loaded([])
+        showsEmpty && subscription.allowsMutations && model.state == .loaded([])
     }
 
     private var photosAccessibilityLabel: Text {
@@ -93,7 +99,6 @@ struct VisitPhotoRowLabel<Detail: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let items: [PhotographItem]
     let library: PhotographLibrary
-    var showsAddAction = false
     var titleIdentifier = "visit-photos-title"
     @ViewBuilder var detail: () -> Detail
 
@@ -103,7 +108,7 @@ struct VisitPhotoRowLabel<Detail: View>: View {
             : AnyLayout(HStackLayout(spacing: SpacingTokens.related))
         layout {
             if items.isEmpty {
-                Image(systemName: showsAddAction ? "plus" : "photo.on.rectangle")
+                Image(systemName: "photo.on.rectangle")
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityHidden(true)
             } else {
@@ -111,7 +116,7 @@ struct VisitPhotoRowLabel<Detail: View>: View {
             }
 
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                Text(showsAddAction ? "Add Photo" : "Photos")
+                Text("Photos")
                     .accessibilityIdentifier(titleIdentifier)
                 detail()
                     .font(.footnote)

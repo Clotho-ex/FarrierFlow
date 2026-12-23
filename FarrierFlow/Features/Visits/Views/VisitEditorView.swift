@@ -1,9 +1,11 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct VisitEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appClock) private var appClock
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.analyticsClient) private var analyticsClient
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -16,9 +18,13 @@ struct VisitEditorView: View {
     @State private var showsDiscardVisitConfirmation = false
     @State private var showsApplyWork = false
     @State private var expandedHorseID: PersistentIdentifier?
+    @State private var didChooseInitialHorse = false
+    @State private var addPhotosHorse: VisitPhotoHorseChoice?
     @State private var deletion = RecordDeletionController()
     @State private var addServiceHorse: VisitHorseDraft?
     @State private var workItemEditorTarget: WorkItemEditorTarget?
+    @State private var expandedWorkNotesID: PersistentIdentifier?
+    @State private var workNotesKeyboardWasShown = false
     @FocusState private var focusedWorkNotesID: PersistentIdentifier?
     private let hasInvoicedWork: Bool
     private let onScheduledVisitDeleted: (() -> Void)?
@@ -63,7 +69,7 @@ struct VisitEditorView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if subscription.allowsMutations, model.mode == .inProgress,
-                   model.loadState == .loaded, focusedWorkNotesID == nil, model.canComplete {
+                   model.loadState == .loaded, expandedWorkNotesID == nil, model.canComplete {
                     visitFooter
                 }
             }
@@ -71,8 +77,18 @@ struct VisitEditorView: View {
             .disabled(deletion.isDeleting)
             .navigationTitle("Visit")
             .navigationBarTitleDisplayMode(.inline)
-            .keyboardDoneAccessory(isFocused: focusedWorkNotesID != nil, identifier: "visit-dismiss-keyboard") { focusedWorkNotesID = nil }
+            .keyboardDoneAccessory(isFocused: expandedWorkNotesID != nil && subscription.allowsMutations,
+                                   identifier: "visit-dismiss-keyboard", dismiss: dismissWorkNotes)
             .keepFocusedInputVisible(focusedWorkNotesID)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                workNotesKeyboardWasShown = focusedWorkNotesID != nil
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                if workNotesKeyboardWasShown { dismissWorkNotes() }
+            }
+            .navigationDestination(item: $addPhotosHorse) { horse in
+                PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(model.mode == .inProgress ? "Close" : "Cancel") {
@@ -90,7 +106,7 @@ struct VisitEditorView: View {
                             }
                             if model.canApplyWorkToHorses {
                                 Button("Apply Work to Horses", systemImage: "rectangle.on.rectangle") {
-                                    focusedWorkNotesID = nil
+                                    dismissWorkNotes()
                                     showsApplyWork = true
                                 }
                                 .accessibilityIdentifier("visit-apply-work-action")
@@ -125,10 +141,10 @@ struct VisitEditorView: View {
         .interactiveDismissDisabled(model.isDirty)
         .onAppear {
             if model.loadState != .loaded { model.load() }
-            if expandedHorseID == nil {
-                expandedHorseID = model.draft?.horses.first(where: { !$0.hasRecordedOutcome })?.id
-                    ?? model.draft?.horses.first?.id
-            }
+            chooseInitialHorse()
+        }
+        .onChange(of: model.loadState) { _, _ in
+            chooseInitialHorse()
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -155,12 +171,10 @@ struct VisitEditorView: View {
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your unsaved visit changes will be lost.")
         }
         .alert("Delete Visit?", isPresented: $showsDiscardVisitConfirmation,
                presenting: deletion.impact) { impact in
-            Button("Delete Visit", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 guard subscription.allowsMutations else { return }
                 Task {
                     if await deletion.delete(impact, using: photographLibrary) {
@@ -175,7 +189,7 @@ struct VisitEditorView: View {
             Button("Cancel", role: .cancel) {}
         } message: { impact in
             if model.isDirty {
-                Text("Removes this visit from Today and Schedule. Saved work, photos and invoices stay. Unsaved changes will be lost.")
+                Text("Your unsaved visit changes will be lost.")
             } else if let warning = impact.warning {
                 Text(warning)
             }
@@ -197,9 +211,24 @@ struct VisitEditorView: View {
                     correctionOverview(sharedClientName: sharedClient)
                 }
                 ForEach(draft.horses) { horse in
-                    horseSection(horse, showsClient: sharedClient == nil)
+                    horseSection(horse, showsClient: sharedClient == nil, showsEmptyPhotos: draft.horses.count == 1)
+                }
+                if draft.horses.count > 1, subscription.allowsMutations {
+                    Section {
+                        VisitAddPhotosRow(horses: draft.horses.map { horse in
+                            VisitPhotoHorseChoice(id: horse.id, name: horse.horseName,
+                                                  clientName: model.horseContext[horse.id]?.clientName)
+                        }) { horse in
+                            dismissWorkNotes()
+                            addPhotosHorse = horse
+                        }
+                    }
+                    .listRowBackground(ColorTokens.recordSurface)
+                    .visitCardRowInsets()
                 }
             }
+            .listSectionSpacing(.custom(SpacingTokens.standard))
+            .environment(\.defaultMinListRowHeight, SpacingTokens.minimumTouchTarget)
             .farrierFlowScrollBackground()
             .scrollDismissesKeyboard(.interactively)
             .sheet(item: $addServiceHorse) { horse in
@@ -218,6 +247,17 @@ struct VisitEditorView: View {
         } else {
             ContentUnavailableView("Visit Unavailable", systemImage: "exclamationmark.circle")
         }
+    }
+
+    private func chooseInitialHorse() {
+        guard !didChooseInitialHorse, let horses = model.draft?.horses else { return }
+        let unresolved = horses.first { !$0.hasRecordedOutcome }
+        if let unresolved {
+            expandedHorseID = unresolved.id
+        } else if model.mode == .correction || horses.count == 1 {
+            expandedHorseID = horses.first?.id
+        }
+        didChooseInitialHorse = true
     }
 
     @ViewBuilder
@@ -267,11 +307,9 @@ struct VisitEditorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("visit-shared-client")
                 }
-                Text("\(model.recordedServiceCount) services recorded")
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .rollingStateText(value: model.recordedServiceCount)
-                    .accessibilityIdentifier("visit-progress-summary")
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    workOverview(draft)
+                }
                 if model.pendingOutcomeCount > 0, model.recordedServiceCount > 0 {
                     Text("Review the remaining horses before completing the visit.")
                         .rollingStateText(value: model.pendingOutcomeCount)
@@ -287,12 +325,21 @@ struct VisitEditorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("visit-completion-requirement")
                 }
-                VisitRecordedTotalView(total: draft.recordedTotal, isDraft: model.isDirty)
                 if model.isDirty, draft.recordedTotal == .none { unsavedChangesLabel }
             }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private func workOverview(_ draft: VisitDraft) -> some View {
+        Text("\(model.recordedServiceCount) services recorded")
+            .font(Typography.recordMetadata)
+            .foregroundStyle(ColorTokens.textSecondary)
+            .rollingStateText(value: model.recordedServiceCount)
+            .accessibilityIdentifier("visit-progress-summary")
+        VisitRecordedTotalView(total: draft.recordedTotal, isDraft: model.isDirty)
     }
 
     private var unsavedChangesLabel: some View {
@@ -302,7 +349,7 @@ struct VisitEditorView: View {
             .accessibilityIdentifier("visit-unsaved-state")
     }
 
-    private func horseSection(_ horse: VisitHorseDraft, showsClient: Bool) -> some View {
+    private func horseSection(_ horse: VisitHorseDraft, showsClient: Bool, showsEmptyPhotos: Bool) -> some View {
         Section {
             VisitHorseExecutionHeader(
                 horse: horse, information: model.horseContext[horse.id],
@@ -310,42 +357,44 @@ struct VisitEditorView: View {
                 isExpanded: Binding(
                     get: { expandedHorseID == horse.id },
                     set: { expanded in
-                        focusedWorkNotesID = nil
+                        dismissWorkNotes()
                         expandedHorseID = expanded ? horse.id : nil
                     }
                 )
             )
-            .listRowInsets(EdgeInsets(
-                top: SpacingTokens.compact, leading: SpacingTokens.standard,
-                bottom: SpacingTokens.compact,
-                trailing: SpacingTokens.standard
-            ))
             if expandedHorseID == horse.id {
-                horseControls(horse)
+                horseControls(horse, showsEmptyPhotos: showsEmptyPhotos)
             }
         }
-        .listRowBackground(ColorTokens.surface)
+        .listRowBackground(ColorTokens.recordSurface)
         .listRowSeparator(.hidden)
+        .visitCardRowInsets()
     }
 
     @ViewBuilder
-    private func horseControls(_ horse: VisitHorseDraft) -> some View {
+    private func horseControls(_ horse: VisitHorseDraft, showsEmptyPhotos: Bool) -> some View {
+        let plan = pendingPlan(for: horse)
         if horse.outcome != .notServiced || !horse.workItems.isEmpty {
-            visitWorkItems(for: horse)
+            visitWorkItems(for: horse, plan: plan)
         }
-        VisitHorseOutcomeRow(horse: horse) { outcome in
-            guard subscription.allowsMutations else { return }
-            focusedWorkNotesID = nil
-            model.requestOutcomeChange(for: horse.id, to: outcome)
+        if subscription.allowsMutations, horse.outcome != .notServiced {
+            addServiceAction(for: horse)
         }
-        .disabled(!subscription.allowsMutations)
         VisitPhotographsRow(
             visitHorseID: horse.id,
             horseName: horse.horseName,
             library: photographLibrary,
-            identifier: "visit-photographs-\(horse.horseName)"
+            identifier: "visit-photographs-\(horse.horseName)",
+            showsEmpty: showsEmptyPhotos
         )
         VisitHorseNotesRow(
+            isExpanded: Binding(
+                get: { expandedWorkNotesID == horse.id },
+                set: { expanded in
+                    if expanded { expandedWorkNotesID = horse.id }
+                    else { dismissWorkNotes() }
+                }
+            ),
             note: Binding(
                 get: { model.draft?.horses.first(where: { $0.id == horse.id })?.workNotes ?? "" },
                 set: {
@@ -357,6 +406,15 @@ struct VisitEditorView: View {
             horseID: horse.id, horseName: horse.horseName,
             isNotServiced: horse.outcome == .notServiced
         )
+        let recordablePlan = horse.plannedServiceIsArchived ? nil : plan
+        VisitHorseOutcomeRow(horse: horse, plannedService: recordablePlan) {
+            markServiced(horse, recording: recordablePlan)
+        } onOutcomeSelected: { outcome in
+            guard subscription.allowsMutations else { return }
+            dismissWorkNotes()
+            model.requestOutcomeChange(for: horse.id, to: outcome)
+        }
+        .disabled(!subscription.allowsMutations)
     }
 
     private var visitFooter: some View {
@@ -370,7 +428,7 @@ struct VisitEditorView: View {
     private var completeVisitButton: some View {
         Button {
             guard subscription.allowsMutations else { return }
-            focusedWorkNotesID = nil
+            dismissWorkNotes()
             if model.completeVisit(at: appClock.now(), analyticsClient: analyticsClient) {
                 workflowActions?.queueVisitFollowUp(visitID: model.visitID, in: context.container)
                 onCompleted?(model.visitID)
@@ -393,7 +451,7 @@ struct VisitEditorView: View {
         let isCorrection = model.mode == .correction
         return Button {
             guard subscription.allowsMutations else { return }
-            focusedWorkNotesID = nil
+            dismissWorkNotes()
             if isCorrection {
                 if model.saveCorrection() { dismiss() }
             } else {
@@ -414,6 +472,12 @@ struct VisitEditorView: View {
         else { model.alert = deletion.alert }
     }
 
+    private func dismissWorkNotes() {
+        workNotesKeyboardWasShown = false
+        focusedWorkNotesID = nil
+        expandedWorkNotesID = nil
+    }
+
     private func requestDismissal() {
         if model.isDirty {
             showsDismissConfirmation = true
@@ -422,81 +486,59 @@ struct VisitEditorView: View {
         }
     }
 
-    @ViewBuilder
-    private func visitWorkItems(for horse: VisitHorseDraft) -> some View {
-        HStack(alignment: .center) {
-            Text("Services")
-                .font(.headline)
-                .foregroundStyle(ColorTokens.textPrimary)
-            Spacer(minLength: SpacingTokens.compact)
-            if subscription.allowsMutations, horse.outcome != .notServiced {
-                Button {
-                    focusedWorkNotesID = nil
-                    addServiceHorse = horse
-                } label: {
-                    Label("Add", systemImage: "plus")
-                        .foregroundStyle(ColorTokens.brandActionText)
-                        .font(.subheadline)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Add Service for \(horse.horseName)")
-                .accessibilityIdentifier("visit-add-service-\(horse.horseName)")
-            }
-        }
-        .listRowInsets(EdgeInsets(
-            top: 0, leading: SpacingTokens.standard,
-            bottom: SpacingTokens.compact, trailing: SpacingTokens.standard
-        ))
+    private func pendingPlan(for horse: VisitHorseDraft) -> ServiceChoice? {
+        guard model.mode == .inProgress, horse.outcome != .notServiced, let plan = horse.plannedService,
+              !horse.workItems.contains(where: { $0.serviceID == plan.id }) else { return nil }
+        return plan
+    }
 
-        if model.mode == .inProgress, horse.outcome != .notServiced, let plan = horse.plannedService,
-           !horse.workItems.contains(where: { $0.serviceID == plan.id }) {
-            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-                LabeledContent {
-                    Text(MoneyFormatter.currency(
-                        minorUnits: plan.defaultAmountMinorUnits, currencyCode: plan.currencyCode, locale: locale
-                    ) ?? String(localized: "Unavailable"))
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .monospacedDigit()
-                } label: {
-                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                        Text(verbatim: plan.name)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Planned")
-                            .font(.subheadline)
-                            .foregroundStyle(ColorTokens.textSecondary)
-                    }
-                }
-                if horse.plannedServiceIsArchived {
-                    Text("Planned service is archived. Choose an active service.")
-                        .font(.footnote)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
-                Button {
-                    guard subscription.allowsMutations else { return }
-                    if !model.confirmPlannedService(for: horse.id) {
-                        model.alert = FeatureAlert(title: "Service Unavailable",
-                            message: "Choose an active service to record the work performed.")
-                    }
-                } label: {
-                    Label("Mark as Performed", systemImage: "checkmark")
-                        .foregroundStyle(subscription.allowsMutations && !horse.plannedServiceIsArchived
-                                         ? ColorTokens.brandActionText : ColorTokens.textSecondary)
-                        .frame(maxWidth: .infinity)
-                }
-                .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
-                .disabled(!subscription.allowsMutations || horse.plannedServiceIsArchived)
-                .accessibilityHint("Record \(plan.name) as performed for \(horse.horseName)")
-                .accessibilityIdentifier("visit-record-planned-\(horse.horseName)")
-            }
-            .listRowInsets(EdgeInsets(
-                top: SpacingTokens.compact, leading: SpacingTokens.standard,
-                bottom: SpacingTokens.standard, trailing: SpacingTokens.standard
-            ))
+    private func markServiced(_ horse: VisitHorseDraft, recording plan: ServiceChoice?) {
+        guard subscription.allowsMutations else { return }
+        dismissWorkNotes()
+        if let plan, model.eligibleServices(for: horse.id).contains(plan),
+           model.confirmPlannedService(for: horse.id) {
+            return
         }
+        addServiceHorse = horse
+    }
+
+    private func addServiceAction(for horse: VisitHorseDraft) -> some View {
+        Button {
+            dismissWorkNotes()
+            addServiceHorse = horse
+        } label: {
+            Label("Add Service", systemImage: "plus")
+                .font(Typography.recordMetadata.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .farrierFlowStandardPrimaryActionLabel()
+        }
+        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+        .accessibilityLabel("Add Service for \(horse.horseName)")
+        .accessibilityIdentifier("visit-add-service-\(horse.horseName)")
+    }
+
+    private func plannedWork(_ plan: ServiceChoice, for horse: VisitHorseDraft) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            let amount = MoneyFormatter.currency(
+                minorUnits: plan.defaultAmountMinorUnits, currencyCode: plan.currencyCode, locale: locale
+            ) ?? String(localized: "Unavailable", locale: locale)
+            RecordDetailField("Planned") {
+                serviceAndPrice(name: plan.name, amount: amount)
+            }
+            if horse.plannedServiceIsArchived {
+                Text("Planned service is archived. Choose an active service.")
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func visitWorkItems(for horse: VisitHorseDraft, plan: ServiceChoice?) -> some View {
+        if let plan { plannedWork(plan, for: horse) }
 
         if horse.workItems.isEmpty {
-            if !subscription.allowsMutations, model.mode != .inProgress || horse.plannedService == nil {
+            if !subscription.allowsMutations, plan == nil {
                 Text("No Recorded Services")
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityIdentifier("visit-work-items-empty-\(horse.horseName)")
@@ -505,13 +547,17 @@ struct VisitEditorView: View {
             ForEach(horse.workItems) { workItem in
                 if subscription.allowsMutations {
                     Button {
+                        dismissWorkNotes()
                         workItemEditorTarget = WorkItemEditorTarget(
                             visitHorseID: horse.id,
                             workItem: workItem
                         )
                     } label: {
                         workItemLabel(for: workItem, horse: horse)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(
                         workItemAccessibilityLabel(for: workItem)
                     )
@@ -549,40 +595,49 @@ struct VisitEditorView: View {
         }
     }
 
-    private func workItemLabel(
-        for workItem: WorkItemDraft,
-        horse: VisitHorseDraft
-    ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.rowContent) {
-            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                Text(workItem.serviceNameSnapshot)
-                    .font(Typography.recordTitle)
-                if workItem.serviceIsArchived {
-                    Text("Archived")
-                        .font(Typography.recordMetadata)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                }
-            }
-            Spacer(minLength: SpacingTokens.rowContent)
-            Text(formattedAmount(for: workItem))
-                .rollingStateText(value: formattedAmount(for: workItem))
-                .font(Typography.recordMetadata)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .monospacedDigit()
-                .accessibilityIdentifier(
-                    "visit-work-item-amount-\(horse.horseName)-\(workItem.serviceNameSnapshot)"
-                )
+    private func workItemLabel(for workItem: WorkItemDraft, horse: VisitHorseDraft) -> some View {
+        HStack(spacing: SpacingTokens.related) {
+            serviceAndPrice(name: workItem.serviceNameSnapshot, amount: formattedAmount(for: workItem),
+                            isArchived: workItem.serviceIsArchived,
+                            amountIdentifier: "visit-work-item-amount-\(horse.horseName)-\(workItem.serviceNameSnapshot)")
             if subscription.allowsMutations {
-                Image(systemName: "arrow.right")
+                Image(systemName: "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityHidden(true)
             }
         }
+        .frame(minHeight: subscription.allowsMutations ? SpacingTokens.minimumTouchTarget : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             workItemAccessibilityLabel(for: workItem)
         )
+    }
+
+    private func serviceAndPrice(name: String, amount: String, isArchived: Bool = false,
+                                 amountIdentifier: String = "") -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.tight))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.related))
+        return VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            layout {
+                Text(verbatim: name)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(verbatim: amount)
+                    .rollingStateText(value: amount)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                    .accessibilityIdentifier(amountIdentifier)
+            }
+            if isArchived {
+                Text("Archived")
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+        }
+        .font(Typography.recordMetadata)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func workItemAccessibilityLabel(for workItem: WorkItemDraft) -> String {

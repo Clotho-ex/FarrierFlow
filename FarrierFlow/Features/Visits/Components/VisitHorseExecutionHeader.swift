@@ -9,7 +9,7 @@ struct VisitHorseExecutionHeader: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
             // Keep the header independent of the expanding Form rows.
             Button {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
@@ -20,13 +20,13 @@ struct VisitHorseExecutionHeader: View {
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                             name
-                            status
+                            if showsStatus { status }
                         }
                         Spacer(minLength: SpacingTokens.compact)
                     } else {
                         name
                         Spacer(minLength: SpacingTokens.compact)
-                        status
+                        if showsStatus { status }
                     }
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
@@ -86,12 +86,15 @@ struct VisitHorseExecutionHeader: View {
         return horse.outcome == .serviced && !horse.hasRecordedOutcome ? "Needs Service" : horse.outcome.localizedTitle
     }
 
+    private var showsStatus: Bool {
+        horse.outcome != .serviced || !horse.hasRecordedOutcome
+    }
+
     private var status: some View {
         Text(statusTitle)
             .accessibilityIdentifier("visit-horse-status-\(horse.horseName)")
-            .font(.subheadline)
-            .foregroundStyle(horse.hasRecordedOutcome && horse.outcome == .serviced
-                             ? ColorTokens.success : ColorTokens.textSecondary)
+            .font(Typography.recordMetadata.weight(.semibold))
+            .foregroundStyle(ColorTokens.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .rollingStateText(value: String(localized: statusTitle))
     }

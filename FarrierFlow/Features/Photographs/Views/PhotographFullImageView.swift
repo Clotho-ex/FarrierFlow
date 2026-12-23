@@ -10,6 +10,7 @@ struct PhotographFullImageView: View {
     let horseName: String
     let position: Int
     let total: Int
+    var includesInSummary: Binding<Bool>? = nil
 
     @State private var image: UIImage?
     @State private var loadFinished = false
@@ -39,6 +40,18 @@ struct PhotographFullImageView: View {
                         .tint(.white)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let includesInSummary {
+                    VStack {
+                        Toggle("Include in Summary", isOn: includesInSummary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .disabled(item.availability != .available || !protectedDataIsAvailable)
+                            .accessibilityIdentifier("visit-summary-gallery-include")
+                    }
+                    .padding()
+                    .background(.regularMaterial)
+                }
+            }
             .navigationTitle("\(horseName) · \(position) of \(total)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -50,20 +63,27 @@ struct PhotographFullImageView: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
         .task(id: reloadToken) {
             guard item.availability == .available else {
                 loadFinished = true
                 return
             }
             guard protectedDataIsAvailable else { return }
-            image = await PhotographImageLoader().load(
+            let loaded = await PhotographImageLoader().load(
                 url: url,
                 maximumPixelSize: PhotographConstants.maximumLongestEdge
             )
-            protectedDataIsAvailable = UIApplication.shared.isProtectedDataAvailable
-            loadFinished = protectedDataIsAvailable
+            guard !Task.isCancelled, protectedDataIsAvailable,
+                  UIApplication.shared.isProtectedDataAvailable else { return }
+            image = loaded
+            loadFinished = true
         }
-        .onChange(of: item.availability) { _, _ in reloadToken += 1 }
+        .onChange(of: item.availability) { _, _ in
+            image = nil
+            loadFinished = false
+            reloadToken += 1
+        }
         .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in reloadToken += 1 }
         .onReceive(
             NotificationCenter.default.publisher(
@@ -71,6 +91,7 @@ struct PhotographFullImageView: View {
             )
         ) { _ in
             protectedDataIsAvailable = false
+            image = nil
             loadFinished = false
         }
         .onReceive(

@@ -101,16 +101,12 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
-    func creatingAnInvoiceFromTheSummaryPreservesItsDraftAndLeavesBillingOff() throws {
+    func reloadingAfterAnInvoiceIsCreatedPreservesTheSummaryDraftAndLeavesBillingOff() throws {
         let graph = try Graph()
         let otherVisit = try graph.addAlexVisit(amountMinorUnits: 5_400)
         _ = try graph.invoice(for: graph.alex, visits: [otherVisit])
         let model = graph.model()
-        #expect(model.invoiceCreationClientID == nil)
-        model.selectRecipient(.other)
-        #expect(model.invoiceCreationClientID == nil)
         model.selectRecipient(.client(graph.alex.persistentModelID))
-        #expect(model.invoiceCreationClientID == graph.alex.persistentModelID)
 
         let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
         let peanut = try #require(model.availableHorses.first { $0.name == "Peanut" })
@@ -124,29 +120,27 @@ struct ClientVisitSummaryTests {
         model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
 
         #expect(model.selection == draft)
-        #expect(model.invoiceCreationClientID == nil)
         #expect(model.availableBilling?.invoiceID == invoiceID)
         #expect(model.request?.billing == nil)
         model.includeBilling(true)
         #expect(model.request?.billing?.invoiceID == invoiceID)
 
-        model.selectRecipient(.client(graph.casey.persistentModelID))
-        #expect(model.invoiceCreationClientID == graph.casey.persistentModelID)
     }
 
     @Test
-    func aCompletedVisitWithoutBillableWorkDoesNotOfferInvoiceCreation() throws {
+    func aCompletedVisitWithoutBillableWorkHasNoInvoiceClients() throws {
         let graph = try Graph()
         let model = ClientVisitSummaryModel(visitID: graph.unservicedVisitID)
         model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
         model.selectRecipient(.client(graph.alex.persistentModelID))
         #expect(model.request != nil)
-        #expect(model.invoiceCreationClientID == nil)
         #expect(model.availableBilling == nil)
+        let detail = try VisitDetailModel.loadDetail(visitID: graph.unservicedVisitID, in: graph.context)
+        #expect(detail.invoiceClients.isEmpty)
     }
 
     @Test
-    func theShortcutIsHiddenOnceTheRecipientHasAnInvoiceForTheVisit() throws {
+    func theVisitCanInvoiceRemainingWorkWithoutChangingTheExistingInvoice() throws {
         let graph = try Graph()
         let visit = try #require(try graph.context.existingModel(Visit.self, for: graph.visitID))
         let profile = try #require(try graph.context.fetch(FetchDescriptor<BusinessProfile>()).first)
@@ -162,7 +156,9 @@ struct ClientVisitSummaryTests {
         model.selectRecipient(.client(graph.alex.persistentModelID))
         #expect(try InvoiceEligibilityRules.eligibleWorkItems(for: graph.alex, in: visit).count == 1)
         #expect(model.availableBilling?.invoiceID == invoice.persistentModelID)
-        #expect(model.invoiceCreationClientID == nil)
+        let detail = try VisitDetailModel.loadDetail(visitID: graph.visitID, in: graph.context)
+        #expect(detail.invoices.map(\.id) == [invoice.persistentModelID])
+        #expect(Set(detail.invoiceClients.map(\.id)) == [graph.alex.persistentModelID, graph.casey.persistentModelID])
     }
 
     @Test

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct VisitHorseNotesRow: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
-    @State private var isExpanded = false
+    @Binding var isExpanded: Bool
     @Binding var note: String
     @FocusState.Binding var focusedHorseID: PersistentIdentifier?
     let horseID: PersistentIdentifier
@@ -14,15 +14,18 @@ struct VisitHorseNotesRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                EmptyView()
+            Button {
+                isExpanded.toggle()
             } label: {
-                if !isExpanded, TextNormalization.optional(note) == nil {
-                    LabeledContent(title) {
-                        Text("Add Note").foregroundStyle(ColorTokens.textSecondary)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                    if !isExpanded, TextNormalization.optional(note) == nil {
+                        HStack {
+                            Text(title)
+                            Spacer(minLength: SpacingTokens.compact)
+                            Text("Add Note")
+                                .foregroundStyle(ColorTokens.brandActionText)
+                        }
+                    } else {
                         Text(title)
                         if !isExpanded {
                             Text(verbatim: note)
@@ -31,8 +34,10 @@ struct VisitHorseNotesRow: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                .contentShape(.rect)
             }
-            .tint(ColorTokens.textSecondary)
+            .buttonStyle(.plain)
             .accessibilityIdentifier("visit-work-notes-toggle-\(horseName)")
             if isExpanded {
                 if subscription.allowsMutations {
@@ -42,6 +47,11 @@ struct VisitHorseNotesRow: View {
                         .accessibilityLabel(Text(title))
                         .accessibilityIdentifier("visit-work-notes-\(horseName)")
                         .inputLimit($note, maximum: InputLimits.notes)
+                        .task {
+                            await Task.yield()
+                            guard !Task.isCancelled else { return }
+                            focusedHorseID = horseID
+                        }
                 } else {
                     Text(verbatim: note)
                         .textSelection(.enabled)
@@ -50,8 +60,5 @@ struct VisitHorseNotesRow: View {
             }
         }
         .focusedInputAnchor(horseID)
-        .onChange(of: isExpanded) { _, expanded in
-            focusedHorseID = expanded && subscription.allowsMutations ? horseID : nil
-        }
     }
 }
