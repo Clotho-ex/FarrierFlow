@@ -170,9 +170,9 @@ struct InvoiceGenerationUseCaseTests {
         ).nextInvoiceNumber == 2)
     }
 
-    @Test
-    func mixedClientVisitGeneratesSeparateInvoicesWithSequentialNumbers() throws {
-        let graph = try makeGenerationGraph()
+    @Test(arguments: [Int64(1), Int64(1_001)])
+    func mixedClientVisitGeneratesSeparateInvoicesWithSequentialNumbers(firstNumber: Int64) throws {
+        let graph = try makeGenerationGraph(nextInvoiceNumber: firstNumber)
         let alexInvoiceID = try InvoiceGenerationUseCase.generate(
             draft(for: graph.alexID, visitID: graph.mixedVisitID),
             in: ModelContext(graph.container)
@@ -186,9 +186,9 @@ struct InvoiceGenerationUseCaseTests {
         let blairInvoice = try #require(context.model(for: blairInvoiceID) as? Invoice)
         let profile = try #require(context.fetch(FetchDescriptor<BusinessProfile>()).first)
 
-        #expect(alexInvoice.number == 1)
-        #expect(blairInvoice.number == 2)
-        #expect(profile.nextInvoiceNumber == 3)
+        #expect(alexInvoice.number == firstNumber)
+        #expect(blairInvoice.number == firstNumber + 1)
+        #expect(profile.nextInvoiceNumber == firstNumber + 2)
         #expect(alexInvoice.invoiceVisits.count == 1)
         #expect(blairInvoice.invoiceVisits.count == 1)
         #expect(alexInvoice.invoiceVisits.first?.sourceVisit === blairInvoice.invoiceVisits.first?.sourceVisit)

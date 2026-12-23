@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct InvoiceCreationView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.analyticsClient) private var analyticsClient
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -170,12 +171,13 @@ struct InvoiceCreationView: View {
                         displayedComponents: .date
                     )
                     .accessibilityIdentifier("invoice-date-picker")
+                    Toggle("Add Due Date", isOn: dueDateEnabled)
+                        .accessibilityIdentifier("invoice-add-due-date")
                     if model.draft?.dueDate != nil {
                         DatePicker("Due Date", selection: dueDateBinding, displayedComponents: .date)
                             .accessibilityIdentifier("invoice-due-date-picker")
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    Toggle("Add Due Date", isOn: dueDateEnabled)
-                        .accessibilityIdentifier("invoice-add-due-date")
                 }
                 .listRowBackground(ColorTokens.surface)
                 RecordSection(Text("Note")) {
@@ -214,7 +216,11 @@ struct InvoiceCreationView: View {
     private var dueDateEnabled: Binding<Bool> {
         Binding(
             get: { model.draft?.dueDate != nil },
-            set: { model.setDueDateEnabled($0) }
+            set: { isEnabled in
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+                    model.setDueDateEnabled(isEnabled)
+                }
+            }
         )
     }
 

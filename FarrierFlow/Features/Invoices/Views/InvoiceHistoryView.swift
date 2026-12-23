@@ -37,8 +37,11 @@ struct InvoiceHistoryView: View {
     var body: some View {
         List {
             Section { explanation }
+                .listRowBackground(ColorTokens.recordSurface)
             historyRecords
+                .listRowBackground(ColorTokens.recordSurface)
         }
+        .listRowSeparatorTint(ColorTokens.border)
         .farrierFlowScrollBackground()
         .navigationTitle(InvoiceHistoryCopy.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -116,6 +119,7 @@ struct InvoiceHistoryDetailView: View {
                 Text(InvoiceHistoryCopy.notProtected)
                 Text(InvoiceHistoryCopy.explanation)
             }
+            .listRowBackground(ColorTokens.recordSurface)
             if let content {
                 Section {
                     InvoiceHistoryRow(content: content)
@@ -127,6 +131,7 @@ struct InvoiceHistoryDetailView: View {
                     if let value = content.clientEmail { RecordDetailField("Client Email", value: value) }
                     if let value = content.dueDate { RecordDetailField("Due Date") { Text(value, style: .date) } }
                 }
+                .listRowBackground(ColorTokens.recordSurface)
                 ForEach(visitSections(content)) { section in
                     let visit = section.content
                     Section {
@@ -143,6 +148,7 @@ struct InvoiceHistoryDetailView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
                 if let payment = content.payment {
                     RecordSection(Text("Payment")) {
@@ -152,8 +158,12 @@ struct InvoiceHistoryDetailView: View {
                         if let value = payment.otherDescription { Text(value) }
                         if let value = payment.reference { Text(value) }
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
-                if let note = content.note { RecordSection(Text("Note")) { Text(note) } }
+                if let note = content.note {
+                    RecordSection(Text("Note")) { Text(note) }
+                        .listRowBackground(ColorTokens.recordSurface)
+                }
                 Section {
                     Button("Share Invoice", systemImage: "square.and.arrow.up") {
                         exportTask = Task { await model.preparePDF(archiveID: identity.archiveID, invoiceID: identity.invoiceID) }
@@ -162,11 +172,13 @@ struct InvoiceHistoryDetailView: View {
                     .accessibilityIdentifier("invoice-history-share")
                     if model.isPreparing { ProgressView("Preparing PDF…") }
                 }
+                .listRowBackground(ColorTokens.recordSurface)
             } else if failed {
                 Text(InvoiceHistoryCopy.failure)
                 Button("Retry", action: reload)
             } else { ProgressView("Loading Invoice…") }
         }
+        .listRowSeparatorTint(ColorTokens.border)
         .farrierFlowScrollBackground()
         .navigationTitle(content.map { String(localized: "Invoice \($0.number)", locale: locale) } ?? String(localized: InvoiceHistoryCopy.title))
         .navigationBarTitleDisplayMode(.inline)

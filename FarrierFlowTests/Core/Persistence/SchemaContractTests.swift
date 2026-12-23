@@ -150,7 +150,7 @@ struct SchemaContractTests {
     }
 
     @Test
-    func existingInitializerDefaultsRemainStable() {
+    func initializerDefaultsForNewRecords() {
         let client = Client(name: "Alex Carter")
         let barn = Barn(name: "North Field")
         let horse = Horse(name: "Milo", client: client, currentBarn: barn)
@@ -161,7 +161,7 @@ struct SchemaContractTests {
         #expect(appointment.expectedDurationMinutes == nil)
         #expect(profile.defaultAppointmentDurationMinutes == nil)
         #expect(profile.defaultInvoiceDueDays == 14)
-        #expect(profile.nextInvoiceNumber == 1)
+        #expect(profile.nextInvoiceNumber == 1_001)
     }
 
     private func relationship(

@@ -134,8 +134,8 @@ final class InvoiceFlowUITests: XCTestCase {
             addDueDate.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
         }
         XCTAssertTrue(dueDate.waitForExistence(timeout: 5))
-        XCTAssertLessThan(invoiceDate.frame.midY, dueDate.frame.midY)
-        XCTAssertLessThan(dueDate.frame.midY, addDueDate.frame.midY)
+        XCTAssertLessThan(invoiceDate.frame.midY, addDueDate.frame.midY)
+        XCTAssertLessThan(addDueDate.frame.midY, dueDate.frame.midY)
 
         if switchControl.isHittable {
             switchControl.press(forDuration: 0.1)
@@ -224,7 +224,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
             format: "label CONTAINS %@",
-            "Any recorded payment will also be deleted. Your work and photos will stay."
+            "Any recorded payment is also deleted."
         )).firstMatch.exists)
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = "Short invoice deletion confirmation"
@@ -291,7 +291,7 @@ final class InvoiceFlowUITests: XCTestCase {
         let confirmation = app.alerts["Mark Invoice Unpaid?"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 3))
         XCTAssertTrue(confirmation.staticTexts[
-            "This clears the recorded payment and marks the invoice as unpaid."
+            "This clears the recorded payment."
         ].exists)
         let confirmationCapture = XCTAttachment(screenshot: app.screenshot())
         confirmationCapture.name = "Neutral payment reversal confirmation \(colorScheme)"
@@ -485,11 +485,15 @@ final class InvoiceFlowUITests: XCTestCase {
             _ = app.buttons["Business Profile"].waitForExistence(timeout: 2)
         }
         app.buttons["Business Profile"].tap()
-        XCTAssertTrue(
-            app.descendants(matching: .any)["business-profile-currency-locked"]
-                .waitForExistence(timeout: 3)
-        )
+        let currency = app.descendants(matching: .any)["business-profile-currency-locked"]
+        XCTAssertTrue(currency.waitForExistence(timeout: 3))
+        XCTAssertTrue(accessibilityText(of: currency).contains("GBP"))
+        XCTAssertTrue(accessibilityText(of: currency).contains("Locked because services or financial records"))
         XCTAssertFalse(app.buttons["business-profile-currency-picker"].exists)
+        let currencyCapture = XCTAttachment(screenshot: app.screenshot())
+        currencyCapture.name = "Locked currency in its own Business Profile card"
+        currencyCapture.lifetime = .keepAlways
+        add(currencyCapture)
     }
 
     @MainActor

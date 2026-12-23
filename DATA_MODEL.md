@@ -589,7 +589,7 @@ or farrier name.
 | `defaultAppointmentDurationMinutes` | `Int?` | Optional; positive when present |
 | `defaultInvoiceDueDays` | `Int?` | Suggested interval; positive when present, otherwise 14 days |
 | `defaultInvoiceNote` | `String?` | Optional normalized text |
-| `nextInvoiceNumber` | `Int64` | Required positive sequence value; begins at 1 |
+| `nextInvoiceNumber` | `Int64` | Required positive sequence value; defaults to 1001 for a new business |
 | `currencyCode` | `String` | Required; one of USD, TRY, GBP, EUR, CAD, AUD, NZD, or ZAR |
 
 `nil` duration means Ask Every Time. A new Appointment draft copies the duration
@@ -598,7 +598,8 @@ once. Turning on Add Due Date adds the suggested interval to the invoice date.
 Editing either draft never edits the BusinessProfile.
 
 `nextInvoiceNumber` is never user-editable, advances only with a successful
-Invoice save, and must remain greater than every issued number.
+Invoice save, and must remain greater than every issued number. Existing
+businesses continue from their saved sequence.
 
 A new profile defaults to the supported currency reported by the device locale,
 falling back to USD. The owner may change it only while no Service, WorkItem,

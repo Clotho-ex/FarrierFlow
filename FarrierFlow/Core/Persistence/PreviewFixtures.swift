@@ -246,7 +246,7 @@ enum UITestFixtures {
         guard try context.fetchCount(FetchDescriptor<BusinessProfile>()) == 0 else {
             return
         }
-        context.insert(BusinessProfile(name: "UI Test Farrier"))
+        context.insert(BusinessProfile(name: "UI Test Farrier", nextInvoiceNumber: 1))
         try DomainGraphValidator.save(context)
     }
 
@@ -390,6 +390,7 @@ enum UITestFixtures {
         context.insert(
             BusinessProfile(
                 name: "UI Test Farrier",
+                nextInvoiceNumber: 1,
                 currencyCode: currencyCode
             )
         )
@@ -729,7 +730,7 @@ enum UITestFixtures {
             return
         }
         if try context.fetchCount(FetchDescriptor<BusinessProfile>()) == 0 {
-            context.insert(BusinessProfile(name: "UI Test Farrier"))
+            context.insert(BusinessProfile(name: "UI Test Farrier", nextInvoiceNumber: 1))
         }
 
         let client = Client(name: clientName)

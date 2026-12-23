@@ -29,7 +29,7 @@ extension FarrierFlowSchemaV6 {
             defaultInvoiceNote: String? = nil,
             defaultAppointmentDurationMinutes: Int? = nil,
             defaultInvoiceDueDays: Int? = 14,
-            nextInvoiceNumber: Int64 = 1,
+            nextInvoiceNumber: Int64 = 1_001,
             currencyCode: String = "USD"
         ) {
             self.syncID = syncID

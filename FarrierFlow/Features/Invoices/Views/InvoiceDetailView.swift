@@ -81,11 +81,11 @@ struct InvoiceDetailView: View {
 
                 if subscription.allowsMutations {
                     if model.canDelete {
-                        Button("Delete Invoice", systemImage: "trash") {
+                        Button("Delete Invoice", systemImage: "trash", role: .destructive) {
                             showsDeleteConfirmation = true
                         }
                         .labelStyle(.iconOnly)
-                        .farrierFlowToolbarAction()
+                        .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                         .accessibilityIdentifier("invoice-delete-action")
                     }
                     if model.detail?.status == .paid {
@@ -106,7 +106,7 @@ struct InvoiceDetailView: View {
         }
         .recordDeletionConfirmation(
             .invoice(invoiceID), isPresented: $showsDeleteConfirmation,
-            title: "Delete Invoice?", confirmationTitle: "Delete Invoice",
+            title: "Delete Invoice?",
             accessibilityPrefix: "invoice-delete", alert: $model.alert
         ) { dismiss() }
         .alert(
@@ -116,7 +116,7 @@ struct InvoiceDetailView: View {
         ) { confirmation in
             switch confirmation {
             case .markUnpaid:
-                Button("Mark as Unpaid", role: .destructive) {
+                Button("Mark Unpaid", role: .destructive) {
                     guard subscription.allowsMutations else { return }
                     model.markUnpaid(in: context)
                 }
@@ -127,7 +127,7 @@ struct InvoiceDetailView: View {
         } message: { confirmation in
             switch confirmation {
             case .markUnpaid:
-                Text("This clears the recorded payment and marks the invoice as unpaid.")
+                Text("This clears the recorded payment.")
 
             }
         }
@@ -189,7 +189,8 @@ struct InvoiceDetailView: View {
                     name: detail.clientName,
                     phone: detail.clientPhone,
                     email: detail.clientEmail,
-                    address: nil
+                    address: nil,
+                    emailFirst: true
                 )
                 ForEach(detail.visits) { visit in
                     InvoiceVisitSection(visit: visit)
@@ -572,6 +573,7 @@ private struct InvoiceContactSection: View {
     let phone: String?
     let email: String?
     let address: String?
+    var emailFirst = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -579,14 +581,12 @@ private struct InvoiceContactSection: View {
                 .recordSectionHeading()
             Text(name)
                 .font(.title3.weight(.semibold))
+            if emailFirst { emailRow }
             if let phone {
                 Text(PhoneNumberFormatting.display(phone))
                     .foregroundStyle(ColorTokens.textSecondary)
             }
-            if let email {
-                Text(email)
-                    .foregroundStyle(ColorTokens.textSecondary)
-            }
+            if !emailFirst { emailRow }
             if let address {
                 Text(address)
                     .foregroundStyle(ColorTokens.textSecondary)
@@ -594,6 +594,14 @@ private struct InvoiceContactSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var emailRow: some View {
+        if let email {
+            Text(email)
+                .foregroundStyle(ColorTokens.textSecondary)
+        }
     }
 }
 

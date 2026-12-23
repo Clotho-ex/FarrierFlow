@@ -9,16 +9,30 @@ struct InvoiceVisitSelectionRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            if dynamicTypeSize.isAccessibilitySize {
-                selectionAndVisit(includesSubtotal: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(spacing: SpacingTokens.rowContent) {
-                    selectionAndVisit(includesSubtotal: false)
-                    Spacer()
-                    subtotalText
+            HStack(alignment: .top, spacing: SpacingTokens.rowContent) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? ColorTokens.brandPrimary : ColorTokens.textSecondary)
+                    .imageScale(.large)
+                    .accessibilityHidden(true)
+                if dynamicTypeSize.isAccessibilitySize {
+                    stackedDetails
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                            location.fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 0)
+                            VStack(alignment: .trailing, spacing: SpacingTokens.tight) {
+                                dateText
+                                subtotalText
+                            }
+                            .fixedSize()
+                        }
+                        stackedDetails
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
@@ -26,27 +40,24 @@ struct InvoiceVisitSelectionRow: View {
         .accessibilityHint("Includes all eligible recorded work for this client.")
     }
 
-    private func selectionAndVisit(includesSubtotal: Bool) -> some View {
-        HStack(alignment: .top, spacing: SpacingTokens.rowContent) {
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(
-                    isSelected ? ColorTokens.brandPrimary : ColorTokens.textSecondary
-                )
-                .imageScale(.large)
-            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                Text(choice.serviceLocationName)
-                    .font(Typography.recordTitle)
-                Text(
-                    choice.visitDate,
-                    format: .dateTime.month(.abbreviated).day().year()
-                )
-                .font(Typography.recordMetadata)
-                .foregroundStyle(ColorTokens.textSecondary)
-                if includesSubtotal {
-                    subtotalText
-                }
-            }
+    private var stackedDetails: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            location
+            dateText
+            subtotalText
         }
+    }
+
+    private var location: some View {
+        Text(choice.serviceLocationName)
+            .font(Typography.recordTitle)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var dateText: some View {
+        Text(choice.visitDate, format: .dateTime.month(.abbreviated).day().year())
+            .font(Typography.recordMetadata)
+            .foregroundStyle(ColorTokens.textSecondary)
     }
 
     private var subtotalText: some View {
