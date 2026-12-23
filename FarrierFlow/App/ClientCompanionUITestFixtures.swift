@@ -12,16 +12,29 @@ import UIKit
         preferences.set(AppExperience.horseOwner.rawValue, forKey: "app.experience")
         let transport = try ClientCompanionFixtureTransport(empty: mode == "empty")
         let authentication = ClientCompanionFixtureAuthentication()
+        let ownerAuthentication: any CloudAccountAuthentication = mode == "sign-in"
+            ? ClientCompanionSignInFixture(account: authentication.id) : authentication
         var stop: (@MainActor () -> Void)?
         let deletion = CloudDeletionController(container: container,
             receipts: CloudDeletionReceiptStore(storage: ClientCompanionFixtureStorage()),
             transport: ClientCompanionDeletionFixture(account: authentication.id), usesBusinessJournal: false, stopped: { stop?() })
-        let model = ClientCompanionModel(preferences: preferences, transport: transport, authentication: authentication, deletion: deletion)
+        let model = ClientCompanionModel(preferences: preferences, transport: transport, authentication: ownerAuthentication, deletion: deletion)
         stop = { [weak model] in model?.clear() }
         if mode == "revocation" {
             Task { [weak model] in
                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
                 model?.session?.sessionWasInvalidated()
+            }
+        }
+        if mode == "sign-in" {
+            Task { [weak model] in
+                for _ in 0..<50 {
+                    if model?.ready == true { break }
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                guard let model, model.prepareAppleSignIn() != nil else { return }
+                await model.completeAppleSignIn(Data("fixture".utf8))
             }
         }
         return model
@@ -44,6 +57,26 @@ nonisolated struct ClientCompanionFixtureAuthentication: CloudAccountAuthenticat
     func signOut() async throws {}
 }
 
+private actor ClientCompanionSignInFixture: CloudAccountAuthentication {
+    let account: UUID
+    private var hasSignedIn = false
+
+    init(account: UUID) { self.account = account }
+
+    func currentAccountID() async throws -> UUID {
+        guard hasSignedIn else { throw AppleSignInServiceError.notSignedIn }
+        return account
+    }
+
+    func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID {
+        try await Task.sleep(for: .seconds(5))
+        hasSignedIn = true
+        return account
+    }
+
+    func signOut() async throws { hasSignedIn = false }
+}
+
 actor ClientCompanionFixtureTransport: ClientSharingTransport {
     let connection = UUID(), secondConnection = UUID(), horse = UUID(), secondHorse = UUID(), appointment = UUID(), visit = UUID()
     let revision = UUID(), assetID = UUID(), workspace = UUID()
@@ -58,7 +91,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var revokeCount = 0
     var feedDelay: CheckedContinuation<Void, Never>?
     var delaysFeed = false
-    var feedStarted = false
+    var feedCalls = 0
     var uploadFails = false
     var verificationFails = false
     var stageConflict = false
@@ -120,7 +153,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
             ])
     }
     func feed() async throws -> SharedClientFeed {
-        feedStarted = true
+        feedCalls += 1
         if delaysFeed { await withCheckedContinuation { feedDelay = $0 } }
         if empty { return .empty }
         return .init(connections: [.init(id: connection, businessName: "Carter Farrier Care"), .init(id: secondConnection, businessName: "West Lane Farriery")],

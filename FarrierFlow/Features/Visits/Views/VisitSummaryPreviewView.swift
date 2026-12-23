@@ -69,13 +69,11 @@ struct VisitSummaryPreviewView: View {
                 sharingFooter
             }
         }
-        .task(id: sharingCheckRevision) {
+        .task(id: SharingCheck(scope: backup?.sharingScope, revision: sharingCheckRevision)) {
             if case .client = request.selection.recipient {
                 await publication.load(request.withoutBilling, in: context.container, backup: backup)
             }
         }
-        .onChange(of: backup?.accountState) { _, _ in sharingCheckRevision += 1 }
-        .onChange(of: backup?.runtime?.state) { _, _ in sharingCheckRevision += 1 }
         .task(id: preparationRevision) {
             if model.document == nil {
                 await model.prepare(request, in: context.container, library: library,
@@ -134,12 +132,11 @@ struct VisitSummaryPreviewView: View {
     }
 
     private var sharingFooter: some View {
-        let availability = requiresFreshReview ? SharedVisitPublicationModel.Availability.reviewChoices : publication.availability
+        let availability = requiresFreshReview ? SharedVisitPublicationModel.Availability.reviewChoices : publication.visibleAvailability(backup: backup)
         return VStack(alignment: .leading, spacing: SpacingTokens.compact) {
             switch availability {
             case .checking:
-                ProgressView("Checking Sharing…")
-                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+                EmptyView()
             case .ready:
                 if request.billing != nil {
                     Text("Billing is only in the PDF.")
@@ -152,6 +149,7 @@ struct VisitSummaryPreviewView: View {
                 }
                 .farrierFlowPrimaryAction()
                 .controlSize(.large)
+                .disabled(publication.busy)
                 .accessibilityIdentifier("summary-publish-open")
             case .backupUnavailable, .serviceUnavailable, .syncing:
                 SharingAvailabilityNotice(availability: availability)

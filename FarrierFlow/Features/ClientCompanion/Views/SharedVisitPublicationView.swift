@@ -13,6 +13,9 @@ struct SharedVisitPublicationView: View {
     @State private var model = SharedVisitPublicationModel()
     @State private var attempt = 0
     @State private var checkRevision = 0
+    @State private var recoveryRoute: RecoveryRoute?
+
+    private enum RecoveryRoute: Hashable { case backupSync, clientSharing(PersistentIdentifier) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,10 +24,14 @@ struct SharedVisitPublicationView: View {
         }
         .farrierFlowScreenBackground()
         .navigationTitle("Review Sharing").navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $recoveryRoute) { route in
+            switch route {
+            case .backupSync: BackupSyncView()
+            case .clientSharing(let clientID): ClientSharingView(clientID: clientID)
+            }
+        }
         .toolbar(.hidden, for: .tabBar)
-        .task(id: checkRevision) { await loadDestination() }
-        .onChange(of: backup?.accountState) { _, _ in checkRevision += 1 }
-        .onChange(of: backup?.runtime?.state) { _, _ in checkRevision += 1 }
+        .task(id: SharingCheck(scope: backup?.sharingScope, revision: checkRevision)) { await loadDestination() }
         .onChange(of: model.needsReview || model.availability == .reviewChoices) { _, needsReview in
             if needsReview { requiresFreshReview = true }
         }
@@ -35,13 +42,15 @@ struct SharedVisitPublicationView: View {
         .onDisappear { Task { await model.discard(backup: backup) } }
     }
 
+    private var availability: SharedVisitPublicationModel.Availability {
+        model.visibleAvailability(backup: backup)
+    }
+
     private var reviewContent: some View {
         List {
-            if model.availability == .checking {
-                ProgressView("Checking Sharing…")
-            } else if model.availability != .ready {
+            if availability != .checking, availability != .ready {
                 Section {
-                    SharingAvailabilityNotice(availability: model.availability)
+                    SharingAvailabilityNotice(availability: availability)
                     availabilityAction
                 }
                 .listRowBackground(Color.clear)
@@ -64,10 +73,12 @@ struct SharedVisitPublicationView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .listRowBackground(ColorTokens.recordSurface)
             if model.published {
                 Label("Published", systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(ColorTokens.success)
                     .accessibilityIdentifier("summary-publish-success")
+                    .listRowBackground(ColorTokens.recordSurface)
             }
             if model.availability == .ready, model.replacesEarlierVersion, !model.published {
                 StatusNotice(title: Text("Replacing a shared summary"),
@@ -79,52 +90,63 @@ struct SharedVisitPublicationView: View {
                              message: Text(verbatim: message), tone: .warning)
                     .listRowBackground(Color.clear)
             }
-            if model.busy, model.availability == .ready { ProgressView("Publishing…") }
+
         }
         .listStyle(.insetGrouped)
+        .listRowSeparatorTint(ColorTokens.border)
         .farrierFlowScrollBackground()
     }
 
     @ViewBuilder private var availabilityAction: some View {
-        switch model.availability {
+        switch availability {
         case .setupRequired, .backupAttention:
-            NavigationLink {
-                BackupSyncView()
-            } label: {
-                Label(model.availability == .setupRequired ? "Set Up Backup & Sync" : "Open Backup & Sync", systemImage: "icloud")
+            Button { recoveryRoute = .backupSync } label: {
+                availabilityActionLabel(Text(availability == .setupRequired ? "Set Up Backup & Sync" : "Open Backup & Sync"))
             }
-            .navigationLinkIndicatorVisibility(.visible)
+            .farrierFlowStandardPrimaryAction()
+            .accessibilityIdentifier("summary-open-backup-sync")
         case .clientDisconnected, .invitationPending, .horsesNotShared, .connectionNeedsReview:
             if case .client(let clientID) = request.selection.recipient {
-                NavigationLink {
-                    ClientSharingView(clientID: clientID)
-                } label: {
-                    Label("Open Client Sharing", systemImage: "person.crop.circle.badge.checkmark")
+                Button { recoveryRoute = .clientSharing(clientID) } label: {
+                    availabilityActionLabel(Text("Open Client Sharing"))
                 }
-                .navigationLinkIndicatorVisibility(.visible)
+                .farrierFlowStandardPrimaryAction()
                 .accessibilityIdentifier("summary-open-client-sharing")
             }
         case .retry:
-            Button("Try Again") { checkRevision += 1 }
+            Button { checkRevision += 1 } label: { availabilityActionLabel(Text("Try Again")) }
+                .farrierFlowStandardPrimaryAction()
                 .accessibilityIdentifier("summary-sharing-retry")
         case .reviewChoices:
-            Button("Back to Preview") { dismiss() }
+            Button { dismiss() } label: { availabilityActionLabel(Text("Back to Preview")) }
+                .farrierFlowStandardPrimaryAction()
         case .checking, .syncing, .backupUnavailable, .serviceUnavailable, .ready:
             EmptyView()
         }
     }
 
+    private func availabilityActionLabel(_ title: Text) -> some View {
+        title
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
+    }
+
     @ViewBuilder private var reviewActions: some View {
-        if !model.published, !model.busy, model.availability == .ready {
+        if !model.published, availability == .ready {
             VStack(spacing: 6) {
                 if model.needsReview {
                     Button("Back to Preview") { dismiss() }
                 } else {
                     Button { attempt += 1 } label: {
-                        Text(attempt > 0 ? "Retry" : "Publish")
-                            .frame(maxWidth: .infinity, minHeight: 32)
+                        HStack {
+                            if model.isPublishing { ProgressView().tint(.white) }
+                            Text(model.isPublishing ? "Publishing…" : attempt > 0 ? "Retry" : "Publish")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .controlSize(.regular)
+                    .disabled(model.busy)
                     .accessibilityIdentifier("summary-publish-confirm")
                 }
             }

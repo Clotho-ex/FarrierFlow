@@ -13,6 +13,7 @@ struct SharedHorseDetailView: View {
                     if appointments.isEmpty { Text("Nothing scheduled.").foregroundStyle(ColorTokens.textSecondary) }
                     ForEach(appointments) { SharedAppointmentRow(appointment: $0) }
                 }
+                .listRowBackground(ColorTokens.recordSurface)
                 Section("Shared History") {
                     if let history = model.histories[horse.id] {
                         if history.summaries.isEmpty { Text("Your farrier hasn’t published a visit summary yet.").foregroundStyle(ColorTokens.textSecondary) }
@@ -36,9 +37,14 @@ struct SharedHorseDetailView: View {
                         }
                     } else { Button("Load History") { Task { await model.loadHistory(horse) } } }
                 }
-                if let message = model.message { Text(message).foregroundStyle(ColorTokens.textSecondary) }
+                .listRowBackground(ColorTokens.recordSurface)
+                if let message = model.message {
+                    Text(message).foregroundStyle(ColorTokens.textSecondary)
+                        .listRowBackground(ColorTokens.recordSurface)
+                }
             } else { ContentUnavailableView("Sharing Ended", systemImage: "lock", description: Text("This horse is no longer shared with your account.")) }
         }
+        .listRowSeparatorTint(ColorTokens.border)
         .farrierFlowScrollBackground().navigationTitle(horse?.name ?? String(localized: "Horse")).navigationBarTitleDisplayMode(.inline)
         .task(id: model.refreshID) { if let horse { await model.loadHistory(horse) } }
         .farrierFlowRefreshable { await model.refresh() }
@@ -102,12 +108,15 @@ struct SharedVisitDetailView: View {
                         .textCase(nil)
                         .padding(.bottom, 3)
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
             } else {
                 ContentUnavailableView("Unavailable", systemImage: "lock", description: Text("Refresh the horse’s history to check sharing access."))
             }
         }
         .listStyle(.insetGrouped)
+        .listRowSeparatorTint(ColorTokens.border)
+        .farrierFlowScrollBackground()
         .navigationTitle("Visit Summary").navigationBarTitleDisplayMode(.inline)
         .task(id: model.refreshID) { await model.loadSummary(identity) }
         .farrierFlowRefreshable { await model.loadSummary(identity, force: true) }

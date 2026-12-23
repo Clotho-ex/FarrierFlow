@@ -3,96 +3,22 @@ import SwiftUI
 import UIKit
 
 struct ClientCompanionView: View {
+    private enum TabSelection: Hashable { case appointments, horses, account }
+
     @Environment(\.clientCompanion) private var companion
     @Environment(\.scenePhase) private var phase
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.appClock) private var appClock
+    @State private var selectedTab = TabSelection.horses
     @State private var joins = false
-    @State private var path: [ClientCompanionRoute] = []
+    @State private var horsePath: [ClientCompanionRoute] = []
+    @State private var accountPath: [ClientAccountRoute] = []
+
     var body: some View {
-        Group {
+        // The authorization sheet can temporarily deactivate the scene.
+        // Keep the Horses navigation stack mounted while credentials change.
+        ZStack {
             if let model = companion {
-                if model.active {
-                    NavigationStack(path: $path) {
-                        List {
-                            if model.isConnected, !model.feed.appointments.isEmpty {
-                                upcomingSection(model)
-                            } else {
-                                libraryTitle
-                                    .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
-                            }
-                            if model.isConnected {
-                                if model.feed.horses.isEmpty {
-                                    if model.hasLoadedFeed {
-                                        RecordEmptyStateRow("No Shared Records Yet", description: Text("Ask your farrier for an invitation.")) {
-                                            Button { joins = true } label: {
-                                                Label("Join Farrier", systemImage: "person.badge.plus")
-                                                    .farrierFlowStandardPrimaryActionLabel()
-                                            }
-                                            .farrierFlowStandardPrimaryAction()
-                                            .accessibilityIdentifier("client-join")
-                                        }
-                                    } else if model.message == nil {
-                                        ProgressView("Loading Shared Records…")
-                                    }
-                                } else {
-                                    Section {
-                                        ForEach(model.feed.horses) { horse in
-                                            NavigationLink(value: ClientCompanionRoute.horse(.init(connectionID: horse.connectionID, horseID: horse.horseID))) {
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    Text(horse.name).font(Typography.recordTitle)
-                                                    if let farrier = model.feed.connections.first(where: { $0.id == horse.connectionID }) {
-                                                        Text(farrier.businessName)
-                                                            .font(Typography.recordMetadata).foregroundStyle(ColorTokens.textSecondary)
-                                                    }
-                                                }
-                                                .fixedSize(horizontal: false, vertical: true)
-                                            }
-                                            .navigationLinkIndicatorVisibility(.visible)
-                                            .accessibilityIdentifier("client-horse-\(horse.name)")
-                                        }
-                                    }
-                                }
-                            } else if model.deletion?.isFenced == true {
-                                Section {
-                                    Text("An account deletion request needs your attention. Open Account to continue or cancel.")
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            } else { signInSection(model) }
-                            if let message = model.message {
-                                Section {
-                                    Text(message).foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
-                                    Button("Retry") { Task { await model.foreground() } }
-                                }
-                            }
-                        }
-                        .listStyle(.insetGrouped)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                NavigationLink { ClientAccountView(model: model) } label: {
-                                    Label("Account", systemImage: "person.crop.circle")
-                                }
-                                .farrierFlowToolbarAction()
-                                .accessibilityIdentifier("client-account")
-                            }
-                            if model.isConnected, !model.feed.horses.isEmpty {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("Join Farrier", systemImage: "person.badge.plus") { joins = true }.labelStyle(.iconOnly)
-                                }
-                            }
-                        }
-                        .navigationDestination(for: ClientCompanionRoute.self) { [model] route in
-                            switch route {
-                            case .horse(let identity): SharedHorseDetailView(model: model, identity: identity)
-                            case .visit(let identity): SharedVisitDetailView(model: model, identity: identity)
-                            case .photo(let identity): SharedPhotoDetailView(model: model, identity: identity)
-                            }
-                        }
-                        .farrierFlowRefreshable { await model.refresh() }
-                        .sheet(isPresented: $joins) { ClientJoinView(model: model) }
-                    }
-                } else { ProgressView("Loading Shared Records…").frame(maxWidth: .infinity, maxHeight: .infinity) }
+                ownerTabs(model)
             } else {
                 NavigationStack {
                     ContentUnavailableView("Client Sharing Unavailable", systemImage: "icloud.slash",
@@ -101,7 +27,17 @@ struct ClientCompanionView: View {
                 }
             }
         }
-        .onChange(of: companion?.navigationResetID) { _, _ in path = []; joins = false }
+        .onChange(of: companion?.navigationResetID) { _, _ in
+            horsePath = []
+            joins = false
+            // Preparing deletion fences the shared records before Apple authorization.
+            // Keep the account's authorization screen mounted until the request is sent.
+            let deletionState = companion?.deletion?.state
+            if companion?.active != true || accountPath.last != .deletion ||
+                (deletionState != .awaitingApple && deletionState != .submitting) {
+                accountPath = []
+            }
+        }
         .privacySensitive()
         .overlay {
             if phase != .active { ColorTokens.background.ignoresSafeArea() }
@@ -134,37 +70,184 @@ struct ClientCompanionView: View {
         }
     }
 
-    private func upcomingSection(_ model: ClientCompanionModel) -> some View {
-        Section {
-            ForEach(model.feed.appointments) { appointment in
-                let names = model.feed.horses.filter {
-                    $0.connectionID == appointment.connectionID && appointment.horseIDs.contains($0.horseID)
-                }.map(\.name)
-                SharedAppointmentRow(appointment: appointment, names: names)
+    private func ownerTabs(_ model: ClientCompanionModel) -> some View {
+        TabView(selection: $selectedTab) {
+            Tab("Appointments", systemImage: "calendar", value: .appointments) {
+                NavigationStack { appointments(model) }
             }
-        } header: {
-            VStack(alignment: .leading, spacing: 14) {
-                libraryTitle
-                Text(model.feed.appointments.count == 1 ? "Next Appointment" : "Upcoming")
-                    .recordSectionHeading()
+            Tab("Horses", systemImage: "figure.equestrian.sports", value: .horses) {
+                NavigationStack(path: $horsePath) { horses(model) }
             }
-            .textCase(nil)
+            Tab("Account", systemImage: "person.crop.circle", value: .account) {
+                NavigationStack(path: $accountPath) {
+                    ClientAccountView(model: model, joinFarrier: { joins = true }, openHorses: { selectedTab = .horses })
+                }
+            }
+        }
+        .sheet(isPresented: $joins) { ClientJoinView(model: model) }
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .appointments { Task { await model.refresh() } }
         }
     }
 
-    private var libraryTitle: some View {
-        Text("My Horses")
-            .font(.title2.bold())
-            .foregroundStyle(Color(uiColor: .label))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("client-library-title")
+    private func appointments(_ model: ClientCompanionModel) -> some View {
+        List {
+            if model.deletion?.isFenced == true {
+                accountAttention
+            } else if !model.active || model.isSigningIn {
+                loadingRecords
+            } else if model.isConnected {
+                if model.hasLoadedFeed {
+                    upcomingSection(model.feed)
+                } else if model.message == nil {
+                    loadingRecords
+                }
+            } else {
+                RecordEmptyStateRow("Sign In to See Appointments", description: Text("See the upcoming appointments your farrier shares with you.")) {
+                    Button("Open Horses") { selectedTab = .horses }
+                        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                }
+            }
+            recoverySection(model)
+        }
+        .listStyle(.insetGrouped)
+        .listRowSeparatorTint(ColorTokens.border)
+        .farrierFlowScrollBackground()
+        .navigationTitle("Appointments")
+        .navigationBarTitleDisplayMode(.inline)
+        .farrierFlowRefreshable { await model.refresh() }
+    }
+
+    @ViewBuilder
+    private func upcomingSection(_ feed: SharedClientFeed) -> some View {
+        let now = appClock.now()
+        let upcoming = feed.appointments.filter { $0.date >= now }.sorted {
+            $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date
+        }
+        if upcoming.isEmpty {
+            RecordEmptyStateRow("No Upcoming Appointments", description: Text("Appointments your farrier shares will appear here.")) { EmptyView() }
+        } else {
+            let horsesByConnection = Dictionary(grouping: feed.horses, by: \.connectionID)
+            let namesByConnection = Dictionary(uniqueKeysWithValues: feed.connections.map { ($0.id, $0.businessName) })
+            RecordSection(Text("Upcoming")) {
+                ForEach(upcoming) { appointment in
+                    let assigned = Set(appointment.horseIDs)
+                    let names = (horsesByConnection[appointment.connectionID] ?? [])
+                        .filter { assigned.contains($0.horseID) }.map(\.name)
+                    SharedAppointmentRow(appointment: appointment, names: names, businessName: namesByConnection[appointment.connectionID])
+                }
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+        }
+    }
+
+    private func horses(_ model: ClientCompanionModel) -> some View {
+        List {
+            if model.deletion?.isFenced == true {
+                accountAttention
+            } else if !model.active, !model.isSigningIn {
+                loadingRecords
+            } else if model.isConnected, !model.isSigningIn {
+                if !model.feed.horses.isEmpty {
+                    horseRows(model.feed)
+                } else if model.hasLoadedFeed {
+                    RecordEmptyStateRow("No Shared Records Yet", description: Text("Ask your farrier for an invitation.")) {
+                        Button { joins = true } label: {
+                            Label("Join Farrier", systemImage: "person.badge.plus")
+                                .farrierFlowStandardPrimaryActionLabel()
+                        }
+                        .farrierFlowStandardPrimaryAction()
+                        .accessibilityIdentifier("client-join")
+                    }
+                } else if model.message == nil {
+                    loadingRecords
+                }
+            } else {
+                signInSection(model)
+            }
+            recoverySection(model)
+        }
+        .listStyle(.insetGrouped)
+        .listRowSeparatorTint(ColorTokens.border)
+        .farrierFlowScrollBackground()
+        .navigationTitle("My Horses")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if model.isConnected, !model.isSigningIn, !model.feed.horses.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Join Farrier", systemImage: "person.badge.plus") { joins = true }
+                        .farrierFlowToolbarAction()
+                }
+            }
+        }
+        .navigationDestination(for: ClientCompanionRoute.self) { route in
+            switch route {
+            case .horse(let identity): SharedHorseDetailView(model: model, identity: identity)
+            case .visit(let identity): SharedVisitDetailView(model: model, identity: identity)
+            case .photo(let identity): SharedPhotoDetailView(model: model, identity: identity)
+            }
+        }
+        .farrierFlowRefreshable { await model.refresh() }
+    }
+
+    private func horseRows(_ feed: SharedClientFeed) -> some View {
+        let farriers = Dictionary(uniqueKeysWithValues: feed.connections.map { ($0.id, $0.businessName) })
+        return Section {
+            ForEach(feed.horses) { horse in
+                NavigationLink(value: ClientCompanionRoute.horse(.init(connectionID: horse.connectionID, horseID: horse.horseID))) {
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        Text(horse.name).font(Typography.recordTitle)
+                        if let business = farriers[horse.connectionID] {
+                            Text(verbatim: business)
+                                .font(Typography.recordMetadata)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .navigationLinkIndicatorVisibility(.visible)
+                .accessibilityIdentifier("client-horse-\(horse.name)")
+            }
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    private var loadingRecords: some View {
+        ProgressView("Loading Shared Records…")
+            .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    private var accountAttention: some View {
+        Section {
+            Text("An account deletion request needs your attention.")
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Account") { selectedTab = .account }
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    @ViewBuilder
+    private func recoverySection(_ model: ClientCompanionModel) -> some View {
+        if let message = model.message {
+            Section {
+                Text(message)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Retry") { Task { await model.foreground() } }
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+        }
     }
 
     private func signInSection(_ model: ClientCompanionModel) -> some View {
         Section {
             Text("Use your farrier’s invitation to see shared records.")
                 .foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
-            SignInWithAppleButton(.signIn) { request in model.prepareAppleSignIn()?.configure(request) } onCompletion: { result in
+            FarrierFlowAppleSignInAction(isBusy: model.isSigningIn,
+                isEnabled: model.ready && model.session?.isBusy == false && model.deletion?.isFenced != true,
+                signInID: "client-sign-in", progressID: "client-signing-in") { request in
+                    model.prepareAppleSignIn()?.configure(request)
+                } onCompletion: { result in
                 switch result {
                 case .success(let authorization):
                     if let credential = authorization.credential as? ASAuthorizationAppleIDCredential, let token = credential.identityToken {
@@ -175,10 +258,8 @@ struct ClientCompanionView: View {
                     else { model.signInFailed() }
                 }
             }
-            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-            .frame(height: 50).disabled(!model.ready || model.session?.isBusy == true || model.deletion?.isFenced == true)
-            .accessibilityIdentifier("client-sign-in")
         }
+        .listRowBackground(ColorTokens.recordSurface)
     }
 }
 
@@ -200,7 +281,11 @@ struct ClientJoinView: View {
                         if let value = values.first, value.utf8.count <= 128 { code = value.trimmingCharacters(in: .whitespacesAndNewlines) }
                     }
                 } footer: { Text("The code from your farrier expires after seven days.") }
-                if let message = model.message { Text(message).fixedSize(horizontal: false, vertical: true) }
+                .listRowBackground(ColorTokens.surface)
+                if let message = model.message {
+                    Text(message).fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(ColorTokens.surface)
+                }
             }.farrierFlowScrollBackground().navigationTitle("Invitation").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { code = ""; dismiss() } }
@@ -215,20 +300,42 @@ struct ClientJoinView: View {
 }
 
 struct SharedAppointmentRow: View {
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var timeZone
+    @Environment(\.appClock) private var appClock
     let appointment: SharedAppointment
     var names: [String] = []
+    var businessName: String?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(appointment.date, format: Date.FormatStyle(date: .abbreviated, time: .shortened,
-                timeZone: appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
-                .font(.headline)
-            let horseNames = names.formatted(.list(type: .and))
-            if !horseNames.isEmpty, let location = appointment.location {
-                Text("\(horseNames) · \(location)")
-                    .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
-            } else if let detail = horseNames.isEmpty ? appointment.location : horseNames {
-                Text(detail).font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            Text(verbatim: dateAndTime)
+                .font(Typography.recordTitle)
+            let horseNames = names.formatted(.list(type: .and).locale(locale))
+            if !horseNames.isEmpty {
+                Text(verbatim: horseNames)
+                    .font(.subheadline)
             }
-        }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+            let detail = [appointment.location, businessName].compactMap { $0 }.joined(separator: " · ")
+            if !detail.isEmpty {
+                Text(verbatim: detail)
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("client-appointment-\(appointment.id)")
+    }
+
+    private var dateAndTime: String {
+        let appointmentZone = appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? timeZone
+        let formatter = RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: appointmentZone)
+        let label = formatter.dateTime(appointment.date)
+        guard appointmentZone != timeZone, let abbreviation = appointmentZone.abbreviation(for: appointment.date) else {
+            return label
+        }
+        return "\(label) \(abbreviation)"
     }
 }

@@ -15,6 +15,7 @@ final class ClientCompanionModel {
     private(set) var photos: [String: Data] = [:]
     private(set) var ready = false
     private(set) var isBusy = false
+    private(set) var isSigningIn = false
     private(set) var isRefreshing = false
     private(set) var hasLoadedFeed = false
     private(set) var refreshID = UUID()
@@ -35,6 +36,7 @@ final class ClientCompanionModel {
     }
     @ObservationIgnored private var photoRequests: [String: PhotoRequest] = [:]
     @ObservationIgnored private var historyRequests = Set<String>()
+    @ObservationIgnored private var refreshRequested = false
     private let preferences: UserDefaults
     var isConnected: Bool { session?.state == .connected && session?.accountID != nil && deletion?.isFenced != true }
     var accountState: CloudAccountSessionState { session?.state ?? .localOnly }
@@ -94,15 +96,15 @@ final class ClientCompanionModel {
     }
     func activate() { active = true }
     func foreground() async {
-        guard active else { return }
+        guard active, !isSigningIn else { return }
         do {
             try ensureConfigured()
             await recoverPeerDeletion?()
             await recoverDeletion()
-            guard deletion?.isFenced != true else { return }
+            guard active, !isSigningIn, deletion?.isFenced != true else { return }
             // Existing accounts remain manageable even if the capability probe is unavailable.
             await session?.restore()
-            guard active else { return }
+            guard active, !isSigningIn else { return }
             await checkAvailability()
             if isConnected { await refresh() }
         } catch { message = String(localized: "Client sharing is unavailable. Try again later.") }
@@ -122,19 +124,32 @@ final class ClientCompanionModel {
         }
     }
     func prepareAppleSignIn() -> AppleSignInChallenge? {
-        guard ready, !isBusy, deletion?.isFenced != true else { return nil }
-        do { let value = try AppleSignInChallenge(); challenge = value; return value }
+        guard ready, !isSigningIn, !isBusy, session?.isBusy == false, deletion?.isFenced != true else { return nil }
+        do {
+            let value = try AppleSignInChallenge()
+            challenge = value
+            isSigningIn = true
+            return value
+        }
         catch { signInFailed(); return nil }
     }
     func completeAppleSignIn(_ token: Data) async {
         guard let challenge else { return }
         self.challenge = nil
+        defer { isSigningIn = false }
+        message = nil
         await session?.signIn(identityToken: token, challenge: challenge)
         if isConnected { await refresh() }
         else { signInFailed() }
     }
-    func signInFailed() { challenge = nil; message = String(localized: "Couldn’t sign in. Try again.") }
-    func cancelAppleSignIn() { challenge = nil }
+    func signInFailed() {
+        cancelAppleSignIn()
+        message = String(localized: "Couldn’t sign in. Try again.")
+    }
+    func cancelAppleSignIn() {
+        challenge = nil
+        isSigningIn = false
+    }
     func suspend() { active = false; clear() }
     func clear() {
         epoch = UUID()
@@ -147,15 +162,29 @@ final class ClientCompanionModel {
         photoRequests = [:]
         navigationResetID = UUID()
         historyRequests = []
+        refreshRequested = false
+        isRefreshing = false
         refreshID = UUID()
     }
     func refresh() async {
-        guard active, isConnected, !isRefreshing, historyRequests.isEmpty, let transport else { return }
-        let generation = epoch, account = session?.accountID
+        guard active, isConnected, !Task.isCancelled, let transport else { return }
+        if isRefreshing || !historyRequests.isEmpty {
+            refreshRequested = true
+            return
+        }
+        let generation = epoch
+        isRefreshing = true
+        defer { if epoch == generation { isRefreshing = false } }
+        repeat {
+            refreshRequested = false
+            await refreshFeed(using: transport, generation: generation)
+        } while refreshRequested && epoch == generation && active && isConnected && !Task.isCancelled
+    }
+
+    private func refreshFeed(using transport: any ClientSharingTransport, generation: UUID) async {
+        let account = session?.accountID
         let previousHistories = histories, previousSummaries = openSummaries
         let previousPhotos = photoManifests(feed: feed, histories: histories, summaries: openSummaries)
-        isRefreshing = true
-        defer { isRefreshing = false }
         do {
             let result = try await transport.feed()
             try result.validate()
@@ -242,7 +271,17 @@ final class ClientCompanionModel {
         if more, old?.hasMore != true { return }
         let generation = epoch, refresh = refreshID
         historyRequests.insert(horse.id)
-        defer { if epoch == generation, refreshID == refresh { historyRequests.remove(horse.id) } }
+        defer {
+            if epoch == generation, refreshID == refresh {
+                historyRequests.remove(horse.id)
+                if refreshRequested, historyRequests.isEmpty {
+                    Task {
+                        guard epoch == generation, refreshRequested else { return }
+                        await self.refresh()
+                    }
+                }
+            }
+        }
         do {
             let page = try await transport.history(horse, before: old?.nextBefore, visit: old?.nextBeforeVisitID)
             try Task.checkCancellation()
@@ -259,7 +298,7 @@ final class ClientCompanionModel {
             histories[horse.id] = SharedHistoryPage(summaries: combined, hasMore: page.hasMore,
                 nextBefore: page.nextBefore, nextBeforeVisitID: page.nextBeforeVisitID)
         } catch {
-            guard epoch == generation, refreshID == refresh else { return }
+            guard epoch == generation, refreshID == refresh, !Task.isCancelled else { return }
             message = String(localized: "Couldn’t load shared history. Try again.")
         }
     }
@@ -338,7 +377,7 @@ final class ClientCompanionModel {
         await deletion?.resume()
         _ = await completeDeletionSessionCleanup()
     }
-    func signOut() async { challenge = nil; clear(); await session?.signOut() }
+    func signOut() async { cancelAppleSignIn(); clear(); await session?.signOut() }
     func observeAuthentication() async {
         guard let client else { return }
         for await (event, value) in client.auth.authStateChanges {

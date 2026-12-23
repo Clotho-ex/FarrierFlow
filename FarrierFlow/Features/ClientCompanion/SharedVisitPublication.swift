@@ -83,6 +83,11 @@ nonisolated struct SharedPhotoDerivative: Sendable {
     }
 }
 
+struct SharingCheck: Equatable {
+    let scope: BackupSyncModel.SharingScope?
+    let revision: Int
+}
+
 @MainActor @Observable
 final class SharedVisitPublicationModel {
     enum Availability: Equatable {
@@ -104,17 +109,13 @@ final class SharedVisitPublicationModel {
     @ObservationIgnored private var operationID = UUID()
     @ObservationIgnored private var reviewedVersion: Int64?
     @ObservationIgnored private var loadID = UUID()
-    @ObservationIgnored private var isPublishing = false
+    private(set) var isPublishing = false
 
     func load(_ request: VisitSummaryRequest, in container: ModelContainer, backup: BackupSyncModel?) async {
         guard !isPublishing, !published, !needsReview, input == nil else { return }
         let generation = UUID()
         loadID = generation
         busy = true
-        availability = .checking
-        destination = nil
-        reviewedVersion = nil
-        message = nil
         clientName = request.source.clients.first { request.selection.recipient == .client($0.id) }?.name ?? ""
         defer { if loadID == generation { busy = false } }
         do {
@@ -123,7 +124,7 @@ final class SharedVisitPublicationModel {
                   let client = try context.existingModel(Client.self, for: id) else { throw ClientSharingError.changed }
             clientName = client.name
             guard let backup else { throw ClientSharingError.syncRequired }
-            let access = try backup.sharingAccess()
+            let access = try backup.sharingAccess(requireProtected: false)
             guard let syncID = client.syncID else { throw ClientSharingError.syncRequired }
             guard try await access.transport.capabilities().isSupported else { throw ClientSharingError.unavailable }
             try Task.checkCancellation()
@@ -131,9 +132,12 @@ final class SharedVisitPublicationModel {
             let connections = try await access.transport.connections(workspace: access.journal.workspaceID, client: syncID)
             try Task.checkCancellation()
             guard loadID == generation else { return }
+            let current = try backup.sharingAccess(requireProtected: false)
+            guard current.journal.workspaceID == access.journal.workspaceID,
+                  current.journal.accountID == access.journal.accountID else { throw ClientSharingError.syncRequired }
             let connected = connections.filter { $0.status == "connected" }
             guard !connected.isEmpty else {
-                availability = connections.contains { $0.status == "pending" } ? .invitationPending : .clientDisconnected
+                resolve(connections.contains { $0.status == "pending" } ? .invitationPending : .clientDisconnected)
                 return
             }
             let selected = try request.selectedHorses().map { choice -> UUID in
@@ -146,7 +150,7 @@ final class SharedVisitPublicationModel {
             let selectedIDs = Set(selected)
             let matches = connected.filter { selectedIDs.isSubset(of: Set($0.horseIDs)) }
             guard matches.count == 1 else {
-                availability = matches.isEmpty ? .horsesNotShared : .connectionNeedsReview
+                resolve(matches.isEmpty ? .horsesNotShared : .connectionNeedsReview)
                 return
             }
             guard let matched = matches.first,
@@ -157,16 +161,27 @@ final class SharedVisitPublicationModel {
             let state = try await access.transport.publicationState(connection: matched.id, visit: visitID)
             try Task.checkCancellation()
             guard loadID == generation else { return }
-            let current = try backup.sharingAccess()
-            guard current.journal.workspaceID == access.journal.workspaceID,
-                  current.journal.accountID == access.journal.accountID else { throw ClientSharingError.syncRequired }
-            reviewedVersion = state.version
-            destination = matched
-            availability = .ready
+            let latest = try backup.sharingAccess(requireProtected: false)
+            guard latest.journal.workspaceID == access.journal.workspaceID,
+                  latest.journal.accountID == access.journal.accountID else { throw ClientSharingError.syncRequired }
+            resolve(.ready, destination: matched, version: state.version)
         } catch {
             guard loadID == generation, !Task.isCancelled, !(error is CancellationError) else { return }
-            availability = Self.availability(for: error, backup: backup)
+            resolve(Self.availability(for: error, backup: backup))
         }
+    }
+
+    private func resolve(_ result: Availability, destination: FarrierClientConnection? = nil, version: Int64? = nil) {
+        availability = result
+        self.destination = destination
+        reviewedVersion = version
+        message = nil
+    }
+
+    func visibleAvailability(backup: BackupSyncModel?) -> Availability {
+        guard availability == .ready, !published, !isPublishing, !needsReview,
+              backup?.canCreateSharedRecords != true else { return availability }
+        return Self.availability(for: ClientSharingError.syncRequired, backup: backup)
     }
 
     private static func availability(for error: Error, backup: BackupSyncModel?) -> Availability {
@@ -179,7 +194,8 @@ final class SharedVisitPublicationModel {
                 return .backupAttention
             case .connected: break
             }
-            if let state = backup.runtime?.state, [.pending, .syncingRecords, .syncingPhotos].contains(state) {
+            if (backup.protectionStatus?.conflictCount ?? 0) == 0, backup.sharingScope.isFenced == false,
+               let state = backup.runtime?.state, [.pending, .syncingRecords, .syncingPhotos, .upToDate].contains(state) {
                 return .syncing
             }
             return .backupAttention

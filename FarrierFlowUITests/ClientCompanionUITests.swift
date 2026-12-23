@@ -18,14 +18,10 @@ final class ClientCompanionUITests: XCTestCase {
     @MainActor func testHorseLibraryHistoryPhotoAndModeSwitch() {
         let app = launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.staticTexts["client-library-title"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["client-horse-Milo"].waitForExistence(timeout: 10))
-        let upcoming = app.staticTexts["Next Appointment"]
-        XCTAssertTrue(upcoming.exists)
-        XCTAssertFalse(app.staticTexts["client-updated"].exists)
-        XCTAssertFalse(app.staticTexts["Horses"].exists)
+        XCTAssertFalse(app.staticTexts["Upcoming"].exists)
         XCTAssertFalse(app.staticTexts["Last Updated"].exists)
-        XCTAssertLessThan(upcoming.frame.midY, app.buttons["client-horse-Milo"].frame.minY)
         capture("Horse Owner library")
         app.buttons["client-horse-Milo"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
@@ -54,18 +50,72 @@ final class ClientCompanionUITests: XCTestCase {
         capture("Client opens a selected private photo")
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(app.staticTexts["client-library-title"].waitForExistence(timeout: 10), "Private navigation and content clear on background")
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 10), "Private navigation and content clear on background")
+        XCTAssertFalse(app.images["Shared visit photo"].exists)
         XCTAssertTrue(app.buttons["client-horse-Milo"].waitForExistence(timeout: 10))
-        app.buttons["client-account"].tap()
+        app.selectFarrierFlowTab("Account")
         app.buttons["client-app-mode"].tap()
         app.buttons["switch-farrier"].tap()
         XCTAssertTrue(app.tabBars.buttons["Clients"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Clients"].tap()
         XCTAssertTrue(app.staticTexts["Alex Carter"].waitForExistence(timeout: 5), "Switching preserves existing business records")
     }
+
+    @MainActor func testAppointmentsShowAuthorizedHorsesAndKeepTheHorseNavigationPath() {
+        let app = launch()
+        defer { app.terminate() }
+        let horse = app.buttons["client-horse-Milo"]
+        XCTAssertTrue(horse.waitForExistence(timeout: 10))
+        horse.tap()
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+
+        app.selectFarrierFlowTab("Appointments")
+        XCTAssertTrue(app.navigationBars["Appointments"].waitForExistence(timeout: 5))
+        let appointments = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "client-appointment-"
+        ))
+        let appointment = appointments.firstMatch
+        XCTAssertTrue(appointment.waitForExistence(timeout: 5))
+        XCTAssertEqual(appointments.count, 1)
+        XCTAssertTrue(appointment.label.contains("Milo"), appointment.label)
+        XCTAssertTrue(appointment.label.contains("North Field"), appointment.label)
+        XCTAssertTrue(appointment.label.contains("Carter Farrier Care"), appointment.label)
+        XCTAssertFalse(appointment.label.contains("Willow"), appointment.label)
+        capture("Horse Owner Appointments")
+
+        app.selectFarrierFlowTab("Account")
+        XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["client-account-join"].exists)
+        app.selectFarrierFlowTab("Horses")
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+    }
+    @MainActor func testSigningInKeepsLibraryNavigationUsable() {
+        let app = launch("sign-in")
+        defer { app.terminate() }
+        let signIn = app.buttons["client-sign-in"]
+        let signInFrame = signIn.exists ? signIn.frame : nil
+        let progress = app.descendants(matching: .any)["client-signing-in"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        if let signInFrame {
+            XCTAssertEqual(progress.frame.midX, signInFrame.midX, accuracy: 3)
+            XCTAssertEqual(progress.frame.midY, signInFrame.midY, accuracy: 3)
+        }
+        XCTAssertTrue(app.navigationBars["My Horses"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Horses"].isSelected)
+        capture("Horse Owner uses the same inline sign-in progress")
+        let horse = app.buttons["client-horse-Milo"]
+        XCTAssertTrue(horse.waitForExistence(timeout: 10))
+        XCTAssertFalse(progress.exists)
+        horse.tap()
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testJoinValidationFailureAndSuccess() {
         let app = launch("empty")
         defer { app.terminate() }
+        app.selectFarrierFlowTab("Appointments")
+        XCTAssertTrue(app.staticTexts["No Upcoming Appointments"].waitForExistence(timeout: 10))
+        app.selectFarrierFlowTab("Horses")
         let join = app.buttons["client-join"]
         XCTAssertTrue(join.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["No Shared Records Yet"].exists)
@@ -73,7 +123,6 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(join.frame.height, 44)
         XCTAssertLessThan(join.frame.height, 56)
         XCTAssertGreaterThan(join.frame.width, app.frame.width * 0.80)
-        XCTAssertFalse(app.staticTexts["Next Appointment"].exists)
         let joinTarget = join.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         joinTarget.press(forDuration: 0.1)
         let field = app.secureTextFields["client-invitation-code"]
@@ -97,16 +146,19 @@ final class ClientCompanionUITests: XCTestCase {
     @MainActor func testLargestTextLibraryAndAccount() {
         let app = launch(accessibility: true)
         defer { app.terminate() }
-        XCTAssertTrue(app.staticTexts["Next Appointment"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 15))
         capture("Horse Owner library at largest text in Dark mode")
         let horse = app.buttons["client-horse-Milo"]
         reveal(horse, in: app)
         XCTAssertTrue(horse.waitForExistence(timeout: 15))
         XCTAssertGreaterThan(horse.frame.height, 80)
-        app.buttons["client-account"].tap()
+        app.selectFarrierFlowTab("Appointments")
+        XCTAssertTrue(app.staticTexts["Upcoming"].waitForExistence(timeout: 5))
+        capture("Horse Owner appointments at largest text")
+        app.selectFarrierFlowTab("Account")
         XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 5))
         capture("Horse Owner account and connections at largest text")
-        app.navigationBars["Account"].buttons.firstMatch.tap()
+        app.selectFarrierFlowTab("Horses")
         reveal(horse, in: app)
         horse.press(forDuration: 0.1)
         let summary = app.cells.containing(.staticText, identifier: "Trim").firstMatch
@@ -122,26 +174,25 @@ final class ClientCompanionUITests: XCTestCase {
         let horse = app.buttons["client-horse-Milo"]
         XCTAssertTrue(horse.waitForExistence(timeout: 10)); horse.tap()
         XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["client-library-title"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.navigationBars["Milo"].exists)
         XCTAssertFalse(app.staticTexts["Milo was comfortable today. Keep an eye on the left front hoof."].exists)
     }
     @MainActor func testClientDeletionKeepsLocalFarrierRecordsAndConfirmsCompletion() {
         let app = launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.buttons["client-account"].waitForExistence(timeout: 15)); app.buttons["client-account"].tap()
+        app.selectFarrierFlowTab("Account")
         let delete = app.buttons["client-delete-account"]
         reveal(delete, in: app); delete.tap()
         let begin = app.buttons["Delete Cloud Account"].firstMatch
         XCTAssertTrue(begin.waitForExistence(timeout: 5)); begin.tap()
-        let confirm = app.buttons["Continue"].firstMatch
+        let confirm = app.alerts["Delete Cloud Account?"].buttons["Continue"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
         let fallback = app.buttons["Delete Without Apple Confirmation"]
         XCTAssertTrue(fallback.waitForExistence(timeout: 5)); reveal(fallback, in: app); fallback.tap()
-        let finalDelete = app.buttons["Delete Cloud Account"].firstMatch
+        let finalDelete = app.alerts["Delete without Apple confirmation?"].buttons["Delete"]
         XCTAssertTrue(finalDelete.waitForExistence(timeout: 5)); finalDelete.tap()
-        XCTAssertTrue(app.staticTexts["Deletion is queued. You can check its status in Account."].waitForExistence(timeout: 10))
-        app.navigationBars["Delete Cloud Account"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 10))
         let status = app.buttons["Check Deletion Status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5)); status.tap()
         XCTAssertTrue(app.staticTexts["Your cloud account was deleted."].waitForExistence(timeout: 5))
@@ -156,9 +207,13 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.buttons["choose-horse-owner"].exists)
         capture("New install chooses Farrier or Horse Owner")
         app.buttons["choose-horse-owner"].tap()
-        XCTAssertTrue(app.staticTexts["client-library-title"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["client-sign-in"].exists)
         XCTAssertFalse(app.tabBars.buttons["Business"].exists)
+        app.selectFarrierFlowTab("Appointments")
+        XCTAssertTrue(app.staticTexts["Sign In to See Appointments"].waitForExistence(timeout: 5))
+        app.buttons["Open Horses"].tap()
+        XCTAssertTrue(app.navigationBars["My Horses"].waitForExistence(timeout: 5))
         capture("Horse Owner sign-in and unavailable-backend state")
     }
     @MainActor func testFarrierCreatesPrivateInvitationAndCanRevokeIt() {
@@ -172,19 +227,65 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Client Sharing"].waitForExistence(timeout: 5))
         let toggle = app.switches["Milo"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        capture("Farrier chooses horses for a private invitation")
+        let control = toggle.switches.firstMatch
+        if control.exists {
+            control.tap()
+        } else {
+            let tap = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: toggle.frame.maxX - app.frame.minX - 28, dy: toggle.frame.midY - app.frame.minY))
+            tap.tap()
+        }
         let create = app.buttons["sharing-create-invitation"]
+        XCTAssertTrue(create.isEnabled, "Selecting a horse enables the invitation action")
+        XCTAssertEqual(app.staticTexts["client-sharing-status"].label, "Sharing off")
+        XCTAssertFalse(app.staticTexts["Checking Sharing…"].exists)
+        capture("Farrier chooses horses for a private invitation")
         reveal(create, in: app); create.tap()
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
         XCTAssertTrue(app.staticTexts["Invitation Pending"].waitForExistence(timeout: 5))
         let revoke = app.buttons["Revoke Access"]
         reveal(revoke, in: app); revoke.tap()
-        let confirm = app.buttons["Remove Access"].firstMatch
+        let confirm = app.alerts["End sharing?"].buttons["Revoke"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
         XCTAssertTrue(create.waitForExistence(timeout: 5))
     }
+
+    @MainActor func testClientSharingRoutesSyncConflictsToBackupAndSync() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "ClientSharing-\(UUID())"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "app-store-showcase"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_CLOUD_STATE"] = "appointment-conflict"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        app.selectFarrierFlowTab("Clients")
+        let client = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Review Client")).firstMatch
+        XCTAssertTrue(client.waitForExistence(timeout: 10))
+        reveal(client, in: app)
+        client.tap()
+        let sharing = app.buttons["client-sharing-open"]
+        XCTAssertTrue(sharing.waitForExistence(timeout: 5))
+        reveal(sharing, in: app)
+        sharing.tap()
+
+        let recovery = app.buttons["client-sharing-open-backup"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["client-sharing-status"].label, "Backup & Sync needs attention")
+        XCTAssertFalse(app.buttons["client-sharing-retry"].exists)
+        XCTAssertFalse(app.buttons["sharing-create-invitation"].exists)
+        XCTAssertTrue(recovery.isHittable)
+        XCTAssertGreaterThanOrEqual(recovery.frame.height, 44)
+        XCTAssertLessThan(recovery.frame.height, 52)
+        XCTAssertGreaterThanOrEqual(recovery.frame.width, app.frame.width - 84)
+        capture("Client Sharing recovery for a backup conflict")
+        recovery.tap()
+        XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["backup-sync-review"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testFarrierPublishesReviewedSummaryToConnectedClient() {
         let app = launch("farrier")
         defer { app.terminate() }
@@ -259,8 +360,7 @@ final class ClientCompanionUITests: XCTestCase {
         completed.press(forDuration: 0.1)
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
-        let row = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS[c] %@",
-                                                   "appointment-row-North Field", "Completed")).firstMatch
+        let row = app.buttons["appointment-row-North Field"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5)); row.press(forDuration: 0.1)
         let visit = app.buttons["visit-view-action"]
         XCTAssertTrue(visit.waitForExistence(timeout: 5)); visit.press(forDuration: 0.1)

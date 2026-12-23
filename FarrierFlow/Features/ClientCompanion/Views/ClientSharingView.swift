@@ -8,30 +8,30 @@ struct ClientSharingView: View {
     let clientID: PersistentIdentifier
     @State private var model = ClientSharingModel()
     @State private var revokes = false
+    @State private var showsBackupSync = false
     @State private var removing: SharedPublicationListing?
     var body: some View {
         @Bindable var model = model
         Form {
-            Section {
-                if !model.clientName.isEmpty { Text(model.clientName).font(.headline) }
-                Text(model.statusTitle)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .accessibilityIdentifier("client-sharing-status")
-            }
+            sharingStatus
             if let current = model.current {
                 Section {
-                    Label(current.status == "connected" ? "Connected" : "Invitation Pending", systemImage: current.status == "connected" ? "checkmark.shield" : "envelope")
                     ForEach(model.horses.filter { current.horseIDs.contains($0.id) }) { Text($0.name) }
                     if let expires = current.expiresAt, current.status == "pending" {
                         RecordDetailField("Expires") {
                             Text(Date(timeIntervalSince1970: expires), format: .dateTime.month(.abbreviated).day().year())
                         }
                     }
-                    Button("Revoke Access", role: .destructive) { revokes = true }
-                        .disabled(model.busy).confirmationDialog("End sharing?", isPresented: $revokes) {
-                            Button("Remove Access", role: .destructive) { Task { await model.revoke(backup: backup) } }
-                        } message: { Text("The invitation and shared records will no longer open. Your business records stay here.") }
+                    Button(model.operation == .revoking ? "Revoking Access…" : "Revoke Access", role: .destructive) { revokes = true }
+                        .disabled(model.busy)
+                        .actionConfirmation(
+                            "End sharing?", isPresented: $revokes, actionTitle: "Revoke", role: .destructive,
+                            message: Text("The invitation and shared records will no longer open.")
+                        ) {
+                            Task { await model.revoke(backup: backup) }
+                        }
                 }
+                .listRowBackground(ColorTokens.recordSurface)
             } else if model.available {
                 Section {
                     ForEach(model.horses) { horse in
@@ -39,53 +39,133 @@ struct ClientSharingView: View {
                             if $0 { model.selection.insert(horse.id) } else { model.selection.remove(horse.id) }
                         }))
                     }
-                    Button("Create Private Invitation", systemImage: "person.badge.plus") { Task { await model.invite(backup: backup) } }
-                        .disabled(model.selection.isEmpty || model.busy).accessibilityIdentifier("sharing-create-invitation")
                 } header: { Text("Horses to Share") } footer: { Text("The code works once and expires after seven days.") }
+                .listRowBackground(ColorTokens.recordSurface)
             }
             if !model.publications.isEmpty {
-                Section("Published Summaries") {
-                    ForEach(model.publications) { publication in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Date(timeIntervalSince1970: publication.startedAt), format: .dateTime.day().month().year())
-                                .font(Typography.recordTitle)
-                            Text(publication.horseNames.joined(separator: ", "))
-                                .font(Typography.recordMetadata)
-                                .foregroundStyle(ColorTokens.textSecondary)
-                            Button("Remove Summary", role: .destructive) { removing = publication }
-                                .confirmationDialog("Remove this shared summary?", isPresented: Binding(get: { removing?.id == publication.id }, set: { if !$0 { removing = nil } })) {
-                                    Button("Remove Summary", role: .destructive) { Task { await model.unpublish(publication, backup: backup) }; removing = nil }
-                                }
-                        }.fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                publishedSummaries
             }
-            if let message = model.message {
-                Section {
-                    Text(message).fixedSize(horizontal: false, vertical: true)
-                    if model.readiness == .retry {
-                        Button("Try Again") { Task { await reload() } }.disabled(model.busy)
-                    }
-                    if model.readiness != .backupUnavailable {
-                        NavigationLink { BackupSyncView() } label: {
-                            Label(model.readiness == .setupRequired ? "Set Up Backup & Sync" : "Backup & Sync", systemImage: "icloud")
-                        }
-                        .navigationLinkIndicatorVisibility(.visible)
-                    }
-                }
+        }
+        .listRowSeparatorTint(ColorTokens.border)
+        .farrierFlowScrollBackground()
+        .navigationTitle("Client Sharing")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsBackupSync) { BackupSyncView() }
+        .alert(
+            "Remove this shared summary?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { publication in
+            Button("Remove", role: .destructive) {
+                Task { await model.unpublish(publication, backup: backup) }
             }
-            if model.busy { ProgressView("Checking Sharing…") }
-        }.farrierFlowScrollBackground().navigationTitle("Client Sharing").navigationBarTitleDisplayMode(.inline)
-        .task { await reload() }.farrierFlowRefreshable { await reload() }
-        .onChange(of: backup?.accountState) { _, _ in Task { await reload() } }
-        .onChange(of: backup?.runtime?.state) { _, _ in Task { await reload() } }
-        .onChange(of: backup?.runtime?.recordsVersion) { _, _ in Task { await reload() } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .task(id: backup?.sharingScope) { await reload() }
+        .onChange(of: backup?.runtime?.recordsVersion) { _, _ in
+            model.updateHorseChoices(clientID, in: context.container)
+        }
+        .farrierFlowRefreshable { await reload() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.available, model.current == nil { invitationAction }
+        }
         .sheet(item: $model.invitation, onDismiss: { Task { await reload() } }) { invitation in
             ClientInvitationShareSheet(invitation: invitation)
         }
         .onDisappear { model.stop() }
     }
+
+    private var invitationAction: some View {
+        VStack(spacing: SpacingTokens.compact) {
+            Button { Task { await model.invite(backup: backup) } } label: {
+                primaryLabel(Text(model.operation == .inviting ? "Creating Invitation…" : "Create Private Invitation"))
+            }
+            .farrierFlowStandardPrimaryAction()
+            .disabled(model.selection.isEmpty || model.busy || backup?.canCreateSharedRecords != true)
+            .accessibilityIdentifier("sharing-create-invitation")
+            if backup?.canCreateSharedRecords != true {
+                Text("Invitations are available when Backup & Sync is up to date.")
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .multilineTextAlignment(.center)
+                Button("Open Backup & Sync") { showsBackupSync = true }
+                    .farrierFlowBorderedAction()
+            }
+        }
+        .padding(.horizontal, SpacingTokens.standard)
+        .padding(.vertical, SpacingTokens.compact)
+        .background(ColorTokens.background)
+    }
+
+    private var sharingStatus: some View {
+        Section {
+            VStack(alignment: .leading, spacing: SpacingTokens.related) {
+                if !model.clientName.isEmpty {
+                    Text(verbatim: model.clientName)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Text(model.statusTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("client-sharing-status")
+                if let message = model.message {
+                    Text(verbatim: message)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                recoveryAction
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
+    @ViewBuilder
+    private var recoveryAction: some View {
+        switch model.readiness {
+        case .setupRequired, .backupAttention:
+            Button { showsBackupSync = true } label: {
+                primaryLabel(Text(model.readiness == .setupRequired ? "Set Up Backup & Sync" : "Open Backup & Sync"))
+            }
+            .farrierFlowStandardPrimaryAction()
+            .accessibilityIdentifier("client-sharing-open-backup")
+        case .retry:
+            Button { Task { await reload() } } label: { primaryLabel(Text("Try Again")) }
+                .farrierFlowStandardPrimaryAction()
+                .disabled(model.busy)
+                .accessibilityIdentifier("client-sharing-retry")
+        case .checking, .syncing, .backupUnavailable, .serviceUnavailable, .clientUnavailable, .ready:
+            EmptyView()
+        }
+    }
+
+    private func primaryLabel(_ title: Text) -> some View {
+        title
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
+    }
+
+    private var publishedSummaries: some View {
+        Section("Published Summaries") {
+            ForEach(model.publications) { publication in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Date(timeIntervalSince1970: publication.startedAt), format: .dateTime.day().month().year())
+                        .font(Typography.recordTitle)
+                    Text(publication.horseNames.joined(separator: ", "))
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                    Button("Remove Summary", role: .destructive) { removing = publication }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+
     private func reload() async { await model.load(clientID, in: context.container, backup: backup) }
+
 }
 
 private struct ClientInvitationShareSheet: UIViewControllerRepresentable {

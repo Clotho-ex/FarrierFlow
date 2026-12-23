@@ -92,6 +92,35 @@ struct ClientCompanionLifecycleTests {
         await request.value
         #expect(model.feed.horses.isEmpty && !model.active && model.photos.isEmpty)
     }
+    @Test func openingAppointmentsDuringAnotherRefreshQueuesOneFreshFeed() async throws {
+        let name = "ClientRefresh-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let transport = try ClientCompanionFixtureTransport()
+        let model = ClientCompanionModel(preferences: defaults, transport: transport,
+            authentication: ClientCompanionFixtureAuthentication())
+        model.activate()
+        await model.foreground()
+
+        let before = await transport.feedCalls
+        await transport.setFeedDelay(true)
+        let inFlight = Task { await model.refresh() }
+        for _ in 0..<1000 {
+            if await transport.feedDelay != nil { break }
+            await Task.yield()
+        }
+        #expect(await transport.feedDelay != nil)
+        await model.refresh()
+        await model.refresh()
+        #expect(await transport.feedCalls == before + 1)
+        #expect(model.feed.appointments.count == 1)
+
+        await transport.releaseFeed()
+        await inFlight.value
+        #expect(await transport.feedCalls == before + 2)
+        #expect(model.feed.appointments.count == 1)
+    }
+
     @Test func historyAndImagesAreReauthorizedOnRefreshAndClearedOnLock() async throws {
         let name = "ClientMemory-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: name))

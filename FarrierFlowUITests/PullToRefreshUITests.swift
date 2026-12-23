@@ -33,11 +33,23 @@ final class PullToRefreshUITests: XCTestCase {
         XCTAssertTrue(clearDay.exists)
     }
 
-    private func launch(scenario: String, probe: String) -> XCUIApplication {
+    func testHorseOwnerAppointmentsPullsToRefresh() {
+        let app = launch(scenario: "visit-summary", probe: "owner-appointments", ownerFixture: "library")
+        defer { app.terminate() }
+
+        app.selectFarrierFlowTab("Appointments")
+        let upcoming = app.staticTexts["Upcoming"]
+        XCTAssertTrue(upcoming.waitForExistence(timeout: 5))
+        pullToRefresh(app.collectionViews.firstMatch)
+        XCTAssertTrue(upcoming.exists)
+    }
+
+    private func launch(scenario: String, probe: String, ownerFixture: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "PullToRefresh-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_REFRESH_PROBE"] = probe
+        app.launchEnvironment["FARRIERFLOW_CLIENT_FIXTURE"] = ownerFixture
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         return app
