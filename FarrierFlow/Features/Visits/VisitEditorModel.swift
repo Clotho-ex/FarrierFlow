@@ -539,7 +539,15 @@ final class VisitEditorModel {
         guard try VisitSaveUseCase.editorMode(visitID: visitID, in: reading) == mode else {
             throw DraftSaveError.changedSinceEditing
         }
-        let current = try Self.loadDraft(visitID: visitID, in: reading)
+        let current: VisitDraft
+        if mode == .inProgress {
+            current = try VisitSaveUseCase.loadDraftForMutationReconciliation(
+                visitID: visitID,
+                in: reading
+            )
+        } else {
+            current = try Self.loadDraft(visitID: visitID, in: reading)
+        }
         let merged = try DraftSaveRules.merge(original: original, proposed: proposed, current: current)
         context.rollback()
         context = reading

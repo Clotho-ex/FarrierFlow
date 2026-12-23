@@ -29,6 +29,20 @@ enum VisitSaveUseCase {
         }
         try DomainGraphValidator.validateAll(in: context)
 
+        return try makeDraft(from: visit)
+    }
+
+    static func loadDraftForMutationReconciliation(
+        visitID: PersistentIdentifier,
+        in context: ModelContext
+    ) throws -> VisitDraft {
+        guard let visit = try context.existingModel(Visit.self, for: visitID) else {
+            throw VisitSaveError.visitUnavailable
+        }
+        return try makeDraft(from: visit)
+    }
+
+    private static func makeDraft(from visit: Visit) throws -> VisitDraft {
         let horses = try visit.visitHorses.map { visitHorse in
             guard visitHorse.visit === visit else {
                 throw DomainGraphViolation.visitMembershipMismatch
@@ -71,7 +85,7 @@ enum VisitSaveUseCase {
             throw DomainGraphViolation.visitHasNoHorse
         }
         return VisitDraft(
-            visitID: visitID,
+            visitID: visit.persistentModelID,
             horses: horses.sorted { lhs, rhs in
                 let comparison = lhs.horseName.localizedStandardCompare(rhs.horseName)
                 if comparison == .orderedSame {
@@ -110,7 +124,7 @@ enum VisitSaveUseCase {
             try apply(draft, to: visit, in: context)
 
             try saving(context)
-            return try loadDraft(visitID: draft.visitID, in: context)
+            return try makeDraft(from: visit)
         } catch {
             // The Visit editor owns this context and keeps all user edits in its
             // draft, so rollback cannot discard unrelated screen mutations.
@@ -153,7 +167,7 @@ enum VisitSaveUseCase {
             try apply(draft, to: visit, in: context)
             visit.completedAt = completedAt
             try saving(context)
-            return try loadDraft(visitID: draft.visitID, in: context)
+            return try makeDraft(from: visit)
         } catch {
             // A Visit editor owns its action context, so this removes every
             // failed completion mutation without touching another screen.
@@ -182,6 +196,7 @@ enum VisitSaveUseCase {
     ) throws -> VisitDraft {
         do {
             let visit = try resolveVisit(for: draft, in: context)
+            try DomainGraphValidator.validateAll(in: context)
             guard visit.completedAt != nil else {
                 throw VisitSaveError.correctionRequiresCompletedVisit
             }
@@ -220,7 +235,6 @@ enum VisitSaveUseCase {
         guard let visit = try context.existingModel(Visit.self, for: draft.visitID) else {
             throw VisitSaveError.visitUnavailable
         }
-        try DomainGraphValidator.validateAll(in: context)
         return visit
     }
 

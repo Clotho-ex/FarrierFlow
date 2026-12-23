@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftData
 import Testing
@@ -28,6 +29,99 @@ struct VisitEditorModelTests {
         _ = model.requestOutcomeChange(for: scout.id, to: .notServiced)
         #expect(model.notServicedHorseCount == 1)
         #expect(model.recordedServiceCount == 1)
+    }
+
+    @Test
+    func saveProgressPersistsOnceAndPublishesOneSaveNotification() throws {
+        let graph = try makeVisitGraph()
+        let context = ModelContext(graph.container)
+        var draft = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: context)
+        draft.horses[0].workNotes = "Saved once"
+
+        var saveNotificationCount = 0
+        let observer = NotificationCenter.default.publisher(for: ModelContext.didSave)
+            .sink { _ in saveNotificationCount += 1 }
+        defer { observer.cancel() }
+
+        let saved = try VisitSaveUseCase.saveProgress(draft: draft, in: context)
+
+        #expect(saveNotificationCount == 1)
+        #expect(saved.horses[0].workNotes == "Saved once")
+
+        let reopened = try VisitSaveUseCase.loadDraft(
+            visitID: graph.visitID,
+            in: ModelContext(graph.container)
+        )
+        #expect(reopened.horses[0].workNotes == "Saved once")
+    }
+
+    @Test
+    func saveProgressStillRejectsInvalidUnrelatedGraphAtPersistenceBoundary() throws {
+        let graph = try makeVisitGraph()
+        let context = ModelContext(graph.container)
+        var draft = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: context)
+        draft.horses[0].workNotes = "Must roll back"
+        let unrelatedClient = Client(name: "Unrelated")
+        let unrelatedBarn = Barn(name: "Unrelated")
+        let invalidHorse = Horse(
+            name: "Invalid",
+            client: unrelatedClient,
+            currentBarn: unrelatedBarn
+        )
+        context.insert(unrelatedClient)
+        context.insert(unrelatedBarn)
+        context.insert(invalidHorse)
+        invalidHorse.client = nil
+
+        let reconciled = try VisitSaveUseCase.loadDraftForMutationReconciliation(
+            visitID: graph.visitID,
+            in: context
+        )
+        #expect(reconciled.visitID == graph.visitID)
+
+        #expect(throws: DomainGraphViolation.horseMissingClient) {
+            try VisitSaveUseCase.saveProgress(draft: draft, in: context)
+        }
+
+        let reopened = try VisitSaveUseCase.loadDraft(
+            visitID: graph.visitID,
+            in: ModelContext(graph.container)
+        )
+        #expect(reopened.horses[0].workNotes.isEmpty)
+    }
+
+    @Test
+    func completionStillRejectsInvalidInvoiceGraphAndRollsBackVisit() throws {
+        let graph = try makeVisitGraph()
+        let context = ModelContext(graph.container)
+        var draft = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: context)
+        draft.horses[try horseIndex(named: "Milo", in: draft)].outcome = .serviced
+        draft.horses[try horseIndex(named: "Scout", in: draft)].outcome = .notServiced
+
+        _ = ModelFixtures.makeBusinessProfile(nextInvoiceNumber: 2, in: context)
+        context.insert(
+            Invoice(
+                number: 1,
+                invoiceDate: Date(timeIntervalSinceReferenceDate: 150),
+                clientNameSnapshot: "Invalid",
+                businessNameSnapshot: "Alex Carter Farrier",
+                currencyCode: "USD",
+                client: nil
+            )
+        )
+
+        #expect(throws: DomainGraphViolation.invoiceHasNoVisit) {
+            try VisitSaveUseCase.complete(
+                draft: draft,
+                completedAt: Date(timeIntervalSinceReferenceDate: 200),
+                in: context
+            )
+        }
+
+        let verification = ModelContext(graph.container)
+        let visit = try #require(verification.model(for: graph.visitID) as? Visit)
+        #expect(visit.completedAt == nil)
+        #expect(try verification.fetchCount(FetchDescriptor<Invoice>()) == 0)
     }
 
     @Test
