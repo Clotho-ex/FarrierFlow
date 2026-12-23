@@ -903,11 +903,8 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 3), .completed)
         completeVisit.tap()
 
-        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
-        app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
-        app.selectFarrierFlowTab("Today")
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         let createInvoice = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "Create Invoice")
         ).firstMatch

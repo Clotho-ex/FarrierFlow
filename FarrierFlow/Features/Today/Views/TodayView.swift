@@ -6,6 +6,8 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -14,8 +16,7 @@ struct TodayView: View {
     @State private var scheduleNow: Date?
     @State private var presentedSheet: TodaySheet?
     @State private var showsProUpgrade = false
-    @State private var pendingCompletedVisitID: PersistentIdentifier?
-    @State private var isShowingCompletionFollowUp = false
+    @State private var visitFollowUp: TodayVisitFollowUp?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -61,10 +62,7 @@ struct TodayView: View {
                 case .visit(let id):
                     VisitEditorView(
                         visitID: id,
-                        container: context.container,
-                        onCompleted: { completedVisitID in
-                            pendingCompletedVisitID = completedVisitID
-                        }
+                        container: context.container
                     )
                 case .nextAppointment(let visitID):
                     NextAppointmentAssistantView(visitID: visitID, returnsToToday: false)
@@ -86,6 +84,8 @@ struct TodayView: View {
             .onChange(of: subscription.access) { _, access in
                 if access == .pro { showsProUpgrade = false }
             }
+            .onChange(of: workflowActions?.pendingVisitFollowUps) { _, _ in reloadFollowUp() }
+            .onChange(of: calendar) { _, _ in reloadFollowUp() }
             .onAppear(perform: reload)
             .task(id: scheduledStartDates) {
                 await updateScheduleClock(at: scheduledStartDates)
@@ -142,6 +142,11 @@ struct TodayView: View {
                 .listRowSeparator(.hidden)
             }
             primaryActionContent
+            if let visitFollowUp, subscription.allowsMutations {
+                Section { followUpCard(visitFollowUp) }
+                    .listRowBackground(ColorTokens.recordSurface)
+                    .listRowSeparator(.hidden)
+            }
 
             stopSection(
                 model.remainingStops.filter { $0.id.state != .completed },
@@ -172,8 +177,12 @@ struct TodayView: View {
         .listRowSeparator(.hidden)
     }
 
+    private var dateFormatter: RecordDateFormatter {
+        RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: calendar.timeZone)
+    }
+
     private var dateText: some View {
-        Text(appClock.now(), format: .dateTime.weekday(.wide).month(.wide).day())
+        Text(verbatim: dateFormatter.date(appClock.now(), includesWeekday: true))
             .font(.subheadline)
             .foregroundStyle(ColorTokens.textSecondary)
             .accessibilityIdentifier("today-date")
@@ -184,11 +193,21 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     dateText
+                    if let visitFollowUp, subscription.allowsMutations {
+                        followUpCard(visitFollowUp)
+                            .padding(SpacingTokens.standard)
+                            .background(ColorTokens.recordSurface, in: .rect(cornerRadius: SpacingTokens.standard))
+                            .padding(.top, SpacingTokens.related)
+                    }
                     Spacer(minLength: SpacingTokens.section)
                     emptyStateContent(state)
                         .frame(maxWidth: .infinity)
                     if showsProInvitation {
-                        proInvitation.padding(.top, SpacingTokens.section)
+                        proInvitation
+                            .padding(.horizontal, SpacingTokens.standard)
+                            .padding(.vertical, SpacingTokens.compact)
+                            .background(ColorTokens.recordSurface, in: .rect(cornerRadius: SpacingTokens.standard))
+                            .padding(.top, SpacingTokens.section)
                     }
                     Spacer(minLength: SpacingTokens.section)
                 }
@@ -225,6 +244,7 @@ struct TodayView: View {
                     .farrierFlowPrimaryAction()
                     .controlSize(.large)
                     .accessibilityIdentifier("today-add-first-client")
+                DemoDataButton(onLoaded: reload)
             case .addHorse where subscription.allowsMutations:
                 Button("Add Horse") {
                     if case .addHorse(let clientID) = model.primaryAction {
@@ -268,7 +288,7 @@ struct TodayView: View {
             }
         case .noStops(let nextAppointment):
             if let nextAppointment {
-                Text("Your day is clear. Your next appointment is \(nextAppointment, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute()).")
+                Text("Your day is clear. Your next appointment is \(dateFormatter.dateTime(nextAppointment)).")
             } else {
                 Text("Your day is clear.")
             }
@@ -400,10 +420,9 @@ struct TodayView: View {
                         path.append(TodayRoute.startVisit(appointment.id))
                     } label: {
                         Label("Start Visit", systemImage: "arrow.right")
-                            .frame(maxWidth: .infinity)
+                            .farrierFlowStandardPrimaryActionLabel()
                     }
-                    .farrierFlowPrimaryAction()
-                    .controlSize(.large)
+                    .farrierFlowStandardPrimaryAction()
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -424,7 +443,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: SpacingTokens.related) {
                     Text(onboarding.showsInvoiceCreationHint
                          ? "Completed work can now become a customer invoice."
-                         : "Work complete for \(candidate.clientName) on \(candidate.workDate.formatted(date: .abbreviated, time: .omitted))")
+                         : "Work complete for \(candidate.clientName) on \(dateFormatter.date(candidate.workDate))")
                         .font(.subheadline)
                         .foregroundStyle(ColorTokens.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -499,19 +518,100 @@ struct TodayView: View {
         let now = appClock.now()
         scheduleNow = now
         model.load(in: context, now: now, calendar: .autoupdatingCurrent)
+        reloadFollowUp()
     }
 
     private func handleSheetDismissal() {
         reload()
-        if let completedVisitID = pendingCompletedVisitID {
-            pendingCompletedVisitID = nil
-            isShowingCompletionFollowUp = true
-            presentedSheet = .nextAppointment(completedVisitID)
-        } else if isShowingCompletionFollowUp {
-            isShowingCompletionFollowUp = false
-            workflowActions?.openCompletedSchedule()
-        }
     }
+
+    private func followUpCard(_ followUp: TodayVisitFollowUp) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            HStack(alignment: .top, spacing: SpacingTokens.related) {
+                Label {
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        Text("Next Appointment").font(.headline).foregroundStyle(ColorTokens.textPrimary)
+                        Text(verbatim: followUp.location)
+                        Text(verbatim: todayHorseSummaryText(followUp.horseNames))
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "calendar.badge.plus")
+                        .foregroundStyle(ColorTokens.brandActionText)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    workflowActions?.dismissVisitFollowUp(followUp.id)
+                } label: {
+                    Label("Dismiss next appointment reminder", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .frame(minWidth: SpacingTokens.minimumTouchTarget, minHeight: SpacingTokens.minimumTouchTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today-next-appointment-dismiss")
+            }
+            Button {
+                presentedSheet = .nextAppointment(followUp.visitID)
+            } label: {
+                Text("Schedule Next Appointment")
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .farrierFlowStandardPrimaryActionLabel()
+            }
+            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+            .accessibilityIdentifier("today-next-appointment-open")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today-next-appointment-card")
+    }
+
+    private func reloadFollowUp() {
+        guard let workflowActions, !workflowActions.pendingVisitFollowUps.isEmpty else {
+            visitFollowUp = nil
+            return
+        }
+        let now = appClock.now()
+        let lookupContext = ModelContext(context.container)
+        var reminder: TodayVisitFollowUp?
+        var settledIDs: [UUID] = []
+        for id in workflowActions.pendingVisitFollowUps {
+            var descriptor = FetchDescriptor<Visit>(predicate: #Predicate { $0.syncID == id })
+            descriptor.fetchLimit = 2
+            guard let matches = try? lookupContext.fetch(descriptor) else { continue }
+            if matches.isEmpty {
+                settledIDs.append(id)
+                continue
+            }
+            guard matches.count == 1, let visit = matches.first else { continue }
+            let assistant = NextAppointmentAssistantModel(visitID: visit.persistentModelID)
+            assistant.load(in: lookupContext, now: now, calendar: calendar, locale: locale)
+            guard let projection = assistant.projection else { continue }
+            let horseNames = projection.options.filter { $0.unavailabilityReason == nil }.map(\.horseName)
+            if !horseNames.isEmpty {
+                reminder = TodayVisitFollowUp(id: id, visitID: projection.sourceVisitID,
+                                               location: projection.sourceBarnName, horseNames: horseNames)
+                break
+            }
+            if projection.options.allSatisfy({ $0.unavailabilityReason == .alreadyScheduled || $0.unavailabilityReason == .newerServicedVisit }) {
+                settledIDs.append(id)
+            }
+        }
+        visitFollowUp = reminder
+        for id in settledIDs { workflowActions.dismissVisitFollowUp(id) }
+    }
+}
+
+private struct TodayVisitFollowUp {
+    let id: UUID
+    let visitID: PersistentIdentifier
+    let location: String
+    let horseNames: [String]
 }
 
 private struct TodayPrimaryActionLabel: View {

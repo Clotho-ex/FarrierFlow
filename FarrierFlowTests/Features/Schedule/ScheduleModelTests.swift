@@ -180,7 +180,7 @@ struct ScheduleModelTests {
         let appointment = ModelFixtures.makeAppointment(startDate: now, barn: barn, horses: [horse], in: context)
         appointment.appointmentHorses.first?.plannedService = planned
         let future = ModelFixtures.makeAppointment(startDate: now.addingTimeInterval(86_400), barn: barn, horses: [horse], in: context)
-        future.appointmentHorses.first?.plannedService = planned
+        horse.defaultService = planned
         try DomainGraphValidator.save(context)
         let model = ScheduleModel()
         model.load(in: context, now: now, calendar: calendar)

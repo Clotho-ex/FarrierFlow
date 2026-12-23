@@ -7,7 +7,6 @@ nonisolated enum AppointmentSaveRequirement: Equatable {
     case timeZone
     case expectedDuration
     case notesTooLong
-    case lockedMembership
 }
 
 nonisolated struct AppointmentDraft: Equatable {

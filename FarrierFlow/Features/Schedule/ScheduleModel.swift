@@ -60,7 +60,7 @@ final class ScheduleModel {
             let rows = appointments.map { appointment in
                 let referencedServices = scope == .completed
                     ? appointment.visit?.visitHorses.flatMap(\.workItems).compactMap(\.service) ?? []
-                    : appointment.appointmentHorses.compactMap(\.plannedService)
+                    : appointment.appointmentHorses.compactMap(\.resolvedPlannedService)
                 for service in referencedServices {
                     choices[service.persistentModelID] = ServiceChoice(
                         id: service.persistentModelID, name: service.name,

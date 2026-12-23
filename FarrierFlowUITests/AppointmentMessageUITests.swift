@@ -271,12 +271,17 @@ final class AppointmentMessageUITests: XCTestCase {
         reviewNotes("appointment-message-appointment", in: app, upwards: true)
         setToggle(app.switches["appointment-message-appointment-notes"], on: true, in: app)
         generate(in: app)
-        XCTAssertTrue(app.buttons["Keep Editing"].firstMatch.waitForExistence(timeout: 3))
-        app.buttons["Keep Editing"].firstMatch.tap()
+        let confirmation = app.alerts["Replace Edited Draft?"]
+        let cancel = confirmation.buttons["Cancel"]
+        let replace = confirmation.buttons.matching(identifier: "appointment-message-replace").firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        XCTAssertTrue(replace.isHittable)
+        XCTAssertEqual(cancel.frame.midY, replace.frame.midY, accuracy: 1)
+        cancel.tap()
         reveal(editor, in: app)
         XCTAssertTrue((editor.value as? String ?? "").contains("custom draft note"))
         generate(in: app)
-        app.buttons.matching(identifier: "appointment-message-replace").firstMatch.tap()
+        replace.tap()
         reveal(editor, in: app)
         let prepared = editor.value as? String ?? ""
         XCTAssertFalse(prepared.contains("custom draft note"), prepared)

@@ -1,6 +1,7 @@
 import SwiftData
 
 enum ScheduleRoute: Hashable {
+    case reviewAppointments
     case unbookedFollowUps
     case detail(PersistentIdentifier)
     case recordWork(PersistentIdentifier)

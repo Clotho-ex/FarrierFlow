@@ -21,22 +21,24 @@ struct AppointmentDetailView: View {
     @State private var showsEditor = false
     @State private var showsDeleteConfirmation = false
     @State private var didDeleteScheduledVisit = false
-    @State private var pendingCompletedVisitID: PersistentIdentifier?
-    @State private var nextAppointmentVisitID: PersistentIdentifier?
+    @State private var didCompleteVisit = false
     // Day changes must refresh actions even when the saved appointment is unchanged.
     @State private var reviewBoundary = Date.distantPast
     @State private var didPerformInitialAction = false
 
     let appointmentID: PersistentIdentifier
+    private let onAppointmentRemoved: (() -> Void)?
     private let onVisitCompleted: (() -> Void)?
     private let initialAction: AppointmentDetailAction?
 
     init(
         appointmentID: PersistentIdentifier,
         initialAction: AppointmentDetailAction? = nil,
+        onAppointmentRemoved: (() -> Void)? = nil,
         onVisitCompleted: (() -> Void)? = nil
     ) {
         self.appointmentID = appointmentID
+        self.onAppointmentRemoved = onAppointmentRemoved
         self.onVisitCompleted = onVisitCompleted
         self.initialAction = initialAction
     }
@@ -90,20 +92,17 @@ struct AppointmentDetailView: View {
                                     analyticsClient: analyticsClient
                                 )
                             } label: {
-                                AppointmentActionLabel(
-                                    title: requiresReview(detail) ? "Record Work" : "Start Visit",
-                                    systemImage: "arrow.right"
-                                )
+                                Label(requiresReview(detail) ? "Record Work" : "Start Visit", systemImage: "arrow.right")
+                                    .farrierFlowStandardPrimaryActionLabel()
                             }
-                            .farrierFlowPrimaryAction()
-                            .controlSize(.large)
+                            .farrierFlowStandardPrimaryAction()
                             .accessibilityIdentifier("visit-start-action")
                         }
                         .listRowInsets(
                             EdgeInsets(
                                 top: 0,
                                 leading: 20,
-                                bottom: SpacingTokens.standard,
+                                bottom: 0,
                                 trailing: 20
                             )
                         )
@@ -120,10 +119,12 @@ struct AppointmentDetailView: View {
                                 }
                                 .accessibilityIdentifier("appointment-review-resume")
                             }
-                            Button("Reschedule") {
-                                showsEditor = true
+                            if detail.visit == nil {
+                                Button("Reschedule") {
+                                    showsEditor = true
+                                }
+                                .accessibilityIdentifier("appointment-review-reschedule")
                             }
-                            .accessibilityIdentifier("appointment-review-reschedule")
                             Button("Cancel Appointment", role: .destructive) {
                                 showsDeleteConfirmation = true
                             }
@@ -206,7 +207,7 @@ struct AppointmentDetailView: View {
                                     )
                             }
                             if let notes = TextNormalization.optional(detail.notes ?? "") {
-                                AppointmentNoteView(note: notes)
+                                RecordNoteView(title: "Notes", note: notes)
                                     .accessibilityElement(children: .combine)
                                     .accessibilityIdentifier("appointment-detail-notes")
                             }
@@ -264,18 +265,21 @@ struct AppointmentDetailView: View {
                             )
                         }
                         if subscription.allowsMutations {
-                            Button("Edit Appointment", systemImage: "pencil") { showsEditor = true }
-                                .labelStyle(.iconOnly)
-                                .farrierFlowToolbarAction()
-                                .accessibilityIdentifier("appointment-edit-action")
+                            if detail.visit == nil {
+                                Button("Edit Appointment", systemImage: "pencil") { showsEditor = true }
+                                    .labelStyle(.iconOnly)
+                                    .farrierFlowToolbarAction()
+                                    .accessibilityIdentifier("appointment-edit-action")
+                            }
                             Button(
                                 requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
-                                systemImage: "trash"
+                                systemImage: "trash",
+                                role: .destructive
                             ) {
                                 showsDeleteConfirmation = true
                             }
                             .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction()
+                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("appointment-delete-action")
                         }
                     }
@@ -287,9 +291,8 @@ struct AppointmentDetailView: View {
                 .recordDeletionConfirmation(
                     .appointment(appointmentID), isPresented: $showsDeleteConfirmation,
                     title: requiresReview(detail) ? "Cancel Appointment?" : "Delete Appointment?",
-                    confirmationTitle: requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
                     accessibilityPrefix: requiresReview(detail) ? "appointment-cancel" : "appointment-delete", alert: $model.alert
-                ) { dismiss() }
+                ) { appointmentRemoved() }
             } else {
                 ContentUnavailableView(
                     "Appointment Unavailable",
@@ -310,7 +313,7 @@ struct AppointmentDetailView: View {
             case .recordWork:
                 model.recordOrResumeVisit(now: appClock.now(), in: context.container, analyticsClient: analyticsClient)
             case .reschedule:
-                if detail.visit?.completedAt == nil { showsEditor = true }
+                if detail.visit == nil { showsEditor = true }
             }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
@@ -325,18 +328,8 @@ struct AppointmentDetailView: View {
                     visitID: visitID,
                     container: context.container,
                     onScheduledVisitDeleted: { didDeleteScheduledVisit = true },
-                    onCompleted: { completedVisitID in
-                        pendingCompletedVisitID = completedVisitID
-                    }
+                    onCompleted: { _ in didCompleteVisit = true }
                 )
-            }
-        }
-        .sheet(
-            isPresented: nextAppointmentIsPresented,
-            onDismiss: handleNextAppointmentDismissal
-        ) {
-            if let nextAppointmentVisitID {
-                NextAppointmentAssistantView(visitID: nextAppointmentVisitID, returnsToToday: false)
             }
         }
         .sheet(item: detailPresentation, onDismiss: reload) { presentation in
@@ -376,34 +369,19 @@ struct AppointmentDetailView: View {
 
     private func handleVisitEditorDismissal() {
         if didDeleteScheduledVisit {
-            pendingCompletedVisitID = nil
-            nextAppointmentVisitID = nil
-            dismiss()
+            appointmentRemoved()
             return
         }
         reload()
-        guard let completedVisitID = pendingCompletedVisitID else { return }
-        pendingCompletedVisitID = nil
-        nextAppointmentVisitID = completedVisitID
+        guard didCompleteVisit else { return }
+        didCompleteVisit = false
+        if let onVisitCompleted { onVisitCompleted() }
+        else { workflowActions?.openCompletedSchedule() }
     }
 
-    private func handleNextAppointmentDismissal() {
-        reload()
-        onVisitCompleted?()
-        workflowActions?.openCompletedSchedule()
-    }
-
-
-
-    private var nextAppointmentIsPresented: Binding<Bool> {
-        Binding(
-            get: { nextAppointmentVisitID != nil },
-            set: { isPresented in
-                if !isPresented {
-                    nextAppointmentVisitID = nil
-                }
-            }
-        )
+    private func appointmentRemoved() {
+        onAppointmentRemoved?()
+        dismiss()
     }
 
     private var editorPresentation: Binding<VisitPresentation?> {
@@ -421,27 +399,9 @@ struct AppointmentDetailView: View {
     }
 }
 
-private struct AppointmentActionLabel: View {
-    let title: LocalizedStringKey
-    let systemImage: String
-
-    var body: some View {
-        HStack(spacing: SpacingTokens.compact) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .frame(
-                    width: SpacingTokens.section,
-                    height: SpacingTokens.section
-                )
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.body.weight(.semibold))
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 private struct AppointmentSummaryHeader: View {
+    @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.locale) private var locale
     let startDate: Date
@@ -454,6 +414,10 @@ private struct AppointmentSummaryHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                Text(verbatim: dateFormatter.date(startDate, includesWeekday: true))
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
                         timeText
@@ -464,10 +428,6 @@ private struct AppointmentSummaryHeader: View {
                         durationText
                     }
                 }
-                Text(startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if let timeZoneLabel {
                     Text(verbatim: timeZoneLabel)
                         .font(.footnote)
@@ -494,7 +454,7 @@ private struct AppointmentSummaryHeader: View {
         .padding(.bottom, SpacingTokens.tight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("appointment-summary")
-        .accessibilityLabel([startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)),
+        .accessibilityLabel([dateFormatter.dateTime(startDate),
                              timeZoneLabel, serviceLocation, clientLine].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue([String(localized: status.title), duration.map {
             AppointmentDurationFormatter.string(minutes: $0, locale: locale)
@@ -507,8 +467,12 @@ private struct AppointmentSummaryHeader: View {
         return String(localized: "\(label): \(clientName)", locale: locale)
     }
 
+    private var dateFormatter: RecordDateFormatter {
+        RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: timeZone)
+    }
+
     private var timeText: some View {
-        Text(startDate, format: .dateTime.hour().minute())
+        Text(verbatim: dateFormatter.time(startDate))
             .font(.title.weight(.bold)).monospacedDigit()
             .accessibilityIdentifier("appointment-summary-time")
     }

@@ -53,6 +53,7 @@ struct AppointmentMessageView: View {
                         Form {
                             Section {
                                 TextEditor(text: $model.body)
+                                    .scrollContentBackground(.hidden)
                                     .frame(minHeight: 200)
                                     .focused($editsBody)
                                     .accessibilityLabel("Message Draft")
@@ -60,7 +61,9 @@ struct AppointmentMessageView: View {
                             } header: { Text("Draft Text") } footer: {
                                 Text("Your text is retained. Reload the appointment before sharing.")
                             }
+                            .listRowBackground(ColorTokens.recordSurface)
                         }
+                        .listRowSeparatorTint(ColorTokens.border)
                         .farrierFlowScrollBackground()
                     }
                 }
@@ -78,16 +81,18 @@ struct AppointmentMessageView: View {
             }
             .frame(width: 0, height: 0)
         }
-        .confirmationDialog("Replace Edited Draft?", isPresented: $showsReplacement, titleVisibility: .visible) {
-            Button("Replace Draft", role: .destructive) { generate(replacingEdits: true) }
-                .accessibilityIdentifier("appointment-message-replace")
-            // Popovers omit cancel-role actions; keep this choice visible.
-            Button("Keep Editing") { showsReplacement = false }
-        } message: { Text("Replacing the draft removes your text edits and uses the current choices.") }
-        .alert("Discard Message Draft?", isPresented: $showsDiscard) {
-            Button("Discard", role: .destructive) { dismiss() }
-                .accessibilityIdentifier("appointment-message-discard")
-            Button("Cancel", role: .cancel) {}
+        .actionConfirmation(
+            "Replace Edited Draft?", isPresented: $showsReplacement, actionTitle: "Replace",
+            role: .destructive, actionIdentifier: "appointment-message-replace",
+            message: Text("This uses the current choices and discards your edits.")
+        ) {
+            generate(replacingEdits: true)
+        }
+        .actionConfirmation(
+            "Discard Message Draft?", isPresented: $showsDiscard, actionTitle: "Discard",
+            role: .destructive, actionIdentifier: "appointment-message-discard"
+        ) {
+            dismiss()
         }
         .sheet(item: $delivery, onDismiss: {
             if let deliveryFailure {
@@ -137,6 +142,7 @@ struct AppointmentMessageView: View {
                         Button("Reload Appointment", action: load)
                             .accessibilityIdentifier("appointment-message-reload")
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
                 Section {
                     Picker("To", selection: Binding(get: { model.options.recipient }, set: {
@@ -185,6 +191,7 @@ struct AppointmentMessageView: View {
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("appointment-message-kind")
                 }
+                .listRowBackground(ColorTokens.recordSurface)
                 if model.options.kind == .runningLate {
                     arrivalControls(now: now)
                         .environment(\.timeZone, source.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone)
@@ -194,6 +201,7 @@ struct AppointmentMessageView: View {
                         Text("This appointment has no saved time zone. Edit the appointment to confirm the time zone at the service location before sending.")
                             .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
                 if source.address != nil || source.arrivalNotes != nil || source.appointmentNotes != nil {
                     Section {
@@ -211,6 +219,7 @@ struct AppointmentMessageView: View {
                             Text("Options").accessibilityIdentifier("appointment-message-options")
                         }
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
                 if !model.hasDraft || model.needsDraftUpdate {
                     Section {
@@ -226,6 +235,7 @@ struct AppointmentMessageView: View {
                         .disabled(!model.canGenerate || model.arrivalGuidance(now: now) != nil)
                         .accessibilityIdentifier("appointment-message-generate")
                     }
+                    .listRowBackground(ColorTokens.recordSurface)
                 }
                 if let preview = model.preview {
                     draftPreview(preview, now: now)
@@ -236,6 +246,7 @@ struct AppointmentMessageView: View {
             }
             .accessibilityIdentifier("appointment-message-form")
             .scrollDismissesKeyboard(.interactively)
+            .listRowSeparatorTint(ColorTokens.border)
             .farrierFlowScrollBackground()
             .onChange(of: previewRevision) { _, _ in
                 proxy.scrollTo("appointment-message-preview", anchor: .top)
@@ -266,6 +277,7 @@ struct AppointmentMessageView: View {
                     .accessibilityIdentifier("appointment-message-arrival-guidance")
             }
         }
+        .listRowBackground(ColorTokens.recordSurface)
     }
 
     private func arrivalShortcuts() -> some View {
@@ -292,6 +304,7 @@ struct AppointmentMessageView: View {
                         .accessibilityIdentifier("appointment-message-preview-stale")
                 }
                 TextEditor(text: $model.body)
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 180)
                     .focused($editsBody)
                     .accessibilityLabel("Message Draft")
@@ -302,6 +315,7 @@ struct AppointmentMessageView: View {
                         .accessibilityIdentifier("appointment-message-empty-guidance")
                 }
             }
+            .listRowBackground(ColorTokens.recordSurface)
             .id("appointment-message-preview")
             Section {
                 Button { share(using: .text) } label: {
@@ -319,6 +333,7 @@ struct AppointmentMessageView: View {
             } footer: {
                 Text("Review the recipient before sending.")
             }
+            .listRowBackground(ColorTokens.recordSurface)
             .disabled(!model.canShare || model.arrivalGuidance(now: now) != nil || delivery != nil)
         }
     }

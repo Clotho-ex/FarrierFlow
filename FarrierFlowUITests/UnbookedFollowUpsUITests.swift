@@ -11,13 +11,18 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         let app = launch()
         defer { app.terminate() }
         openFollowUps(in: app)
+        XCTAssertTrue(app.staticTexts[
+            "Suggested follow-ups for horses with completed work and no upcoming appointment."
+        ].exists)
         let peanut = app.buttons["unbooked-follow-up-Peanut"]
         XCTAssertTrue(peanut.waitForExistence(timeout: 5))
         XCTAssertTrue(peanut.label.contains("Suggested 5 days ago"), peanut.label)
-        XCTAssertTrue(peanut.label.contains("Oct 17, 2026"), peanut.label)
-        XCTAssertFalse(peanut.label.contains("Sep 5, 2026"), peanut.label)
+        XCTAssertTrue(peanut.label.contains("Oct 17"), peanut.label)
+        XCTAssertFalse(peanut.label.contains("2026"), peanut.label)
+        XCTAssertFalse(peanut.label.contains("Sep 5"), peanut.label)
         let thunder = app.buttons["unbooked-follow-up-Thunder"]
-        XCTAssertTrue(thunder.label.contains("Due in 3 days"), thunder.label)
+        XCTAssertTrue(thunder.waitForExistence(timeout: 5))
+        XCTAssertTrue(thunder.label.contains("Suggested in 3 days"), thunder.label)
         capture("Compact follow-ups with relative and exact dates")
     }
 
@@ -61,7 +66,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         XCTAssertTrue(peanut.label.contains("North Field"))
         XCTAssertFalse(app.buttons["unbooked-follow-up-Booked"].exists)
         XCTAssertFalse(app.buttons["unbooked-follow-up-Later"].exists)
-        capture("Past suggested dates and due soon")
+        capture("Past suggested dates and upcoming follow-up suggestions")
         peanut.tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
@@ -128,8 +133,28 @@ final class UnbookedFollowUpsUITests: XCTestCase {
     }
 
     @MainActor
+    func testDismissSuggestionWithoutCreatingAnAppointmentAndKeepsItDismissed() {
+        let app = launch()
+        defer { app.terminate() }
+        openFollowUps(in: app)
+        let peanut = app.buttons["unbooked-follow-up-Peanut"]
+        let dismiss = app.buttons["unbooked-follow-up-dismiss-Peanut"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+        XCTAssertTrue(peanut.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["New Appointment"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        app.selectFarrierFlowTab("Schedule")
+        openFollowUps(in: app)
+        XCTAssertTrue(app.buttons["unbooked-follow-up-Thunder"].waitForExistence(timeout: 5))
+        XCTAssertFalse(peanut.exists)
+    }
+
+    @MainActor
     private func openFollowUps(in app: XCUIApplication) {
-        let destination = app.navigationBars["Follow-ups"]
+        let destination = app.navigationBars["Unbooked Follow-ups"]
         for _ in 0..<3 {
             if destination.exists { return }
             app.buttons["schedule-unbooked-follow-ups"].press(forDuration: 0.1)

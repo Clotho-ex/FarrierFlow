@@ -7,20 +7,22 @@ import Testing
 @MainActor
 struct AppointmentRowSummaryTests {
     @Test
-    func singleHorseShowsActualOwnerAndOnlyExplicitAppointmentPlan() throws {
+    func singleHorseShowsDefaultServiceUntilAnAppointmentPlanOverridesIt() throws {
         let fixture = try makeFixture(horseCount: 1)
         let usual = ModelFixtures.makeService(name: "Usual Shoeing", in: fixture.context)
         let plan = ModelFixtures.makeService(name: "Trim", in: fixture.context)
         fixture.horses[0].defaultService = usual
         let unplanned = AppointmentRowSummary(appointment: fixture.appointment)
         #expect(unplanned.horseDetail == "Horse 1 · John Doe")
-        #expect(unplanned.plannedServices == nil)
+        #expect(unplanned.plannedServices == "Usual Shoeing")
+        #expect(AppointmentDetail(appointment: fixture.appointment).horses.first?.plannedServiceName == "Usual Shoeing")
         #expect(unplanned.state == .scheduled)
         fixture.appointment.appointmentHorses[0].plannedService = plan
         try DomainGraphValidator.save(fixture.context)
         let otherContext = ModelContext(fixture.container)
         let appointment = try #require(try otherContext.existingModel(Appointment.self, for: fixture.appointment.persistentModelID))
         #expect(AppointmentRowSummary(appointment: appointment).plannedServices == "Trim")
+        #expect(AppointmentDetail(appointment: appointment).horses.first?.plannedServiceName == "Trim")
         #expect(appointment.appointmentHorses[0].horse?.defaultService?.name == "Usual Shoeing")
     }
 
@@ -84,6 +86,7 @@ struct AppointmentRowSummaryTests {
         fixture.horses[0].defaultService = usual
         fixture.appointment.appointmentHorses[0].plannedService = plan
         let scheduledAt = fixture.appointment.startDate
+        fixture.appointment.timeZoneIdentifier = "America/New_York"
         let startedAt = scheduledAt.addingTimeInterval(-2 * 86_400)
         let finishedAt = startedAt.addingTimeInterval(1_800)
         try DomainGraphValidator.save(fixture.context)
@@ -119,6 +122,7 @@ struct AppointmentRowSummaryTests {
         let work = try VisitDetailModel.loadDetail(visitID: visitID, in: reopened)
         #expect(work.startedAt == startedAt)
         #expect(work.completedAt == finishedAt)
+        #expect(work.timeZoneIdentifier == "America/New_York")
         #expect(work.horses.first?.workItems.first?.serviceNameSnapshot == "Usual Shoeing")
     }
 

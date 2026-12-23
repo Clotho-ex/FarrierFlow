@@ -9,7 +9,9 @@ struct ScheduleView: View {
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appWorkflowActions) private var workflowActions
     @Binding var opensCompletedSchedule: Bool
+    let scheduleReselection: Bool
     @State private var path = NavigationPath()
     @State private var model = ScheduleModel()
     @State private var followUps = UnbookedFollowUpsModel()
@@ -18,10 +20,10 @@ struct ScheduleView: View {
     @State private var scheduledServiceID: PersistentIdentifier?
     @State private var completedServiceID: PersistentIdentifier?
     @State private var nextDay: Date?
-    @State private var reviewExpansionOverride: Bool?
 
-    init(opensCompletedSchedule: Binding<Bool> = .constant(false)) {
+    init(opensCompletedSchedule: Binding<Bool> = .constant(false), scheduleReselection: Bool = false) {
         _opensCompletedSchedule = opensCompletedSchedule
+        self.scheduleReselection = scheduleReselection
     }
 
     var body: some View {
@@ -36,54 +38,12 @@ struct ScheduleView: View {
                 .padding(.vertical, SpacingTokens.compact)
                 .accessibilityIdentifier("schedule-status-tabs")
                 List {
-                    if showsFollowUps {
-                        Section {
-                            NavigationLink(value: ScheduleRoute.unbookedFollowUps) {
-                                if followUps.hasLoadFailure {
-                                    Text("Follow-ups Unavailable")
-                                } else {
-                                    LabeledContent("Follow-ups") {
-                                        Text(followUps.rows.count, format: .number)
-                                            .monospacedDigit()
-                                    }
-                                }
-                            }
-                            .navigationLinkIndicatorVisibility(.visible)
-                            .accessibilityIdentifier("schedule-unbooked-follow-ups")
-                        }
-                        .listRowBackground(ColorTokens.surface)
-                    }
-                    if model.sections.isEmpty {
+                    attentionSection
+                    if model.currentSections.isEmpty {
                         Section { emptySchedule }
                     }
-                    if !model.reviewSections.isEmpty {
-                        Section {
-                            DisclosureGroup(isExpanded: reviewIsExpanded) {
-                                ForEach(model.reviewSections) { section in
-                                    Text(section.dayStart, format: .dateTime.weekday(.wide).month(.abbreviated).day().year())
-                                        .recordSectionHeading()
-                                        .accessibilityAddTraits(.isHeader)
-                                    ForEach(section.appointments) { appointment in
-                                        appointmentLink(appointment, isInReview: true)
-                                    }
-                                }
-                            } label: {
-                                Text("Past appointments to review · \(model.reviewCount)")
-                                    .font(Typography.sectionHeading)
-                                    .monospacedDigit()
-                                    .foregroundStyle(ColorTokens.textSecondary)
-                                    .accessibilityIdentifier("schedule-review-toggle")
-                            }
-                            .tint(ColorTokens.textSecondary)
-                        } footer: {
-                            if reviewIsExpanded.wrappedValue {
-                                Text("Record work, reschedule, or cancel these appointments. Nothing is marked as a no-show automatically.")
-                            }
-                        }
-                        .listRowBackground(ColorTokens.surface)
-                    }
                     ForEach(model.currentSections) { section in
-                        RecordSection(Text(section.dayStart.formatted(date: .complete, time: .omitted))) {
+                        RecordSection(Text(verbatim: scheduleDay(section.dayStart))) {
                             ForEach(section.appointments) { appointment in
                                 appointmentLink(appointment)
                             }
@@ -129,14 +89,16 @@ struct ScheduleView: View {
             }
             .navigationDestination(for: ScheduleRoute.self) { route in
                 switch route {
+                case .reviewAppointments:
+                    reviewAppointments
                 case .unbookedFollowUps:
                     UnbookedFollowUpsView()
                 case .detail(let id):
-                    AppointmentDetailView(appointmentID: id)
+                    AppointmentDetailView(appointmentID: id, onAppointmentRemoved: reload)
                 case .recordWork(let id):
-                    AppointmentDetailView(appointmentID: id, initialAction: .recordWork)
+                    AppointmentDetailView(appointmentID: id, initialAction: .recordWork, onAppointmentRemoved: reload)
                 case .reschedule(let id):
-                    AppointmentDetailView(appointmentID: id, initialAction: .reschedule)
+                    AppointmentDetailView(appointmentID: id, initialAction: .reschedule, onAppointmentRemoved: reload)
                 }
             }
             .sheet(isPresented: $showsEditor, onDismiss: reload) {
@@ -161,6 +123,7 @@ struct ScheduleView: View {
                 reload()
             }
             .onChange(of: scope) { _, _ in reload() }
+            .onChange(of: workflowActions?.dismissedUnbookedFollowUps) { reload() }
             .onReceive(
                 ModelSaveChanges.publisher(in: context.container, entities: [
                     "Appointment", "AppointmentHorse", "Barn", "Horse", "Client", "Service", "Visit", "VisitHorse", "WorkItem"
@@ -168,6 +131,10 @@ struct ScheduleView: View {
             ) {
                 reload()
             }
+        }
+        .onChange(of: scheduleReselection) {
+            guard scope == .completed, !opensCompletedSchedule else { return }
+            scope = .scheduled
         }
         .onChange(of: opensCompletedSchedule, initial: true) { _, requested in
             guard requested else { return }
@@ -179,9 +146,92 @@ struct ScheduleView: View {
         }
     }
 
+    @ViewBuilder
+    private var attentionSection: some View {
+        if model.reviewCount > 0 || showsFollowUps {
+            Section {
+                if model.reviewCount > 0 {
+                    NavigationLink(value: ScheduleRoute.reviewAppointments) {
+                        LabeledContent {
+                            Text(model.reviewCount, format: .number)
+                                .monospacedDigit()
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        } label: {
+                            Label {
+                                Text("Needs Review").font(.headline)
+                            } icon: {
+                                Image(systemName: "exclamationmark.circle")
+                                    .foregroundStyle(ColorTokens.warning)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityHint("Opens past appointments without a completed visit.")
+                    .accessibilityIdentifier("schedule-review-open")
+                }
+                if showsFollowUps {
+                    NavigationLink(value: ScheduleRoute.unbookedFollowUps) {
+                        if followUps.hasLoadFailure {
+                            Text("Follow-ups Unavailable")
+                        } else {
+                            LabeledContent("Unbooked Follow-ups") {
+                                Text(followUps.rows.count, format: .number)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .navigationLinkIndicatorVisibility(.visible)
+                    .accessibilityIdentifier("schedule-unbooked-follow-ups")
+                }
+            }
+            .listRowBackground(ColorTokens.surface)
+        }
+    }
+
+    private var reviewAppointments: some View {
+        List {
+            if let alert = model.alert {
+                RecordEmptyStateRow(alert.title, description: Text(alert.message)) {
+                    emptyScheduleAction("Retry", symbol: "arrow.clockwise", identifier: "schedule-review-retry", action: reload)
+                }
+            } else if model.reviewCount == 0 {
+                ContentUnavailableView("No Appointments Need Review", systemImage: "calendar.badge.checkmark")
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(model.reviewSections) { section in
+                        ForEach(section.appointments) { appointment in
+                            appointmentLink(appointment, isInReview: true)
+                                .listRowBackground(ColorTokens.recordSurface)
+                        }
+                    }
+                } header: {
+                    Text("Open a past appointment to record work, reschedule, or cancel.")
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .textCase(nil)
+                }
+            }
+        }
+        .farrierFlowScrollBackground()
+        .navigationTitle("Needs Review")
+        .navigationBarTitleDisplayMode(.inline)
+        .farrierFlowRefreshable { reload() }
+        .onAppear(perform: reload)
+    }
+
+    private func scheduleDay(_ date: Date) -> String {
+        RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: calendar.timeZone)
+            .date(date, includesWeekday: true)
+    }
+
     private var emptyScheduleTitle: LocalizedStringResource {
         if let alert = model.alert { return alert.title }
-        if selectedServiceID != nil { return "No Matching Appointments" }
+        if selectedServiceID != nil {
+            return model.reviewCount > 0 ? "No Matching Upcoming Appointments" : "No Matching Appointments"
+        }
         return scope == .completed ? "No Completed Appointments" : "No upcoming appointments"
     }
 
@@ -212,7 +262,12 @@ struct ScheduleView: View {
 
     private func appointmentLink(_ appointment: ScheduleAppointment, isInReview: Bool = false) -> some View {
         NavigationLink(value: ScheduleRoute.detail(appointment.id)) {
-            AppointmentRow(startDate: appointment.startDate, summary: appointment.summary, isInReview: isInReview)
+            if isInReview {
+                AppointmentReviewRow(startDate: appointment.startDate, summary: appointment.summary)
+            } else {
+                AppointmentRow(startDate: appointment.startDate, summary: appointment.summary,
+                               isInCompletedList: scope == .completed)
+            }
         }
         .navigationLinkIndicatorVisibility(.visible)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -227,7 +282,7 @@ struct ScheduleView: View {
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if isInReview, subscription.allowsMutations {
+            if isInReview, appointment.summary.state == .needsReview, subscription.allowsMutations {
                 Button("Reschedule", systemImage: "calendar") {
                     path.append(ScheduleRoute.reschedule(appointment.id))
                 }
@@ -239,13 +294,6 @@ struct ScheduleView: View {
 
     private var showsFollowUps: Bool {
         scope == .scheduled && (followUps.hasLoadFailure || !followUps.rows.isEmpty)
-    }
-
-    private var reviewIsExpanded: Binding<Bool> {
-        Binding(
-            get: { reviewExpansionOverride ?? model.currentSections.isEmpty },
-            set: { reviewExpansionOverride = $0 }
-        )
     }
 
     private var usesLargeTitle: Bool {
@@ -275,7 +323,10 @@ struct ScheduleView: View {
 
     private func reload() {
         let now = appClock.now()
-        if scope == .scheduled { followUps.load(in: context, now: now, calendar: calendar) }
+        if scope == .scheduled {
+            followUps.load(in: context, now: now, calendar: calendar,
+                excluding: workflowActions?.dismissedUnbookedFollowUps ?? [])
+        }
         nextDay = CalendarRules.dayInterval(containing: now, calendar: calendar).end
         model.load(in: context, now: now, calendar: calendar,
                    scope: scope, serviceID: selectedServiceID)

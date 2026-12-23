@@ -5,7 +5,7 @@ struct AppointmentRow: View {
     @Environment(\.locale) private var locale
     let startDate: Date
     let summary: AppointmentRowSummary
-    var isInReview = false
+    var isInCompletedList = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
@@ -13,14 +13,14 @@ struct AppointmentRow: View {
                 Text(startDate, format: .dateTime.hour().minute())
                     .font(.title2.weight(.semibold))
                     .accessibilityLabel(Text(verbatim: startDate.formatted(Date.FormatStyle(
-                        date: isInReview ? .abbreviated : .omitted,
+                        date: .omitted,
                         time: .shortened, locale: locale, timeZone: appointmentTimeZone
                     ))))
                 if let identifier = summary.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != .current {
                     Text(verbatim: zone.abbreviation(for: startDate) ?? identifier)
                         .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
                 }
-                if summary.state != .scheduled && !hidesReviewStatus {
+                if summary.state != .scheduled && !hidesStatus {
                     if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: SpacingTokens.compact) }
                     Text(summary.state.title)
                         .font(Typography.recordMetadata)
@@ -52,7 +52,7 @@ struct AppointmentRow: View {
         .lineLimit(nil)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(hidesReviewStatus ? Text(summary.state.title) : Text(""))
+        .accessibilityValue(hidesStatus ? Text(summary.state.title) : Text(""))
         .accessibilityIdentifier("appointment-row-\(summary.barnName)")
         .environment(\.timeZone, appointmentTimeZone)
     }
@@ -61,8 +61,8 @@ struct AppointmentRow: View {
         summary.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
     }
 
-    private var hidesReviewStatus: Bool {
-        isInReview && summary.state == .needsReview
+    private var hidesStatus: Bool {
+        isInCompletedList && summary.state == .completed
     }
 
     private var headerLayout: AnyLayout {
@@ -79,5 +79,47 @@ struct AppointmentRow: View {
         case .inProgress: ColorTokens.brandActionText
         case .completed: ColorTokens.success
         }
+    }
+}
+
+struct AppointmentReviewRow: View {
+    @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+    let startDate: Date
+    let summary: AppointmentRowSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            Text(verbatim: summary.barnName)
+                .font(Typography.recordTitle)
+            Text(verbatim: summary.horseDetail)
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
+            Text(verbatim: dateAndTime)
+                .font(.footnote)
+                .foregroundStyle(ColorTokens.textSecondary)
+                .accessibilityIdentifier("appointment-review-date")
+            if summary.state == .inProgress {
+                Text(summary.state.title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ColorTokens.brandActionText)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(summary.state == .needsReview ? Text(summary.state.title) : Text(""))
+        .accessibilityIdentifier("appointment-row-\(summary.barnName)")
+    }
+
+    private var dateAndTime: String {
+        let appointmentZone = summary.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
+        let formatter = RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: appointmentZone)
+        let date = formatter.dateTime(startDate)
+        guard appointmentZone != calendar.timeZone,
+              let abbreviation = appointmentZone.abbreviation(for: startDate) else { return date }
+        return "\(date) \(abbreviation)"
     }
 }

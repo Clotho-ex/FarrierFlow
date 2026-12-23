@@ -11,25 +11,14 @@ final class RootNavigationUITests: XCTestCase {
         activeVisit.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
 
-        let photographs = app.buttons["visit-photographs-Atlas"].firstMatch
-        if !photographs.exists { app.buttons["visit-horse-toggle-Atlas"].tap() }
-        for _ in 0..<4 where !photographs.isHittable {
+        let photographs = app.buttons["visit-add-photos"]
+        for _ in 0..<8 where !photographs.isHittable {
             app.swipeUp()
         }
         XCTAssertTrue(photographs.waitForExistence(timeout: 3))
-        let visibleLabel = app.staticTexts[
-            "visit-photographs-label-Atlas"
-        ].firstMatch
-        XCTAssertTrue(
-            visibleLabel.waitForExistence(timeout: 3),
-            "The Visit editor should visibly label the photograph row."
-        )
-        XCTAssertTrue(visibleLabel.label.contains("Add Photo"), visibleLabel.label)
-        XCTAssertEqual(
-            photographs.label.components(separatedBy: "Add Photo").count - 1,
-            1,
-            "The empty Visit photo row should expose one Add Photo action."
-        )
+        XCTAssertEqual(photographs.label, "Add Photos")
+        XCTAssertEqual(app.buttons.matching(identifier: "visit-add-photos").count, 1)
+        XCTAssertFalse(app.buttons["visit-photographs-Atlas"].exists)
     }
 
     @MainActor

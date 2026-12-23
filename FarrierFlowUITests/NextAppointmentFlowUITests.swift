@@ -12,8 +12,8 @@ final class NextAppointmentFlowUITests: XCTestCase {
         let app = launch(storeName: "NextAppointmentPinnedAction-\(UUID().uuidString)")
         defer { app.terminate() }
 
-        openSourceVisit(for: earliestHorseName, in: app)
-        let schedule = app.buttons["schedule-next-appointment"]
+        openTodayFollowUp(in: app)
+        let schedule = app.buttons["today-next-appointment-open"]
         XCTAssertTrue(schedule.waitForExistence(timeout: 5))
         schedule.tap()
 
@@ -21,7 +21,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertTrue(continueButton.waitForExistence(timeout: 5))
         XCTAssertTrue(continueButton.isHittable)
         XCTAssertGreaterThan(continueButton.frame.midY, app.frame.height * 0.6)
-        XCTAssertEqual(continueButton.label, "Schedule")
+        XCTAssertEqual(continueButton.label, "Schedule Together")
         let notNow = app.buttons["next-appointment-not-now"]
         XCTAssertTrue(notNow.isHittable)
         XCTAssertFalse(app.navigationBars["Next Appointment"].buttons["Not Now"].exists)
@@ -43,8 +43,8 @@ final class NextAppointmentFlowUITests: XCTestCase {
         let app = launch(storeName: "NextAppointment-\(UUID().uuidString)")
         defer { app.terminate() }
 
-        openSourceVisit(for: earliestHorseName, in: app)
-        let schedule = app.buttons["schedule-next-appointment"]
+        openTodayFollowUp(in: app)
+        let schedule = app.buttons["today-next-appointment-open"]
         XCTAssertTrue(schedule.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(schedule.frame.width, app.frame.width * 0.65)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -55,10 +55,14 @@ final class NextAppointmentFlowUITests: XCTestCase {
 
         assertInitialProjection(in: app)
         let initialStart = proposedStartValue(in: app)
+        XCTAssertTrue(app.staticTexts["All selected horses will be booked for this start."].exists)
+        XCTAssertEqual(app.buttons["next-appointment-confirm"].label, "Schedule Together")
 
         setHorse(earliestHorseName, selected: false, in: app)
         let recalculatedStart = waitForProposedStartChange(from: initialStart, in: app)
         XCTAssertNotEqual(recalculatedStart, initialStart)
+        XCTAssertEqual(app.buttons["next-appointment-confirm"].label, "Schedule")
+        assertHorse(laterHorseName, contains: ["Suggested"], excludes: ["Books for"], in: app)
 
         setHorse(notServicedHorseName, selected: true, in: app)
 
@@ -71,8 +75,8 @@ final class NextAppointmentFlowUITests: XCTestCase {
 
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertEqual(appointmentRows(in: app).count, 1)
-        openSourceVisit(for: earliestHorseName, in: app)
-        app.buttons["schedule-next-appointment"].tap()
+        openTodayFollowUp(in: app)
+        app.buttons["today-next-appointment-open"].tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
 
         assertHorse(
@@ -103,12 +107,13 @@ final class NextAppointmentFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "NextAppointmentPrimaryAX-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "next-appointment"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_NEXT_APPOINTMENT_CARD"] = "1"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         app.launch()
         defer { app.terminate() }
-        openSourceVisit(for: earliestHorseName, in: app)
-        let schedule = app.buttons["schedule-next-appointment"]
+        openTodayFollowUp(in: app)
+        let schedule = app.buttons["today-next-appointment-open"]
         XCTAssertTrue(bringIntoView(schedule, in: app))
         if schedule.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp() }
         XCTAssertTrue(schedule.isEnabled)
@@ -132,76 +137,17 @@ final class NextAppointmentFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = storeName
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "next-appointment"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_NEXT_APPOINTMENT_CARD"] = "1"
         app.launchEnvironment["TZ"] = "America/New_York"
         app.launch()
         return app
     }
 
     @MainActor
-    private func openSourceVisit(
-        for horseName: String,
-        in app: XCUIApplication
-    ) {
-        if app.navigationBars["Visit"].exists,
-           bringIntoView(app.buttons["schedule-next-appointment"], in: app) {
-            return
-        }
-        let clients = app.tabBars.buttons["Clients"]
-        for _ in 0..<2 {
-            clients.tap()
-            if app.navigationBars["Clients"].waitForExistence(timeout: 2) {
-                break
-            }
-        }
-        XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 3))
-        if app.navigationBars["Visit"].exists,
-           bringIntoView(app.buttons["schedule-next-appointment"], in: app) {
-            return
-        }
-        let client = app.buttons["client-row-\(clientName)"]
-        XCTAssertTrue(client.waitForExistence(timeout: 5))
-        let horse = app.buttons["horse-row-\(horseName)"]
-        guard tapUntilDestinationAppears(client, destination: horse, in: app) else {
-            return
-        }
-        let history = app.descendants(matching: .any)[
-            "horse-history-visit-\(horseName)"
-        ]
-        guard tapUntilDestinationAppears(horse, destination: history, in: app) else {
-            return
-        }
-        guard tapUntilDestinationAppears(
-            history,
-            destination: app.navigationBars["Visit"],
-            in: app
-        ) else {
-            return
-        }
-        XCTAssertTrue(
-            bringIntoView(app.buttons["schedule-next-appointment"], in: app)
-        )
-    }
-
-    @MainActor
-    private func tapUntilDestinationAppears(
-        _ trigger: XCUIElement,
-        destination: XCUIElement,
-        in app: XCUIApplication
-    ) -> Bool {
-        for _ in 0..<2 {
-            guard trigger.waitForExistence(timeout: 3) else { continue }
-            if !trigger.isHittable {
-                _ = bringIntoView(trigger, in: app)
-            }
-            if trigger.isHittable {
-                trigger.tap()
-            }
-            if destination.waitForExistence(timeout: 3) || bringIntoView(destination, in: app) {
-                return true
-            }
-        }
-        XCTFail("Expected destination did not appear after tapping \(trigger)")
-        return false
+    private func openTodayFollowUp(in app: XCUIApplication) {
+        app.selectFarrierFlowTab("Today")
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(bringIntoView(app.buttons["today-next-appointment-open"], in: app))
     }
 
     @MainActor
@@ -224,12 +170,12 @@ final class NextAppointmentFlowUITests: XCTestCase {
         assertHorse(
             earliestHorseName,
             contains: ["Serviced", "4 weeks", "Suggested", "Selected"],
-            excludes: ["Already Scheduled"],
+            excludes: ["Already Scheduled", "Books for"],
             in: app
         )
         assertHorse(
             laterHorseName,
-            contains: ["Serviced", "6 weeks", "Suggested", "Selected"],
+            contains: ["Serviced", "6 weeks", "Suggested", "Selected", "Books for"],
             excludes: ["Already Scheduled"],
             in: app
         )

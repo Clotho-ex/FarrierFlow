@@ -44,6 +44,7 @@ struct AppointmentDetail: Equatable {
         barnContactNotes = appointment.barn?.contactNotes
         expectedDurationMinutes = appointment.expectedDurationMinutes
         notes = appointment.notes
+        let hasCompletedVisit = appointment.visit?.completedAt != nil
         horses = appointment.appointmentHorses.map { membership in
             let horse = membership.horse
             return Horse(
@@ -53,7 +54,9 @@ struct AppointmentDetail: Equatable {
                 clientName: horse?.client?.name,
                 clientPhone: horse?.client?.phone,
                 safetyNotes: horse?.safetyNotes,
-                plannedServiceName: membership.plannedService?.name
+                plannedServiceName: (hasCompletedVisit
+                    ? membership.plannedService
+                    : membership.resolvedPlannedService)?.name
             )
         }
         visit = appointment.visit.map {

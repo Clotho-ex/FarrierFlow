@@ -19,12 +19,18 @@ nonisolated enum FollowUpTiming: Equatable {
         switch self {
         case .past(let days): "Suggested \(days) days ago"
         case .today: "Suggested today"
-        case .upcoming(let days): "Due in \(days) days"
+        case .upcoming(let days): "Suggested in \(days) days"
         }
     }
 }
 
+nonisolated enum UnbookedFollowUpID: Hashable, Codable {
+    case synced(UUID)
+    case local(PersistentIdentifier)
+}
+
 nonisolated struct UnbookedFollowUpReference: Equatable {
+    let suggestionID: UnbookedFollowUpID
     let horseID: PersistentIdentifier
     let barnID: PersistentIdentifier
     let clientID: PersistentIdentifier
@@ -56,8 +62,7 @@ enum UnbookedFollowUpRules {
             // Past unresolved bookings belong in the review queue too.
             if appointment.visit?.completedAt == nil { return nil }
         }
-        var latest: CompletedVisitRecency?
-        var sourceStart: Date?
+        var latest: (recency: CompletedVisitRecency, start: Date, id: UnbookedFollowUpID)?
         for membership in horse.visitHorses {
             guard membership.horse === horse, let visit = membership.visit,
                   visit.visitHorses.contains(where: { $0 === membership }) else {
@@ -74,19 +79,19 @@ enum UnbookedFollowUpRules {
                   membership.workItems.allSatisfy({ $0.visitHorse === membership }) else {
                 throw ReadError.invalidMembership
             }
-            if latest == nil || latest.map({ CompletedVisitRecency.precedes(recency, $0,
-                sourceVisitID: $0.visitID) }) == true {
-                latest = recency
-                sourceStart = visit.appointment?.startDate ?? visit.startedAt
+            if latest.map({ CompletedVisitRecency.precedes(recency, $0.recency,
+                sourceVisitID: $0.recency.visitID) }) ?? true {
+                latest = (recency, visit.appointment?.startDate ?? visit.startedAt,
+                    membership.syncID.map(UnbookedFollowUpID.synced) ?? .local(membership.persistentModelID))
             }
         }
-        guard let latest, let sourceStart,
+        guard let latest,
               let suggested = NextAppointmentSuggestionRules.suggestedStart(
-                visitStartedAt: latest.startedAt, intervalWeeks: horse.appointmentIntervalWeeks,
-                sourceAppointmentStart: sourceStart, calendar: calendar) else { return nil }
+                visitStartedAt: latest.recency.startedAt, intervalWeeks: horse.appointmentIntervalWeeks,
+                sourceAppointmentStart: latest.start, calendar: calendar) else { return nil }
         return UnbookedFollowUp(reference: UnbookedFollowUpReference(
-            horseID: horse.persistentModelID, barnID: barn.persistentModelID,
-            clientID: client.persistentModelID, service: latest,
+            suggestionID: latest.id, horseID: horse.persistentModelID, barnID: barn.persistentModelID,
+            clientID: client.persistentModelID, service: latest.recency,
             intervalWeeks: horse.appointmentIntervalWeeks, suggestedStart: suggested),
             horseName: horse.name, clientName: client.name, barnName: barn.name)
     }
@@ -106,7 +111,8 @@ final class UnbookedFollowUpsModel {
     private(set) var hasLoadFailure = false
     var alert: FeatureAlert?
 
-    func load(in context: ModelContext, now: Date, calendar: Calendar) {
+    func load(in context: ModelContext, now: Date, calendar: Calendar,
+              excluding dismissed: Set<UnbookedFollowUpID> = []) {
         do {
             let readContext = ModelContext(context.container)
             let today = calendar.startOfDay(for: now)
@@ -115,7 +121,7 @@ final class UnbookedFollowUpsModel {
             }
             rows = try readContext.fetch(FetchDescriptor<Horse>()).compactMap {
                 try UnbookedFollowUpRules.candidate(for: $0, calendar: calendar)
-            }.filter { $0.suggestedStart < end }.sorted {
+            }.filter { $0.suggestedStart < end && !dismissed.contains($0.reference.suggestionID) }.sorted {
                 if $0.suggestedStart != $1.suggestedStart { return $0.suggestedStart < $1.suggestedStart }
                 let order = $0.horseName.localizedStandardCompare($1.horseName)
                 if order != .orderedSame { return order == .orderedAscending }
@@ -129,8 +135,9 @@ final class UnbookedFollowUpsModel {
     }
 
     func makeSeed(for horseID: PersistentIdentifier, in context: ModelContext,
-                  now: Date, calendar: Calendar) -> NextAppointmentSeed? {
-        load(in: context, now: now, calendar: calendar)
+                  now: Date, calendar: Calendar,
+                  excluding dismissed: Set<UnbookedFollowUpID> = []) -> NextAppointmentSeed? {
+        load(in: context, now: now, calendar: calendar, excluding: dismissed)
         guard !hasLoadFailure, let row = rows.first(where: { $0.id == horseID }) else {
             alert = FeatureAlert(title: "Follow-up Unavailable",
                 message: "This horse’s work or booking has changed. Review the updated follow-ups before scheduling.")

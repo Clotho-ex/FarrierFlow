@@ -156,6 +156,15 @@ struct UITestLaunchConfiguration {
                 now: referenceDate ?? .now,
                 screenshotStage: screenshotStage
             )
+            if scenario == .nextAppointment,
+               ProcessInfo.processInfo.environment["FARRIERFLOW_UI_TEST_NEXT_APPOINTMENT_CARD"] == "1",
+               let onboardingDefaults {
+                let followUps = AppWorkflowActions(preferences: onboardingDefaults)
+                let visits = try container.mainContext.fetch(FetchDescriptor<Visit>())
+                for visit in visits where visit.completedAt != nil {
+                    followUps.queueVisitFollowUp(visitID: visit.persistentModelID, in: container)
+                }
+            }
         } else {
             try UITestFixtures.seedOwnerIdentity(in: container)
         }

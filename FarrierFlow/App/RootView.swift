@@ -27,7 +27,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.appExperience) private var experience
-    @State private var workflowActions = AppWorkflowActions()
+    @State private var workflowActions: AppWorkflowActions
     @State private var setupModel = OwnerSetupReadinessModel()
     @State private var onboarding: OnboardingExperienceModel
     @State private var showsBackupInvitation = false
@@ -36,6 +36,7 @@ struct RootView: View {
 
     init(onboardingDefaults: UserDefaults = .standard) {
         self.onboardingDefaults = onboardingDefaults
+        _workflowActions = State(initialValue: AppWorkflowActions(preferences: onboardingDefaults))
         _onboarding = State(
             initialValue: OnboardingExperienceModel(defaults: onboardingDefaults)
         )
@@ -171,13 +172,20 @@ struct RootView: View {
 
     private var appTabs: some View {
         @Bindable var workflowActions = workflowActions
-        return TabView(selection: $workflowActions.selectedTab) {
+        let tabSelection = Binding(
+            get: { workflowActions.selectedTab },
+            set: { workflowActions.selectTabFromTabBar($0) }
+        )
+        return TabView(selection: tabSelection) {
             Tab("Today", systemImage: "sun.max", value: .today) {
                 TodayView()
             }
 
             Tab("Schedule", systemImage: "calendar", value: .schedule) {
-                ScheduleView(opensCompletedSchedule: $workflowActions.opensCompletedSchedule)
+                ScheduleView(
+                    opensCompletedSchedule: $workflowActions.opensCompletedSchedule,
+                    scheduleReselection: workflowActions.scheduleReselection
+                )
             }
 
             Tab("Clients", systemImage: "person.2", value: .clients) {

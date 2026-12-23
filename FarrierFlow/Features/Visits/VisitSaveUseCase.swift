@@ -64,7 +64,7 @@ enum VisitSaveUseCase {
                 )
             }
             let plannedService = visit.appointment?.appointmentHorses
-                .first(where: { $0.horse?.persistentModelID == horse.persistentModelID })?.plannedService
+                .first(where: { $0.horse?.persistentModelID == horse.persistentModelID })?.resolvedPlannedService
                 ?? horse.defaultService
             return VisitHorseDraft(
                 id: visitHorse.persistentModelID,

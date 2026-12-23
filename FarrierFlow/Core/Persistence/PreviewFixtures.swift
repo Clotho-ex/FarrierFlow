@@ -574,7 +574,11 @@ enum UITestFixtures {
                     : index == 8 ? "A Horse With a Particularly Long Registered Name"
                     : "Horse \(index + 1)-\(horseIndex + 1)"
                 let horse = Horse(name: horseName, client: client, currentBarn: barn)
-                horse.defaultService = fullSet
+                if index == 1 {
+                    horse.defaultService = trim
+                } else if [0, 3, 4].contains(index) {
+                    horse.defaultService = fullSet
+                }
                 context.insert(horse)
                 client.horses.append(horse)
                 barn.horses.append(horse)

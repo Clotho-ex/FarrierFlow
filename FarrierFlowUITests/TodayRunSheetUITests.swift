@@ -13,6 +13,7 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertEqual(start.frame.minX, featured.frame.minX, accuracy: 2)
         XCTAssertEqual(start.frame.maxX, featured.frame.maxX, accuracy: 2)
         XCTAssertGreaterThanOrEqual(start.frame.height, 44)
+        XCTAssertLessThan(start.frame.height, 56)
         XCTAssertGreaterThan(start.frame.minY, featured.frame.maxY)
         capture(app, name: "Today full-width Start Visit below the featured appointment")
         start.tap()

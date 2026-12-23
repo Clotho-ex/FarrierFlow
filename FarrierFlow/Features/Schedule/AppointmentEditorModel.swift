@@ -11,7 +11,6 @@ nonisolated enum AppointmentEditorLoadState: Equatable {
 
 nonisolated enum AppointmentEditorLoadError: Error, Equatable {
     case appointmentUnavailable
-    case invalidLockedGraph
 }
 
 nonisolated enum AppointmentStartDateRules {
@@ -81,8 +80,6 @@ final class AppointmentEditorModel {
     private(set) var hasVisit = false
     private(set) var lockedBarnName: String?
     private(set) var lockedHorseNames: [String] = []
-    private var lockedBarnID: PersistentIdentifier?
-    private var lockedHorseIDs = Set<PersistentIdentifier>()
     @ObservationIgnored private let initialNow: Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let initialSuggestedStart: Date?
@@ -97,9 +94,14 @@ final class AppointmentEditorModel {
     var alert: FeatureAlert?
 
     var selectedFollowUp: UnbookedFollowUpReference? {
-        guard let unbookedFollowUp,
-              draft.selectedHorseIDs.contains(unbookedFollowUp.horseID),
+        guard let unbookedFollowUp = followUpForSelectedHorse,
               draft.barnID == unbookedFollowUp.barnID else { return nil }
+        return unbookedFollowUp
+    }
+
+    private var followUpForSelectedHorse: UnbookedFollowUpReference? {
+        guard let unbookedFollowUp,
+              draft.selectedHorseIDs.contains(unbookedFollowUp.horseID) else { return nil }
         return unbookedFollowUp
     }
 
@@ -108,14 +110,11 @@ final class AppointmentEditorModel {
     }
 
     var canSave: Bool {
-        loadState == .loaded && saveRequirement == nil
+        loadState == .loaded && !hasVisit && saveRequirement == nil
     }
 
     var saveRequirement: AppointmentSaveRequirement? {
-        guard loadState == .loaded else { return nil }
-        guard lockedDraftMatchesPersistedMembership else {
-            return .lockedMembership
-        }
+        guard loadState == .loaded, !hasVisit else { return nil }
         return draft.saveRequirement
     }
 
@@ -184,21 +183,21 @@ final class AppointmentEditorModel {
         loadState = .loading
         do {
             if let appointmentID {
-                guard let appointment = try context.existingModel(
+                let readContext = ModelContext(context.container)
+                guard let appointment = try readContext.existingModel(
                     Appointment.self,
                     for: appointmentID
                 ) else {
                     throw AppointmentEditorLoadError.appointmentUnavailable
                 }
-                if appointment.visit != nil {
-                    let lock = try visitLock(for: appointment)
-                    apply(lock, synchronizingDraft: true)
+                updateVisitLock(from: appointment)
+                if hasVisit {
                     barns = []
                     eligibleHorses = []
+                    services = []
                     loadState = .loaded
                     return
                 }
-                updateVisitLock(from: appointment)
             } else {
                 try applyStartSuggestionIfNeeded(in: context)
                 try applyOwnerDefaultIfNeeded(in: context)
@@ -283,10 +282,15 @@ final class AppointmentEditorModel {
 
     func save(
         in context: ModelContext,
-        analyticsClient: any AnalyticsClient = NoOpAnalyticsClient()
+        analyticsClient: any AnalyticsClient = NoOpAnalyticsClient(),
+        onFollowUpBooked: (UnbookedFollowUpID) -> Void = { _ in }
     ) -> PersistentIdentifier? {
-        if appointmentID == nil, let unbookedFollowUp,
-           draft.selectedHorseIDs.contains(unbookedFollowUp.horseID) {
+        guard !hasVisit else {
+            alert = Self.workStartedAlert
+            return nil
+        }
+        let bookedFollowUp = appointmentID == nil ? followUpForSelectedHorse : nil
+        if let unbookedFollowUp = bookedFollowUp {
             do {
                 guard try UnbookedFollowUpRules.isCurrent(unbookedFollowUp,
                     in: context.container, calendar: calendar) else {
@@ -300,8 +304,14 @@ final class AppointmentEditorModel {
         }
         if let originalDraft, let appointmentID {
             do {
-                guard let current = try ModelContext(context.container).existingModel(Appointment.self, for: appointmentID) else {
+                let readContext = ModelContext(context.container)
+                guard let current = try readContext.existingModel(Appointment.self, for: appointmentID) else {
                     throw DraftSaveError.changedSinceEditing
+                }
+                updateVisitLock(from: current)
+                guard !hasVisit else {
+                    alert = Self.workStartedAlert
+                    return nil
                 }
                 draft = try DraftSaveRules.merge(original: originalDraft, proposed: draft,
                     current: AppointmentEditorModel(appointment: current, calendar: calendar).draft)
@@ -321,43 +331,10 @@ final class AppointmentEditorModel {
             guard let existing = context.model(for: appointmentID) as? Appointment else {
                 return nil
             }
-            if existing.visit != nil {
-                let lock: AppointmentVisitLock
-                do {
-                    lock = try visitLock(for: existing)
-                    apply(lock, synchronizingDraft: false)
-                } catch {
-                    alert = FeatureAlert(
-                        title: "Appointment Unavailable",
-                        message: "The appointment’s locked visit records couldn’t be verified."
-                    )
-                    return nil
-                }
-                guard lockedDraftMatchesPersistedMembership else {
-                    alert = FeatureAlert(
-                        title: "Work Has Started",
-                        message: "The service location and horses can’t change after a visit starts."
-                    )
-                    return nil
-                }
-
-                existing.timeZoneIdentifier = draft.timeZoneIdentifier
-                existing.startDate = draft.startDate
-                existing.notes = TextNormalization.optional(draft.notes)
-                existing.expectedDurationMinutes = draft.expectedDurationMinutes
-                do {
-                    try DomainGraphValidator.save(context)
-                    draft = AppointmentEditorModel(appointment: existing, calendar: calendar).draft
-                    originalDraft = draft
-                    return existing.persistentModelID
-                } catch {
-                    context.rollback()
-                    alert = FeatureAlert(
-                        title: "Couldn’t Save Appointment",
-                        message: "Your changes are still in the form. Try saving again."
-                    )
-                    return nil
-                }
+            guard existing.visit == nil else {
+                updateVisitLock(from: existing)
+                alert = Self.workStartedAlert
+                return nil
             }
             existingAppointment = existing
         } else {
@@ -454,6 +431,7 @@ final class AppointmentEditorModel {
 
         do {
             try DomainGraphValidator.save(context)
+            if let bookedFollowUp { onFollowUpBooked(bookedFollowUp.suggestionID) }
             draft = AppointmentEditorModel(appointment: appointment, calendar: calendar).draft
             originalDraft = draft
             if existingAppointment == nil {
@@ -556,132 +534,17 @@ final class AppointmentEditorModel {
         draft.serviceIDsByHorse = draft.serviceIDsByHorse.filter { draft.selectedHorseIDs.contains($0.key) }
     }
 
-    private var lockedDraftMatchesPersistedMembership: Bool {
-        !hasVisit || (
-            draft.barnID == lockedBarnID
-                && draft.selectedHorseIDs == lockedHorseIDs
-        )
-    }
-
     private func updateVisitLock(from appointment: Appointment?) {
-        guard let appointment, appointment.visit != nil else {
-            hasVisit = false
-            lockedBarnID = nil
-            lockedBarnName = nil
-            lockedHorseIDs = []
-            lockedHorseNames = []
-            return
-        }
-
-        hasVisit = true
-        lockedBarnID = appointment.barn?.persistentModelID
-        lockedBarnName = appointment.barn?.name
-        lockedHorseIDs = Set(
-            appointment.appointmentHorses.compactMap { $0.horse?.persistentModelID }
-        )
-        lockedHorseNames = appointment.appointmentHorses
-            .compactMap(\.horse?.name)
-            .sorted(using: String.StandardComparator(.localizedStandard))
+        hasVisit = appointment?.visit != nil
+        lockedBarnName = hasVisit ? appointment?.barn?.name : nil
+        lockedHorseNames = hasVisit
+            ? appointment?.appointmentHorses.compactMap(\.horse?.name)
+                .sorted(using: String.StandardComparator(.localizedStandard)) ?? []
+            : []
     }
 
-    private func visitLock(for appointment: Appointment) throws -> AppointmentVisitLock {
-        guard
-            let barn = appointment.barn,
-            let barnName = TextNormalization.required(barn.name),
-            let visit = appointment.visit,
-            visit.appointment === appointment,
-            visit.barn === barn,
-            TextNormalization.required(visit.serviceLocationNameSnapshot) != nil,
-            !appointment.appointmentHorses.isEmpty,
-            !visit.visitHorses.isEmpty
-        else {
-            throw AppointmentEditorLoadError.invalidLockedGraph
-        }
-
-        var appointmentHorseIDs = Set<PersistentIdentifier>()
-        var horseNames: [String] = []
-        for membership in appointment.appointmentHorses {
-            guard
-                membership.appointment === appointment,
-                let horse = membership.horse,
-                horse.client != nil,
-                horse.currentBarn != nil,
-                let horseName = TextNormalization.required(horse.name),
-                appointmentHorseIDs.insert(horse.persistentModelID).inserted
-            else {
-                throw AppointmentEditorLoadError.invalidLockedGraph
-            }
-            horseNames.append(horseName)
-        }
-
-        var visitHorseIDs = Set<PersistentIdentifier>()
-        var hasPendingHorse = false
-        var hasServicedHorse = false
-        for membership in visit.visitHorses {
-            guard
-                membership.visit === visit,
-                let horse = membership.horse,
-                horse.client != nil,
-                horse.currentBarn != nil,
-                visitHorseIDs.insert(horse.persistentModelID).inserted,
-                let outcome = VisitOutcome(rawValue: membership.outcomeRawValue),
-                TextNormalization.optional(membership.workNotes ?? "") == nil
-                    || outcome == .serviced
-            else {
-                throw AppointmentEditorLoadError.invalidLockedGraph
-            }
-            hasPendingHorse = hasPendingHorse || outcome == .pending
-            hasServicedHorse = hasServicedHorse || outcome == .serviced
-        }
-
-        guard visitHorseIDs == appointmentHorseIDs else {
-            throw AppointmentEditorLoadError.invalidLockedGraph
-        }
-        if let completedAt = visit.completedAt {
-            guard
-                completedAt >= visit.startedAt,
-                !hasPendingHorse,
-                hasServicedHorse
-            else {
-                throw AppointmentEditorLoadError.invalidLockedGraph
-            }
-        } else {
-            guard visit.visitHorses.allSatisfy({
-                $0.horse?.currentBarn === barn
-            }) else {
-                throw AppointmentEditorLoadError.invalidLockedGraph
-            }
-        }
-
-        return AppointmentVisitLock(
-            barnID: barn.persistentModelID,
-            barnName: barnName,
-            horseIDs: appointmentHorseIDs,
-            horseNames: horseNames.sorted(
-                using: String.StandardComparator(.localizedStandard)
-            )
-        )
-    }
-
-    private func apply(
-        _ lock: AppointmentVisitLock,
-        synchronizingDraft: Bool
-    ) {
-        hasVisit = true
-        lockedBarnID = lock.barnID
-        lockedBarnName = lock.barnName
-        lockedHorseIDs = lock.horseIDs
-        lockedHorseNames = lock.horseNames
-        if synchronizingDraft {
-            draft.barnID = lock.barnID
-            draft.selectedHorseIDs = lock.horseIDs
-        }
-    }
-}
-
-private struct AppointmentVisitLock {
-    let barnID: PersistentIdentifier
-    let barnName: String
-    let horseIDs: Set<PersistentIdentifier>
-    let horseNames: [String]
+    private static let workStartedAlert = FeatureAlert(
+        title: "Work Has Started",
+        message: "The appointment can’t be edited after a visit starts."
+    )
 }

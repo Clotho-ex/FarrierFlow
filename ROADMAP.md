@@ -640,19 +640,17 @@ provider integrations remain deferred.
 
 **Status:** Complete. Units 1 through 6 are implemented and verified.
 
-After successful Visit completion, offer a dismissible assistant that uses each
-Horse's interval to prepare one editable Appointment draft. Preselect eligible
-Serviced Horses, show every individual suggested date, use the earliest date at
-the source Appointment's local time, and protect against already-scheduled or
-superseded work. Keep the same action recoverable from completed Visit detail
-through Horse History.
+After successful Visit completion, show an eligible follow-up as a
+dismissible reminder on Today. Opening it starts the assistant, which
+preselects eligible Serviced Horses, shows each suggested date, and uses the
+earliest date at the source Appointment's local time. Protect against already
+scheduled or superseded work. Unbooked follow-ups remain available in Schedule.
 
-The farrier must review and save the normal Appointment. Add no automatic
-creation, recurring series, reminder queue, Today ranking change, model, or
-migration.
+The farrier reviews and saves the normal Appointment. Reminder preferences
+are stored on this device. No Appointment is created automatically.
 
-Closure verifies the complete three-Horse flow, Not Now without persistence,
-Horse History recovery, selection-driven date recalculation, manual override
+Original slice verification covered the complete three-Horse flow, Not Now
+without persistence, Horse History recovery, selection-driven date recalculation, manual override
 retention, ordinary subset save, Appointment detail, store reopening, and fresh
 partial-duplicate projection. VoiceOver with accessibility Dynamic Type, iOS
 18 and iOS 26 tests, persistent reopening, and both platform builds pass.

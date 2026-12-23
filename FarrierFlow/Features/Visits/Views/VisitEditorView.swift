@@ -372,6 +372,7 @@ struct VisitEditorView: View {
             guard subscription.allowsMutations else { return }
             focusedWorkNotesID = nil
             if model.completeVisit(at: appClock.now(), analyticsClient: analyticsClient) {
+                workflowActions?.queueVisitFollowUp(visitID: model.visitID, in: context.container)
                 onCompleted?(model.visitID)
                 dismiss()
             }

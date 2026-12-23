@@ -13,9 +13,9 @@ to Complete Visit. Observable draft WorkItems supply live Draft/Saved totals.
 Edit Visit Service lets the farrier replace or remove one recorded line. Prices
 are edited in the Services catalog, and recorded work keeps its saved amount.
 
-Schedule Next Visit uses explicit Schedule Next Appointment and Not Now footer
-actions, retains multi-horse selection, and returns to Today after either choice.
-No custom navigation or animation system is introduced.
+Today shows a dismissible next-appointment reminder after eligible visits.
+Opening it presents the assistant, which retains multi-horse selection and
+uses explicit Schedule Next Appointment and Not Now actions.
 name: FarrierFlow
 description: A native field book for running an independent farrier business.
 ---

@@ -2,6 +2,32 @@ import XCTest
 
 final class TodayEmptyStateUITests: XCTestCase {
     @MainActor
+    func testLoadDemoDataFromTodayAndReopenTheSameRecords() {
+        let app = launch(scenario: "today-empty")
+        defer { app.terminate() }
+        let load = app.buttons["load-demo-data"]
+        XCTAssertTrue(load.waitForExistence(timeout: 5))
+        capture(app, "Load Demo Data in empty Today")
+        load.tap()
+        let firstStop = app.buttons["today-run-sheet-scheduled"]
+        XCTAssertTrue(firstStop.waitForExistence(timeout: 5))
+        XCTAssertTrue(firstStop.label.contains("Copper Lark Farm"))
+        capture(app, "Today after loading demo appointments")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(firstStop.waitForExistence(timeout: 5))
+        XCTAssertFalse(load.exists)
+        app.selectFarrierFlowTab("Clients")
+        for client in ["Nora Ellis", "Mateo Bennett", "Avery Brooks"] {
+            let row = app.buttons["client-row-\(client)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 3))
+            XCTAssertTrue(row.label.contains("2 horses"))
+        }
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "client-row-")).count, 3)
+    }
+
+    @MainActor
     func testReadyStateOpensSchedulingWithoutRequiringAnExistingService() {
         let app = launch(scenario: "today-ready")
         defer { app.terminate() }

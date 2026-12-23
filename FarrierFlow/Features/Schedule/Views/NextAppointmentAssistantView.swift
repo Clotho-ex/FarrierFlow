@@ -7,6 +7,7 @@ struct NextAppointmentAssistantView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.selectedAppTab) private var selectedAppTab
+    @Environment(\.backupSync) private var backupSync
     @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
@@ -36,16 +37,17 @@ struct NextAppointmentAssistantView: View {
                                 isScheduling = true
                                 if model.schedule(in: context, now: appClock.now(),
                                     calendar: calendar, locale: locale, analyticsClient: analyticsClient) != nil {
+                                    backupSync?.appointmentWasSaved()
                                     workflowActions?.appointmentSaved()
                                     finish()
                                 } else {
                                     isScheduling = false
                                 }
                             } label: {
-                                Text("Schedule").frame(maxWidth: .infinity, minHeight: 32)
+                                (booksTogether ? Text("Schedule Together") : Text("Schedule"))
+                                    .farrierFlowStandardPrimaryActionLabel()
                             }
-                            .farrierFlowPrimaryAction()
-                            .controlSize(.regular)
+                            .farrierFlowStandardPrimaryAction()
                             .disabled(isScheduling || model.makeSeed() == nil)
                             .accessibilityIdentifier("next-appointment-confirm")
                         }
@@ -101,22 +103,27 @@ struct NextAppointmentAssistantView: View {
                         displayedComponents: [.date, .hourAndMinute]
                     )
                     .environment(\.timeZone, model.appointmentTimeZone)
+                    if booksTogether {
+                        Text("All selected horses will be booked for this start.")
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                    }
                     if !projection.hasFollowUpSuggestion {
                         Text("No selected Horse has a follow-up suggestion. Choose any available start.")
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                     }
                 } footer: {
-                    Text("Last visit at \(projection.sourceBarnName) on \(projection.sourceWorkDate, format: .dateTime.month(.abbreviated).day().year())")
+                    Text("Last visit at \(projection.sourceBarnName) on \(dateFormatter.date(projection.sourceWorkDate))")
                 }
-                .listRowBackground(ColorTokens.surface)
+                .listRowBackground(ColorTokens.recordSurface)
 
                 RecordSection(Text("Horses")) {
                     ForEach(projection.options) { option in
                         horseRow(option)
                     }
                 }
-                .listRowBackground(ColorTokens.surface)
+                .listRowBackground(ColorTokens.recordSurface)
             }
             .farrierFlowScrollBackground()
             .environment(\.timeZone, model.appointmentTimeZone)
@@ -173,7 +180,7 @@ struct NextAppointmentAssistantView: View {
             }
             if let suggestedStart = option.suggestedStart {
                 LabeledContent {
-                    Text(suggestedStart, format: .dateTime.month().day().year().hour().minute())
+                    Text(verbatim: formattedDate(suggestedStart))
                 } label: {
                     Text("Suggested")
                 }
@@ -184,12 +191,31 @@ struct NextAppointmentAssistantView: View {
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
+            if let bookingDifference = bookingDifference(for: option) {
+                Text(bookingDifference)
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let reason = option.unavailabilityReason {
                 Text(unavailabilityText(reason, option: option))
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
         }
+    }
+
+    private var booksTogether: Bool {
+        (model.projection?.options.filter(\.isSelected).count ?? 0) > 1
+    }
+
+    private func bookingDifference(for option: NextAppointmentHorseOption) -> String? {
+        guard booksTogether, option.isSelected, let projected = model.projection,
+              let suggestedStart = option.suggestedStart,
+              !calendar.isDate(suggestedStart, equalTo: projected.proposedStart, toGranularity: .minute) else {
+            return nil
+        }
+        return String(localized: "Books for \(formattedDate(projected.proposedStart))", locale: locale)
     }
 
     private func finish() {
@@ -268,6 +294,9 @@ struct NextAppointmentAssistantView: View {
                 String(localized: "Suggested \(formattedDate(suggestedStart))", locale: locale)
             )
         }
+        if let bookingDifference = bookingDifference(for: option) {
+            values.append(bookingDifference)
+        }
         if let reason = option.unavailabilityReason {
             values.append(unavailabilityText(reason, option: option))
         } else {
@@ -280,15 +309,11 @@ struct NextAppointmentAssistantView: View {
         return values.formatted(.list(type: .and).locale(locale))
     }
 
+    private var dateFormatter: RecordDateFormatter {
+        RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: model.appointmentTimeZone)
+    }
+
     private func formattedDate(_ date: Date) -> String {
-        date.formatted(
-            .dateTime
-                .month(.abbreviated)
-                .day()
-                .year()
-                .hour()
-                .minute()
-                .locale(locale)
-        )
+        dateFormatter.dateTime(date)
     }
 }

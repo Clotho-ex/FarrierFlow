@@ -122,13 +122,10 @@ one continuous field workflow rather than separate generic business modules.
 - Contact information, operating defaults, Services, and Service Locations stay
   available in their contextual features; new Appointment and Invoice drafts
   reuse saved defaults without hiding record-specific truth.
-- Slice 7 next-appointment assistance is complete. It calculates suggestions
-  from current Visit and Horse truth, presents a
-  dismissible assistant from completed Visit detail, and seeds the ordinary
-  Appointment editor without adding persisted follow-up state. The verified
-  post-completion handoff opens that assistant only after successful Visit
-  persistence and editor dismissal. Acceptance, subset persistence, relaunch,
-  accessibility, and iOS 18/iOS 26 platform closure are verified.
+- After a Visit is saved as complete, Today can show a dismissible next
+  appointment reminder for eligible work. Opening the reminder calculates
+  suggestions from saved Visit and Horse records and opens the normal
+  Appointment editor. Schedule also lists unbooked follow-ups.
 - Release 1.0 is a free App Store download with one FarrierFlow Pro
   auto-renewable subscription group. The approved US launch products are
   $14.99 monthly and $119.99 yearly, each with a 14-day introductory trial.

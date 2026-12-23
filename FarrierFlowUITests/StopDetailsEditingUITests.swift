@@ -9,9 +9,13 @@ final class StopDetailsEditingUITests: XCTestCase {
         openSchedulePeanut(in: app)
         openDeletion(in: app)
         let alert = app.alerts["Delete Appointment?"]
-        let cancel = app.buttons["Cancel"]
+        let cancel = alert.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.isHittable)
         XCTAssertTrue(alert.exists)
+        let confirm = alert.buttons["appointment-delete-confirmation"].firstMatch
+        XCTAssertTrue(confirm.isHittable)
+        XCTAssertEqual(cancel.frame.midY, confirm.frame.midY, accuracy: 1)
+        XCTAssertFalse(alert.staticTexts["Recorded work stays."].exists)
         capture(app, "Delete confirmation fits standard text")
         cancel.tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
@@ -80,7 +84,11 @@ final class StopDetailsEditingUITests: XCTestCase {
         let app = launch("VisitFromStop-\(UUID().uuidString)")
         defer { app.terminate() }
         openAppointment("Peanut", in: app)
-        app.buttons["visit-start-action"].tap()
+        let start = app.buttons["visit-start-action"]
+        XCTAssertTrue(start.isHittable)
+        XCTAssertGreaterThanOrEqual(start.frame.height, 44)
+        XCTAssertLessThan(start.frame.height, 56)
+        start.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.buttons["visit-resume-action"].waitForExistence(timeout: 3))
@@ -96,6 +104,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         openSchedulePeanut(in: app)
         XCTAssertTrue(app.buttons["visit-resume-action"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["visit-start-action"].exists)
+        XCTAssertFalse(app.buttons["appointment-edit-action"].exists)
     }
 
     @MainActor

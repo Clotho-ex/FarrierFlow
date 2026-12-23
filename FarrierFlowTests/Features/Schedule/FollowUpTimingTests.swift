@@ -28,8 +28,8 @@ struct FollowUpTimingTests {
         (FollowUpTiming.past(days: 1), "Suggested 1 day ago"),
         (.past(days: 5), "Suggested 5 days ago"),
         (.today, "Suggested today"),
-        (.upcoming(days: 1), "Due in 1 day"),
-        (.upcoming(days: 3), "Due in 3 days")
+        (.upcoming(days: 1), "Suggested in 1 day"),
+        (.upcoming(days: 3), "Suggested in 3 days")
     ])
     func englishTimingHandlesSingularAndPlural(timing: FollowUpTiming, expected: String) {
         var title = timing.title

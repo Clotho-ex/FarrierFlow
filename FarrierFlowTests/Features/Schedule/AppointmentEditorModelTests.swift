@@ -672,7 +672,7 @@ struct AppointmentEditorModelTests {
     }
 
     @Test
-    func visitLockedAppointmentLoadsAndSavesMetadataWithoutChoiceFetches() throws {
+    func startedAppointmentIsReadOnlyWithoutChoiceFetches() throws {
         let fixture = try makeTwoHorseFixture()
         let appointment = ModelFixtures.makeAppointment(
             startDate: Date(timeIntervalSinceReferenceDate: 100),
@@ -709,7 +709,7 @@ struct AppointmentEditorModelTests {
         editor.load(in: fixture.context)
 
         #expect(editor.loadState == .loaded)
-        #expect(editor.canSave)
+        #expect(!editor.canSave)
         #expect(barnFetchCount == 0)
         #expect(horseFetchCount == 0)
         #expect(editor.lockedBarnName == "North Field")
@@ -719,10 +719,10 @@ struct AppointmentEditorModelTests {
         editor.draft.notes = "  Gate code changed  "
         editor.draft.expectedDurationText = "45"
 
-        #expect(editor.save(in: fixture.context) == appointment.persistentModelID)
-        #expect(appointment.startDate == Date(timeIntervalSinceReferenceDate: 300))
-        #expect(appointment.notes == "Gate code changed")
-        #expect(appointment.expectedDurationMinutes == 45)
+        #expect(editor.save(in: fixture.context) == nil)
+        #expect(appointment.startDate == Date(timeIntervalSinceReferenceDate: 100))
+        #expect(appointment.notes == nil)
+        #expect(appointment.expectedDurationMinutes == nil)
         #expect(appointment.barn?.persistentModelID == originalBarnID)
         #expect(
             Set(appointment.appointmentHorses.compactMap(\.horse?.persistentModelID))
@@ -752,7 +752,7 @@ struct AppointmentEditorModelTests {
     }
 
     @Test
-    func invalidVisitLockedGraphFailsClosedWithoutChoiceFetches() throws {
+    func invalidVisitGraphStillBlocksAppointmentEditingWithoutChoiceFetches() throws {
         let fixture = try makeTwoHorseFixture()
         let appointment = ModelFixtures.makeAppointment(
             barn: fixture.barn,
@@ -781,13 +781,14 @@ struct AppointmentEditorModelTests {
 
         editor.load(in: fixture.context)
 
-        #expect(editor.loadState == .failed)
+        #expect(!editor.canSave)
+        #expect(editor.save(in: fixture.context) == nil)
         #expect(barnFetchCount == 0)
         #expect(horseFetchCount == 0)
     }
 
     @Test
-    func invalidAppointmentMembershipFailsClosedWithoutChoiceFetches() throws {
+    func invalidAppointmentMembershipStillBlocksEditingWithoutChoiceFetches() throws {
         let fixture = try makeTwoHorseFixture()
         let appointment = ModelFixtures.makeAppointment(
             barn: fixture.barn,
@@ -816,97 +817,53 @@ struct AppointmentEditorModelTests {
 
         editor.load(in: fixture.context)
 
-        #expect(editor.loadState == .failed)
+        #expect(!editor.canSave)
+        #expect(editor.save(in: fixture.context) == nil)
         #expect(barnFetchCount == 0)
         #expect(horseFetchCount == 0)
     }
 
     @Test
-    func visitLocksBarnAndHorseMembershipWhileKeepingAppointmentFieldsEditable() throws {
+    func visitStartedAfterEditorLoadedBlocksStaleAppointmentSave() throws {
         let fixture = try makeTwoHorseFixture()
-        let otherBarn = Barn(name: "South Field")
-        let otherClient = Client(name: "Casey")
-        fixture.context.insert(otherBarn)
-        fixture.context.insert(otherClient)
-        let otherHorse = Horse(name: "River", client: otherClient, currentBarn: otherBarn)
-        fixture.context.insert(otherHorse)
-        otherClient.horses.append(otherHorse)
-        otherBarn.horses.append(otherHorse)
-
+        let originalStart = Date(timeIntervalSinceReferenceDate: 100)
         let appointment = ModelFixtures.makeAppointment(
-            startDate: Date(timeIntervalSinceReferenceDate: 100),
+            startDate: originalStart,
             barn: fixture.barn,
             horses: fixture.horses,
             in: fixture.context
         )
-        let visit = ModelFixtures.makeVisit(
-            startedAt: Date(timeIntervalSinceReferenceDate: 200),
-            appointment: appointment,
-            in: fixture.context
-        )
         try DomainGraphValidator.save(fixture.context)
 
-        let originalBarnID = try #require(appointment.barn?.persistentModelID)
-        let originalHorseIDs = Set(
-            appointment.appointmentHorses.compactMap { $0.horse?.persistentModelID }
-        )
-        let originalVisitHorseIDs = Set(visit.visitHorses.map { $0.persistentModelID })
-        let originalStartedAt = visit.startedAt
-        let originalNameSnapshot = visit.serviceLocationNameSnapshot
-        let originalAddressSnapshot = visit.serviceLocationAddressSnapshot
-
+        let appointmentID = appointment.persistentModelID
         let editor = AppointmentEditorModel(appointment: appointment)
         editor.load(in: fixture.context)
+        #expect(editor.canSave)
+        editor.draft.startDate = originalStart.addingTimeInterval(100)
+        editor.draft.notes = "The visit has started"
 
-        #expect(editor.hasVisit)
-        #expect(editor.lockedBarnName == "North Field")
-        #expect(editor.lockedHorseNames == ["Milo", "Scout"])
-        #expect(editor.draft.barnID == originalBarnID)
-        #expect(editor.draft.selectedHorseIDs == originalHorseIDs)
-
-        editor.selectBarn(otherBarn.persistentModelID, in: fixture.context)
-        editor.toggleHorse(fixture.horses[0].persistentModelID)
-
-        #expect(editor.draft.barnID == originalBarnID)
-        #expect(editor.draft.selectedHorseIDs == originalHorseIDs)
-
-        editor.draft.barnID = otherBarn.persistentModelID
-        editor.draft.selectedHorseIDs = [otherHorse.persistentModelID]
+        let visitID = try VisitStartUseCase.start(
+            appointmentID: appointmentID,
+            now: originalStart,
+            in: fixture.container
+        )
 
         #expect(editor.save(in: fixture.context) == nil)
-        #expect(appointment.barn?.persistentModelID == originalBarnID)
-        #expect(
-            Set(appointment.appointmentHorses.compactMap { $0.horse?.persistentModelID })
-                == originalHorseIDs
-        )
-        #expect(Set(visit.visitHorses.map { $0.persistentModelID }) == originalVisitHorseIDs)
-        #expect(visit.startedAt == originalStartedAt)
-        #expect(visit.serviceLocationNameSnapshot == originalNameSnapshot)
-        #expect(visit.serviceLocationAddressSnapshot == originalAddressSnapshot)
+        #expect(!editor.canSave)
+        let readContext = ModelContext(fixture.container)
+        let stored = try #require(try readContext.existingModel(Appointment.self, for: appointmentID))
+        #expect(stored.startDate == originalStart)
+        #expect(stored.notes == nil)
+        #expect(stored.visit?.persistentModelID == visitID)
 
-        editor.draft.barnID = originalBarnID
-        editor.draft.selectedHorseIDs = originalHorseIDs
-        editor.draft.startDate = Date(timeIntervalSinceReferenceDate: 300)
-        editor.draft.notes = "  Gate code changed  "
-        editor.draft.expectedDurationText = "45"
-
-        #expect(editor.save(in: fixture.context) == appointment.persistentModelID)
-        #expect(appointment.startDate == Date(timeIntervalSinceReferenceDate: 300))
-        #expect(appointment.notes == "Gate code changed")
-        #expect(appointment.expectedDurationMinutes == 45)
-        #expect(appointment.barn?.persistentModelID == originalBarnID)
-        #expect(
-            Set(appointment.appointmentHorses.compactMap { $0.horse?.persistentModelID })
-                == originalHorseIDs
-        )
-        #expect(Set(visit.visitHorses.map { $0.persistentModelID }) == originalVisitHorseIDs)
-        #expect(visit.startedAt == originalStartedAt)
-        #expect(visit.serviceLocationNameSnapshot == originalNameSnapshot)
-        #expect(visit.serviceLocationAddressSnapshot == originalAddressSnapshot)
+        var visitDraft = try VisitSaveUseCase.loadDraft(visitID: visitID, in: readContext)
+        visitDraft.horses[0].workNotes = "Saved in the Visit editor"
+        let saved = try VisitSaveUseCase.saveProgress(draft: visitDraft, in: readContext)
+        #expect(saved.horses[0].workNotes == "Saved in the Visit editor")
     }
 
     @Test
-    func completedVisitRetainsLockedMembershipAfterHorseRelocationAndEditableSave() throws {
+    func completedVisitMakesAppointmentReadOnlyAfterHorseRelocation() throws {
         let fixture = try makeTwoHorseFixture()
         let relocatedBarn = Barn(name: "South Field")
         fixture.context.insert(relocatedBarn)
@@ -959,10 +916,10 @@ struct AppointmentEditorModelTests {
         editor.draft.notes = "  Updated schedule  "
         editor.draft.expectedDurationText = "50"
 
-        #expect(editor.save(in: fixture.context) == appointment.persistentModelID)
-        #expect(appointment.startDate == Date(timeIntervalSinceReferenceDate: 400))
-        #expect(appointment.notes == "Updated schedule")
-        #expect(appointment.expectedDurationMinutes == 50)
+        #expect(editor.save(in: fixture.context) == nil)
+        #expect(appointment.startDate == Date(timeIntervalSinceReferenceDate: 100))
+        #expect(appointment.notes == nil)
+        #expect(appointment.expectedDurationMinutes == nil)
         #expect(
             Set(appointment.appointmentHorses.compactMap { $0.horse?.persistentModelID })
                 == originalHorseIDs

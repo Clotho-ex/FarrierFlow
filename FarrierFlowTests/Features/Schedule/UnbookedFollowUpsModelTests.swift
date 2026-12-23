@@ -91,6 +91,33 @@ struct UnbookedFollowUpsModelTests {
         #expect(model.rows.isEmpty)
     }
 
+    @Test
+    func deletingAnAppointmentBookedFromASuggestionDoesNotBringTheSuggestionBack() throws {
+        let graph = try Graph()
+        let horse = try graph.horse(dueInDays: -3)
+        let suite = "follow-up-booked-\(UUID())"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let workflow = AppWorkflowActions(preferences: preferences)
+        let model = UnbookedFollowUpsModel()
+        let seed = try #require(model.makeSeed(for: horse.persistentModelID, in: graph.context,
+            now: graph.now, calendar: graph.calendar))
+        let editor = AppointmentEditorModel(seed: seed, now: graph.now, calendar: graph.calendar)
+        editor.load(in: graph.context)
+        let id = try #require(editor.save(in: graph.context, onFollowUpBooked: workflow.dismissUnbookedFollowUp))
+        let appointment = try #require(try graph.context.existingModel(Appointment.self, for: id))
+        try RecordDeletionRules.delete(appointment, in: graph.context)
+        let reopened = AppWorkflowActions(preferences: preferences)
+        model.load(in: graph.context, now: graph.now, calendar: graph.calendar,
+            excluding: reopened.dismissedUnbookedFollowUps)
+        #expect(model.rows.isEmpty)
+
+        try graph.complete(horse, daysAgo: 38, serviced: true)
+        model.load(in: graph.context, now: graph.now, calendar: graph.calendar,
+            excluding: reopened.dismissedUnbookedFollowUps)
+        #expect(model.rows.map(\.id) == [horse.persistentModelID])
+    }
+
     @Test(arguments: ["booking", "pastBooking", "interval", "service", "location", "work"])
     func rechecksChangesFromAnotherContextAtSelectionAndFinalSave(change: String) throws {
         let directory = try TemporaryStoreFixtures.makeDirectory(prefix: "UnbookedRace-")

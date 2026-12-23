@@ -8,6 +8,7 @@ struct AppointmentEditorView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.backupSync) private var backupSync
     @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -49,7 +50,7 @@ struct AppointmentEditorView: View {
                             "Service Location",
                             value: model.lockedBarnName ?? "Unavailable"
                         )
-                        Text("The service location and horses are fixed after work starts.")
+                        Text("The appointment can’t be edited after a visit starts.")
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                     } else if model.loadState == .loaded {
@@ -249,7 +250,7 @@ struct AppointmentEditorView: View {
             .listSectionSpacing(.custom(SpacingTokens.section))
             .farrierFlowScrollBackground()
             .scrollDismissesKeyboard(.interactively)
-            .disabled(!subscription.allowsMutations)
+            .disabled(!subscription.allowsMutations || model.hasVisit)
             .navigationTitle(model.appointmentID == nil ? "New Appointment" : "Edit Appointment")
             .toolbarTitleDisplayMode(.inline)
             .keyboardDoneAccessory(isFocused: focusedField != nil, identifier: "appointment-keyboard-done") { focusedField = nil }
@@ -259,21 +260,25 @@ struct AppointmentEditorView: View {
                     Button("Cancel") { dismiss() }
                         .tint(ColorTokens.textSecondary)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard subscription.allowsMutations else { return }
-                        if let appointmentID = model.save(
-                            in: context,
-                            analyticsClient: analyticsClient
-                        ) {
-                            workflowActions?.appointmentSaved()
-                            onSaved?(appointmentID)
-                            dismiss()
+                if !model.hasVisit {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            guard subscription.allowsMutations else { return }
+                            if let appointmentID = model.save(
+                                in: context,
+                                analyticsClient: analyticsClient,
+                                onFollowUpBooked: { workflowActions?.dismissUnbookedFollowUp($0) }
+                            ) {
+                                backupSync?.appointmentWasSaved()
+                                workflowActions?.appointmentSaved()
+                                onSaved?(appointmentID)
+                                dismiss()
+                            }
                         }
+                        .fontWeight(.semibold)
+                        .farrierFlowToolbarAction()
+                        .disabled(!subscription.allowsMutations || !model.canSave)
                     }
-                    .fontWeight(.semibold)
-                    .farrierFlowToolbarAction()
-                    .disabled(!subscription.allowsMutations || !model.canSave)
                 }
             }
             .onAppear {

@@ -21,3 +21,9 @@ extension FarrierFlowSchemaV6 {
         }
     }
 }
+
+extension AppointmentHorse {
+    var resolvedPlannedService: Service? {
+        plannedService ?? horse?.defaultService
+    }
+}
