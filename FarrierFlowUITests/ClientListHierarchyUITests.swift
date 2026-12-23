@@ -71,7 +71,9 @@ final class ClientListHierarchyUITests: XCTestCase {
         let email = contactAction("client-email-information", in: app)
         XCTAssertGreaterThanOrEqual(phone.frame.height, 44)
         XCTAssertGreaterThanOrEqual(email.frame.height, 44)
-        XCTAssertLessThan(email.frame.midY - phone.frame.midY, 68)
+        XCTAssertEqual(phone.frame.midY, email.frame.midY, accuracy: 1)
+        XCTAssertEqual(phone.frame.width, email.frame.width, accuracy: 1)
+        XCTAssertLessThan(phone.frame.maxX, email.frame.minX)
         XCTAssertTrue(app.buttons["Add Horse"].isHittable)
         app.buttons["Add Horse"].tap()
         XCTAssertTrue(app.navigationBars["New Horse"].waitForExistence(timeout: 3))
@@ -109,8 +111,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         capture(app, name: "Client profile — Largest accessibility text, top")
         assertContactInformation(in: app, email: address)
         let email = contactAction("client-email-information", in: app)
-        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
-        XCTAssertTrue(email.exists)
+        XCTAssertTrue(email.isHittable)
         capture(app, name: "Client profile — Largest accessibility text, email")
         let addHorse = app.buttons["Add Horse"]
         for _ in 0..<8 where !addHorse.isHittable {
@@ -162,7 +163,7 @@ final class ClientListHierarchyUITests: XCTestCase {
         XCTAssertTrue(phone.exists)
         XCTAssertTrue(phone.isHittable)
         XCTAssertTrue(phone.isEnabled)
-        XCTAssertTrue(phone.label.contains("555-0100"))
+        XCTAssertEqual(phone.label, "Call Invoice Client")
         XCTAssertNotEqual(phone.elementType, .link)
         XCTAssertEqual(phone.elementType, .button)
         XCTAssertGreaterThanOrEqual(phone.frame.height, 44)
@@ -176,14 +177,16 @@ final class ClientListHierarchyUITests: XCTestCase {
         let phone = contactAction("client-phone-information", in: app)
         let email = contactAction("client-email-information", in: app)
         XCTAssertTrue(phone.waitForExistence(timeout: 3))
-        XCTAssertTrue(phone.label.filter(\.isNumber).contains("13625849"), phone.label)
+        XCTAssertTrue(phone.label.hasPrefix("Call "), phone.label)
         XCTAssertNotEqual(phone.elementType, .link)
         XCTAssertEqual(phone.elementType, .button)
         for _ in 0..<8 where !email.exists {
             app.collectionViews.firstMatch.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(email.exists)
-        XCTAssertTrue(email.label.contains(address))
+        XCTAssertTrue(email.label.hasPrefix("Email "), email.label)
+        XCTAssertFalse(email.label.contains(address))
+        XCTAssertFalse(app.staticTexts[address].exists)
         XCTAssertNotEqual(email.elementType, .link)
         XCTAssertEqual(email.elementType, .button)
     }

@@ -41,7 +41,7 @@ struct SharedHorseDetailView: View {
         }
         .farrierFlowScrollBackground().navigationTitle(horse?.name ?? String(localized: "Horse")).navigationBarTitleDisplayMode(.inline)
         .task(id: model.refreshID) { if let horse { await model.loadHistory(horse) } }
-        .refreshable { await model.refresh() }
+        .farrierFlowRefreshable { await model.refresh() }
     }
 }
 
@@ -110,7 +110,7 @@ struct SharedVisitDetailView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Visit Summary").navigationBarTitleDisplayMode(.inline)
         .task(id: model.refreshID) { await model.loadSummary(identity) }
-        .refreshable { await model.loadSummary(identity, force: true) }
+        .farrierFlowRefreshable { await model.loadSummary(identity, force: true) }
     }
 
     private func visitMetadata(_ summary: SharedVisitSummary) -> some View {

@@ -76,7 +76,7 @@ struct ClientSharingView: View {
             }
             if model.busy { ProgressView("Checking Sharing…") }
         }.farrierFlowScrollBackground().navigationTitle("Client Sharing").navigationBarTitleDisplayMode(.inline)
-        .task { await reload() }.refreshable { await reload() }
+        .task { await reload() }.farrierFlowRefreshable { await reload() }
         .onChange(of: backup?.accountState) { _, _ in Task { await reload() } }
         .onChange(of: backup?.runtime?.state) { _, _ in Task { await reload() } }
         .onChange(of: backup?.runtime?.recordsVersion) { _, _ in Task { await reload() } }

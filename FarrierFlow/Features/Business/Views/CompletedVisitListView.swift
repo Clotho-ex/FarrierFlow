@@ -58,7 +58,7 @@ struct CompletedVisitListView: View {
                     }
                 }
                 .farrierFlowScrollBackground()
-                .refreshable { reload() }
+                .farrierFlowRefreshable { reload() }
             }
         }
         .farrierFlowScreenBackground()

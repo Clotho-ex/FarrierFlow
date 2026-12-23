@@ -124,7 +124,7 @@ struct BusinessView: View {
         .navigationLinkIndicatorVisibility(.visible)
         .farrierFlowScrollBackground()
         .onAppear(perform: reload)
-        .refreshable { reload() }
+        .farrierFlowRefreshable { reload() }
     }
 
     private func reload() {

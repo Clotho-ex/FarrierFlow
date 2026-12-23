@@ -89,7 +89,7 @@ struct ClientCompanionView: View {
                             case .photo(let identity): SharedPhotoDetailView(model: model, identity: identity)
                             }
                         }
-                        .refreshable { await model.refresh() }
+                        .farrierFlowRefreshable { await model.refresh() }
                         .sheet(isPresented: $joins) { ClientJoinView(model: model) }
                     }
                 } else { ProgressView("Loading Shared Records…").frame(maxWidth: .infinity, maxHeight: .infinity) }

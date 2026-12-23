@@ -4,6 +4,7 @@ import SwiftUI
 struct ClientDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -20,69 +21,7 @@ struct ClientDetailView: View {
         Group {
             if let client = model.client {
                 List {
-                    if hasContactDetails(client) || subscription.allowsMutations {
-                        Section {
-                            if let phone = client.phone {
-                                Group {
-                                    if let url = ClientContactURL.phone(phone) {
-                                        Button { openURL(url) } label: {
-                                            contactLabel("Call", value: PhoneNumberFormatting.display(phone))
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityHint("Calls \(client.name)")
-                                    } else {
-                                        contactLabel("Phone", value: PhoneNumberFormatting.display(phone))
-                                    }
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("client-phone-information")
-                            }
-                            if let email = client.email {
-                                Group {
-                                    if let url = ClientContactURL.email(email) {
-                                        Button { openURL(url) } label: { contactLabel("Email", value: email) }
-                                            .buttonStyle(.plain)
-                                            .accessibilityHint("Emails \(client.name)")
-                                    } else {
-                                        contactLabel("Email", value: email)
-                                    }
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("client-email-information")
-                            }
-                            if let notes = client.notes {
-                                RecordDetailField("Notes") {
-                                    Text(verbatim: notes)
-                                        .lineSpacing(3)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(SpacingTokens.related)
-                                        .background(ColorTokens.noteSurface, in: .rect(cornerRadius: SpacingTokens.related))
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("client-notes")
-                            }
-
-                            if !hasContactDetails(client),
-                               subscription.allowsMutations {
-                                Button(
-                                    "Add Contact Details",
-                                    systemImage: "person.crop.circle.badge.plus"
-                                ) {
-                                    showsEditor = true
-                                }
-                            }
-                        } header: {
-                            Text("Contact").recordSectionHeading()
-                                .textCase(nil)
-                        }
-                        .listRowInsets(EdgeInsets(
-                            top: SpacingTokens.tight,
-                            leading: SpacingTokens.standard,
-                            bottom: SpacingTokens.tight,
-                            trailing: SpacingTokens.standard
-                        ))
-                        .listRowBackground(ColorTokens.surface)
-                    }
+                    contactSection(for: client)
 
                     Section {
                         NavigationLink(value: ClientSharingRoute(clientID: clientID)) {
@@ -210,45 +149,75 @@ struct ClientDetailView: View {
         model.load(id: clientID, in: ModelContext(context.container))
     }
 
-    private func contactLabel(
-        _ title: LocalizedStringKey,
-        value: String
-    ) -> some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                stackedContactLabel(title, value: value)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text(title)
-                            .foregroundStyle(ColorTokens.textPrimary)
-                            .fixedSize()
-                        Spacer(minLength: SpacingTokens.standard)
-                        Text(verbatim: value)
-                            .foregroundStyle(ColorTokens.textSecondary)
-                            .fixedSize()
+    @ViewBuilder
+    private func contactSection(for client: ClientDetailSnapshot) -> some View {
+        let phone = client.phone.flatMap(ClientContactURL.phone)
+        let email = client.email.flatMap(ClientContactURL.email)
+        let hasContactAction = phone != nil || email != nil
+        if hasContactAction || client.notes != nil || subscription.allowsMutations {
+            RecordSection(Text("Contact")) {
+                if hasContactAction {
+                    ViewThatFits(in: .horizontal) {
+                        EqualWidthContactActions(spacing: SpacingTokens.compact) {
+                            contactButtons(for: client.name, phone: phone, email: email, keepsSingleLine: true)
+                        }
+                        VStack(spacing: SpacingTokens.compact) {
+                            contactButtons(for: client.name, phone: phone, email: email, keepsSingleLine: false)
+                        }
                     }
-                    stackedContactLabel(title, value: value)
+                }
+                if let notes = client.notes {
+                    RecordDetailField("Notes") {
+                        Text(verbatim: notes)
+                            .lineSpacing(3)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("client-notes")
+                } else if !hasContactAction, subscription.allowsMutations {
+                    Button("Add Contact Details", systemImage: "person.crop.circle.badge.plus") {
+                        showsEditor = true
+                    }
                 }
             }
+            .listRowBackground(ColorTokens.surface)
         }
-        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
-    private func stackedContactLabel(_ title: LocalizedStringKey, value: String) -> some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+    @ViewBuilder
+    private func contactButtons(for name: String, phone: URL?, email: URL?, keepsSingleLine: Bool) -> some View {
+        contactButton(
+            "Call", url: phone, accessibilityTitle: "Call \(name)", keepsSingleLine: keepsSingleLine,
+            foreground: ColorTokens.success, background: ColorTokens.successTint
+        )
+        .accessibilityIdentifier("client-phone-information")
+        contactButton(
+            "Email", url: email, accessibilityTitle: "Email \(name)", keepsSingleLine: keepsSingleLine,
+            foreground: .black, background: colorScheme == .dark ? Color(white: 0.88) : .white
+        )
+        .accessibilityIdentifier("client-email-information")
+    }
+
+    private func contactButton(
+        _ title: LocalizedStringKey, url: URL?, accessibilityTitle: LocalizedStringKey, keepsSingleLine: Bool,
+        foreground: Color, background: Color
+    ) -> some View {
+        Button {
+            if let url { openURL(url) }
+        } label: {
             Text(title)
-                .foregroundStyle(ColorTokens.textPrimary)
-            Text(verbatim: value)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: keepsSingleLine, vertical: true)
+                .farrierFlowStandardPrimaryActionLabel()
         }
-    }
-
-    private func hasContactDetails(_ client: ClientDetailSnapshot) -> Bool {
-        client.phone != nil || client.email != nil || client.notes != nil
+        .buttonStyle(.borderedProminent)
+        .controlSize(.regular)
+        .tint(background)
+        .foregroundStyle(url == nil ? ColorTokens.textSecondary : foreground)
+        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
+        .contentShape(Rectangle())
+        .disabled(url == nil)
+        .accessibilityLabel(accessibilityTitle)
     }
 
     @ViewBuilder
@@ -276,6 +245,43 @@ struct ClientDetailView: View {
             .font(.subheadline.weight(.semibold))
             .frame(minHeight: SpacingTokens.minimumTouchTarget)
         }
+    }
+}
+
+private nonisolated struct EqualWidthContactActions: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let idealButtonWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        // Every button must fit at the wider button’s ideal width before choosing the horizontal layout.
+        let idealWidth = idealButtonWidth * CGFloat(subviews.count) + totalSpacing(for: subviews)
+        let availableWidth = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? idealWidth
+        let width = max(idealWidth, availableWidth)
+        let buttonProposal = ProposedViewSize(width: buttonWidth(in: width, for: subviews), height: nil)
+        let height = subviews.map { $0.sizeThatFits(buttonProposal).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let width = buttonWidth(in: bounds.width, for: subviews)
+        let buttonProposal = ProposedViewSize(width: width, height: nil)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing) + width / 2, y: bounds.midY),
+                anchor: .center,
+                proposal: buttonProposal
+            )
+        }
+    }
+
+    private func totalSpacing(for subviews: Subviews) -> CGFloat {
+        spacing * CGFloat(max(0, subviews.count - 1))
+    }
+
+    private func buttonWidth(in width: CGFloat, for subviews: Subviews) -> CGFloat {
+        max(0, width - totalSpacing(for: subviews)) / CGFloat(subviews.count)
     }
 }
 

@@ -160,7 +160,7 @@ struct TodayView: View {
         .environment(\.defaultMinListRowHeight, 0)
         .contentMargins(.top, 0, for: .scrollContent)
         .farrierFlowScrollBackground()
-        .refreshable { reload() }
+        .farrierFlowRefreshable { reload() }
     }
 
     private var identityContent: some View {
@@ -196,7 +196,7 @@ struct TodayView: View {
                 .padding(.bottom, SpacingTokens.section)
                 .frame(minHeight: geometry.size.height)
             }
-            .refreshable { reload() }
+            .farrierFlowRefreshable { reload() }
         }
         .farrierFlowScreenBackground()
     }

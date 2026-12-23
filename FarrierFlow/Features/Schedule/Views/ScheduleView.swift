@@ -94,6 +94,7 @@ struct ScheduleView: View {
                 .listSectionSpacing(.custom(SpacingTokens.standard))
                 .padding(.top, SpacingTokens.compact)
                 .farrierFlowScrollBackground()
+                .farrierFlowRefreshable { reload() }
             }
             .farrierFlowScreenBackground()
             .navigationTitle("Schedule")

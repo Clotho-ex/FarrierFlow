@@ -2471,7 +2471,7 @@
 
     },
     "Call %@" : {
-      "comment" : "VoiceOver label for the client phone link; the argument is the saved phone number."
+      "comment" : "VoiceOver label for the client phone action. The argument is the client name."
     },
     "Calls %@" : {
 
@@ -3775,7 +3775,7 @@
 
     },
     "Email %@" : {
-      "comment" : "VoiceOver label for the client email link; the argument is the saved email address."
+      "comment" : "VoiceOver label for the client email action. The argument is the client name."
     },
     "Email Not Sent" : {
       "comment" : "Appointment message delivery or formatted draft text.",
