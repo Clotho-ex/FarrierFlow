@@ -6,6 +6,12 @@ import Testing
 @MainActor
 struct RevenueCatAttributionConfigurationTests {
     @Test
+    func appHostIncludesTheResolvedRevenueCatConfiguration() throws {
+        let usesAppleSDKKey = try RevenueCatConfiguration.publicSDKKey().hasPrefix("appl_")
+        #expect(usesAppleSDKKey)
+    }
+
+    @Test
     func validConfigurationEnablesStandardAttributionOnceAfterConfiguration() {
         enum Step: Equatable {
             case configured

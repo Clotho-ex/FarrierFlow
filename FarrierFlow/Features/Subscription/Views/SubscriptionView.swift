@@ -61,6 +61,11 @@ struct SubscriptionView: View {
         .onChange(of: displayedPlans, initial: true) { _, plans in
             reconcileSelectedPlan(with: plans)
         }
+        .onChange(of: subscription.recoveryFeedback) { _, feedback in
+            if let feedback {
+                AccessibilityNotification.Announcement(String(localized: feedback.message)).post()
+            }
+        }
     }
 
     private var standardSubscriptionList: some View {
@@ -143,7 +148,7 @@ struct SubscriptionView: View {
             }
 
             if let errorMessage = subscription.errorMessage,
-               subscription.access != .unavailable {
+               subscription.recoveryFeedback == nil, subscription.access != .unavailable {
                 Section {
                     standardStatusRow(
                         Text(errorMessage),
@@ -165,6 +170,7 @@ struct SubscriptionView: View {
                     Button("Manage Subscription", systemImage: "creditcard") { presentsManageSubscriptions = true }
                         .accessibilityIdentifier("subscription-manage")
                 }
+                recoveryResult
             }
             .listRowBackground(ColorTokens.surface)
 
@@ -203,15 +209,52 @@ struct SubscriptionView: View {
         message: LocalizedStringKey?
     ) -> some View {
         VStack(alignment: .leading, spacing: SubscriptionLayout.rowGap) {
-            Text(title).font(.headline)
-            if let message { Text(message).font(.subheadline).foregroundStyle(ColorTokens.textSecondary) }
-            Button("Try Again", systemImage: "arrow.clockwise") {
-                Task { await subscription.refresh() }
+            if subscription.recoveryFeedback == .refreshFailed {
+                recoveryMessage(.refreshFailed)
+            } else {
+                Text(title).font(.headline)
+                if let message { Text(message).font(.subheadline).foregroundStyle(ColorTokens.textSecondary) }
             }
-            .frame(minHeight: SpacingTokens.minimumTouchTarget)
-            .accessibilityIdentifier("subscription-retry")
+            retryButton
         }
         .padding(.vertical, SpacingTokens.tight)
+    }
+
+    private var retryButton: some View {
+        Button {
+            Task { await subscription.retry() }
+        } label: {
+            Label("Try Again", systemImage: "arrow.clockwise")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .farrierFlowStandardPrimaryActionLabel()
+        }
+        .farrierFlowStandardPrimaryAction()
+        .disabled(subscription.operation != .idle)
+        .accessibilityIdentifier("subscription-retry")
+    }
+
+    @ViewBuilder
+    private var recoveryResult: some View {
+        if let result = subscription.recoveryFeedback,
+           result != .refreshFailed || subscription.access == .pro || subscription.paywallIsAvailable {
+            recoveryMessage(result)
+        }
+    }
+
+    private func recoveryMessage(_ result: SubscriptionRecoveryFeedback) -> some View {
+        Label {
+            Text(result.message).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: result.isFailure ? "exclamationmark.circle" : "info.circle")
+                .foregroundStyle(result.isFailure ? ColorTokens.warning : ColorTokens.information)
+                .accessibilityHidden(true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(ColorTokens.textSecondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(result.message))
+        .accessibilityIdentifier("subscription-recovery-result")
     }
 
     private func standardLinkLabel(_ title: LocalizedStringKey) -> some View {
@@ -258,7 +301,7 @@ struct SubscriptionView: View {
                 onboardingPlanContent
 
                 if let errorMessage = subscription.errorMessage,
-                   subscription.access != .unavailable {
+                   subscription.recoveryFeedback == nil, subscription.access != .unavailable {
                     Label(errorMessage, systemImage: "exclamationmark.circle")
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
@@ -271,20 +314,18 @@ struct SubscriptionView: View {
                 }
 
                 VStack(spacing: 14) {
-                    Button {
+                    Button("Restore Purchases", systemImage: "arrow.clockwise") {
                         Task {
                             await subscription.restorePurchases(
                                 analyticsClient: analyticsClient
                             )
                         }
-                    } label: {
-                        Text("Restore Purchases")
-                            .frame(minHeight: SpacingTokens.minimumTouchTarget)
-                            .contentShape(.rect)
                     }
                     .disabled(subscription.operation != .idle)
                     .accessibilityIdentifier("subscription-restore")
-                    .tint(ColorTokens.textSecondary)
+                    .farrierFlowBorderedAction()
+
+                    recoveryResult
 
                     HStack(spacing: 10) {
                         if let termsURL = URL(
@@ -448,17 +489,17 @@ struct SubscriptionView: View {
         message: LocalizedStringKey
     ) -> some View {
         VStack(spacing: 12) {
-            Label(title, systemImage: "wifi.exclamationmark")
-                .font(.headline)
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .multilineTextAlignment(.center)
-            Button("Retry") {
-                Task { await subscription.refresh() }
+            if subscription.recoveryFeedback == .refreshFailed {
+                recoveryMessage(.refreshFailed)
+            } else {
+                Label(title, systemImage: "wifi.exclamationmark")
+                    .font(.headline)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .multilineTextAlignment(.center)
             }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("subscription-retry")
+            retryButton
         }
         .frame(maxWidth: .infinity, minHeight: 132, alignment: .center)
         .padding(SpacingTokens.standard)
@@ -574,6 +615,7 @@ struct SubscriptionView: View {
     private var operationLabel: LocalizedStringKey {
         switch subscription.operation {
         case .idle: "Loading…"
+        case .refreshing: "Checking Subscription…"
         case .purchasing: "Completing Purchase…"
         case .restoring: "Restoring Purchases…"
         }

@@ -273,7 +273,9 @@ struct UITestSubscriptionClient: SubscriptionClient {
     }
 
     func restorePurchases() async throws -> SubscriptionCustomerSnapshot {
-        .init(hasActiveProEntitlement: true)
+        let access = configuration.subscriptionAccess
+        if access == .outage { throw SubscriptionUITestError.expected }
+        return .init(hasActiveProEntitlement: access == .full || access == .restoreSuccess)
     }
 
     func customerInfoUpdates() async -> AsyncStream<SubscriptionCustomerSnapshot> {

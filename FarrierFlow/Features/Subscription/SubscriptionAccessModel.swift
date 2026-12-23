@@ -14,6 +14,7 @@ final class SubscriptionAccessModel {
     private(set) var planLoadState: SubscriptionPlanLoadState = .loading
     private(set) var operation: SubscriptionOperation = .idle
     private(set) var errorMessage: String?
+    private(set) var recoveryFeedback: SubscriptionRecoveryFeedback?
 
     var allowsMutations: Bool { access.allowsMutations }
     var paywallIsAvailable: Bool {
@@ -50,6 +51,16 @@ final class SubscriptionAccessModel {
         refreshTask = task
         await task.value
         refreshTask = nil
+    }
+
+    func retry() async {
+        guard operation == .idle else { return }
+        operation = .refreshing
+        recoveryFeedback = nil
+        defer { operation = .idle }
+
+        await refresh()
+        recoveryFeedback = errorMessage == nil ? .refreshed : .refreshFailed
     }
 
     private func performRefresh() async {
@@ -91,6 +102,7 @@ final class SubscriptionAccessModel {
         guard operation == .idle,
               let plan = plans.first(where: { $0.id == planID }) else { return }
         operation = .purchasing(planID: planID)
+        recoveryFeedback = nil
         defer { operation = .idle }
         let analyticsPlan = plan.kind.analyticsPlan
         analyticsClient.track(.subscriptionPurchaseStarted(analyticsPlan))
@@ -116,13 +128,17 @@ final class SubscriptionAccessModel {
     ) async {
         guard operation == .idle else { return }
         operation = .restoring
+        recoveryFeedback = nil
         defer { operation = .idle }
         do {
-            apply(try await client.restorePurchases())
+            let customer = try await client.restorePurchases()
+            apply(customer)
             errorMessage = nil
+            recoveryFeedback = customer.hasActiveProEntitlement ? .restored : .noActivePurchase
             analyticsClient.track(.subscriptionRestoreCompleted)
         } catch {
             errorMessage = "FarrierFlow couldn’t restore purchases. Try again."
+            recoveryFeedback = .restoreFailed
         }
     }
 

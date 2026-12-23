@@ -168,6 +168,41 @@ struct SubscriptionAccessModelTests {
         #expect(model.access == .pro)
         #expect(model.operation == .idle)
         #expect(analytics.events == [.subscriptionRestoreCompleted])
+        #expect(model.recoveryFeedback == .restored)
+    }
+
+    @Test func restoreWithoutActivePurchaseReportsTheResult() async {
+        let client = TestSubscriptionClient()
+        let model = SubscriptionAccessModel(client: client)
+        await model.restorePurchases()
+
+        #expect(model.access == .free)
+        #expect(model.recoveryFeedback == .noActivePurchase)
+        #expect(model.operation == .idle)
+        #expect(model.errorMessage == nil)
+    }
+
+    @Test func retryReportsFailureAndSuccessfulRecovery() async {
+        let client = TestSubscriptionClient(customerError: TestError.failed)
+        let model = SubscriptionAccessModel(client: client)
+        await model.retry()
+        #expect(model.access == .unavailable)
+        #expect(model.recoveryFeedback == .refreshFailed)
+
+        client.setCustomerError(nil)
+        client.setPlans([Self.monthly, Self.annual])
+        client.suspendOfferings()
+        let retry = Task { await model.retry() }
+        await eventually { client.offeringsRequestCount == 2 }
+        #expect(model.operation == .refreshing)
+        #expect(model.recoveryFeedback == nil)
+        client.resumeOfferings()
+        await retry.value
+
+        #expect(model.access == .free)
+        #expect(model.paywallIsAvailable)
+        #expect(model.recoveryFeedback == .refreshed)
+        #expect(model.operation == .idle)
     }
 
     @Test func restoreFailureDoesNotReportCompletion() async {
@@ -180,6 +215,7 @@ struct SubscriptionAccessModelTests {
         await model.restorePurchases(analyticsClient: analytics)
 
         #expect(model.errorMessage != nil)
+        #expect(model.recoveryFeedback == .restoreFailed)
         #expect(analytics.events.isEmpty)
     }
 

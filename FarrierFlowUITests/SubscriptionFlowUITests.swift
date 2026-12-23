@@ -165,8 +165,34 @@ final class SubscriptionFlowUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         openBusinessSubscription(in: app).tap()
-        XCTAssertTrue(app.buttons["subscription-retry"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["subscription-restore"].exists)
+        let retry = app.buttons["subscription-retry"]
+        let restore = app.buttons["subscription-restore"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        retry.tap()
+        let result = app.descendants(matching: .any)["subscription-recovery-result"].firstMatch
+        reveal(result, in: app)
+        XCTAssertTrue(accessibilityText(of: result).contains("Couldn’t refresh subscription information"))
+        XCTAssertFalse(app.staticTexts["We couldn’t check your subscription status"].exists)
+        reveal(restore, in: app)
+        restore.tap()
+        let restoreFailure = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS[c] %@", "couldn’t restore purchases"),
+            object: result
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [restoreFailure], timeout: 5), .completed)
+    }
+
+    @MainActor
+    func testRestoreWithNoActivePurchaseShowsResult() {
+        let app = launch(storeName: "SubscriptionRestoreEmpty-\(UUID())")
+        defer { app.terminate() }
+        openBusinessSubscription(in: app).tap()
+        let restore = app.buttons["subscription-restore"]
+        reveal(restore, in: app)
+        restore.tap()
+        let result = app.descendants(matching: .any)["subscription-recovery-result"].firstMatch
+        reveal(result, in: app)
+        XCTAssertTrue(accessibilityText(of: result).contains("No active FarrierFlow Pro subscription was found."))
     }
 
     @MainActor
@@ -226,6 +252,10 @@ final class SubscriptionFlowUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(control.frame.width, 44, identifier)
             XCTAssertGreaterThanOrEqual(control.frame.height, 44, identifier)
         }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Native Restore Purchases and policy links"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         app.buttons["subscription-dismiss"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
     }
@@ -243,9 +273,13 @@ final class SubscriptionFlowUITests: XCTestCase {
         let viewPro = app.buttons["subscription-upgrade-invitation"]
         reveal(viewPro, in: app)
         XCTAssertGreaterThanOrEqual(viewPro.frame.height, 44)
+        XCTAssertTrue(app.staticTexts["Support FarrierFlow"].exists)
+        XCTAssertTrue(app.staticTexts["Every feature stays free."].exists)
         let dismiss = app.buttons["subscription-upgrade-dismiss"]
         reveal(dismiss, in: app)
         XCTAssertGreaterThanOrEqual(dismiss.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(dismiss.frame.width, 44)
+        XCTAssertEqual(dismiss.label, "Dismiss Pro invitation")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Optional Pro invitation, dark, largest text"
         screenshot.lifetime = .keepAlways
