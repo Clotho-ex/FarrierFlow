@@ -14,8 +14,8 @@ struct RecordDateFormatterTests {
             locale: Locale(identifier: "en_US"), timeZone: timeZone
         )
 
-        #expect(formatter.date(now, includesWeekday: true) == "Dec 20 Sun")
-        #expect(formatter.date(previous).contains("2025"))
+        #expect(formatter.date(now) == "Dec 20 Sun")
+        #expect(formatter.date(previous) == "Dec 20, 2025 Sat")
     }
 
     @Test
@@ -33,11 +33,13 @@ struct RecordDateFormatterTests {
         let barnFormatter = RecordDateFormatter(now: now, calendar: calendar, locale: locale, timeZone: barnZone)
 
         #expect(barnDate.time == "23:30")
-        #expect(barnDate.barnDate == "12 Jul Sun")
+        #expect(barnDate.date == "12 Jul Sun")
+        #expect(barnDate.barnDate == barnDate.date)
         #expect(barnDate.zone == barnZone.abbreviation(for: crossDay))
         #expect(barnDate.accessibilityTime == "\(barnFormatter.date(crossDay, includesWeekday: true)) 23:30 \(barnDate.zone ?? "")")
         let commonDate = AppointmentDateDisplay(start: sameDay, now: now, savedTimeZone: barnZone.identifier,
             calendar: calendar, locale: locale)
+        #expect(commonDate.date == "13 Jul Mon")
         #expect(commonDate.barnDate == nil)
         #expect(commonDate.zone != nil)
 
@@ -62,7 +64,7 @@ struct RecordDateFormatterTests {
         let saved = RecordDateFormatter(now: now, calendar: calendar, locale: locale, timeZone: newYork)
         let local = RecordDateFormatter(now: now, calendar: calendar, locale: locale, timeZone: london)
 
-        #expect(saved.date(appointment) == "31 Dec")
+        #expect(saved.date(appointment) == "31 Dec Thu")
         #expect(saved.time(appointment) == "18:00")
         #expect(local.date(appointment).contains("2026"))
         #expect(local.time(appointment) == "23:00")

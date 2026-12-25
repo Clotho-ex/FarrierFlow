@@ -101,6 +101,7 @@ private struct InvoiceHistoryShare: Identifiable {
 }
 
 struct InvoiceHistoryDetailView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.locale) private var locale
     @State private var model: InvoiceHistoryModel
     @State private var content: InvoicePDFContent?
@@ -129,7 +130,7 @@ struct InvoiceHistoryDetailView: View {
                     if let value = content.businessAddress { RecordDetailField("Address", value: value) }
                     if let value = content.clientPhone { RecordDetailField("Client Phone", value: value) }
                     if let value = content.clientEmail { RecordDetailField("Client Email", value: value) }
-                    if let value = content.dueDate { RecordDetailField("Due Date") { Text(value, style: .date) } }
+                    if let value = content.dueDate { RecordDetailField("Due Date") { Text(verbatim: recordDates.date(value)) } }
                 }
                 .listRowBackground(ColorTokens.recordSurface)
                 ForEach(visitSections(content)) { section in
@@ -150,7 +151,7 @@ struct InvoiceHistoryDetailView: View {
                 if let payment = content.payment {
                     RecordSection(Text("Payment")) {
                         Text(amount(payment.amountMinorUnits, currency: content.currencyCode))
-                        Text(payment.receivedAt, style: .date)
+                        Text(verbatim: recordDates.date(payment.receivedAt))
                         Text(payment.method.displayName)
                         if let value = payment.otherDescription { Text(value) }
                         if let value = payment.reference { Text(value) }
@@ -193,7 +194,7 @@ struct InvoiceHistoryDetailView: View {
             Text(verbatim: visit.location)
                 .font(.headline)
             Group {
-                Text(visit.date, style: .date)
+                Text(verbatim: recordDates.date(visit.date))
                 if let address = visit.address {
                     Text(verbatim: address)
                 }

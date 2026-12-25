@@ -36,7 +36,7 @@ struct ServiceDetailModelTests {
     }
 
     @Test
-    func archiveIsBlockedByHorseDefaultAndDoesNotClearIt() throws {
+    func reviewingAndCancellingArchiveDoesNotClearTheHorseDefault() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
         let client = ModelFixtures.makeClient()
@@ -54,11 +54,81 @@ struct ServiceDetailModelTests {
         model.load(id: service.persistentModelID, in: context)
 
         #expect(!model.archive(in: context))
+        #expect(model.archiveReview?.horses.map(\.name) == ["Milo"])
+        #expect(model.archiveReview?.isReady == false)
+        model.selectArchiveResolution(.clear, for: horse.persistentModelID)
+        model.cancelArchiveReview()
+
+        #expect(model.archiveReview == nil)
         #expect(!service.isArchived)
         #expect(horse.defaultService === service)
-        #expect(model.delete(in: context))
-        #expect(horse.defaultService == nil)
-        #expect(try context.fetchCount(FetchDescriptor<Service>()) == 0)
+    }
+
+    @Test
+    func confirmsEachHorseDefaultTogetherWithArchiveAndPreservesPlansAndWork() throws {
+        let (container, service) = try serviceWithRecordedWork()
+        let context = container.mainContext
+        let milo = try #require(context.fetch(FetchDescriptor<Horse>()).first)
+        let client = try #require(milo.client)
+        let barn = try #require(milo.currentBarn)
+        let scout = Horse(name: "Scout", client: client, currentBarn: barn, defaultService: service)
+        milo.defaultService = service
+        context.insert(scout)
+        let newDefault = ModelFixtures.makeService(name: "Front Shoes", in: context)
+        _ = ModelFixtures.makeService(name: "Retired", isArchived: true, in: context)
+        let future = ModelFixtures.makeAppointment(barn: barn, horses: [milo, scout], in: context)
+        let plan = try #require(future.appointmentHorses.first)
+        plan.plannedService = service
+        try DomainGraphValidator.save(context)
+        let sourceID = service.persistentModelID
+
+        let model = ServiceDetailModel()
+        model.load(id: sourceID, in: context)
+        #expect(!model.archive(in: context))
+        #expect(model.archiveReview?.horses.map(\.name) == ["Milo", "Scout"])
+        #expect(model.archiveReview?.replacementChoices.map(\.name) == ["Front Shoes"])
+
+        model.selectArchiveResolution(.clear, for: milo.persistentModelID)
+        #expect(!model.confirmArchive(in: context))
+        #expect(milo.defaultService === service)
+        model.selectArchiveResolution(.replace(newDefault.persistentModelID), for: scout.persistentModelID)
+        #expect(model.confirmArchive(in: context))
+        #expect(model.archiveReview == nil)
+
+        let saved = ModelContext(container)
+        let archivedService = try #require(try saved.existingModel(Service.self, for: sourceID))
+        let savedMilo = try #require(try saved.existingModel(Horse.self, for: milo.persistentModelID))
+        let savedScout = try #require(try saved.existingModel(Horse.self, for: scout.persistentModelID))
+        #expect(archivedService.isArchived)
+        #expect(archivedService.horsesUsingAsDefault.isEmpty)
+        #expect(savedMilo.defaultService == nil)
+        #expect(savedScout.defaultService?.persistentModelID == newDefault.persistentModelID)
+        #expect(try saved.existingModel(AppointmentHorse.self, for: plan.persistentModelID)?.plannedService === archivedService)
+        #expect(try saved.fetch(FetchDescriptor<WorkItem>()).first?.service === archivedService)
+        try DomainGraphValidator.validateAll(in: saved)
+    }
+
+    @Test
+    func unavailableReplacementKeepsTheReviewOpenAndMakesNoPartialChanges() throws {
+        let (container, service) = try serviceWithRecordedWork()
+        let context = container.mainContext
+        let horse = try #require(context.fetch(FetchDescriptor<Horse>()).first)
+        let replacement = ModelFixtures.makeService(name: "Front Shoes", in: context)
+        horse.defaultService = service
+        try DomainGraphValidator.save(context)
+
+        let model = ServiceDetailModel()
+        model.load(id: service.persistentModelID, in: context)
+        #expect(!model.archive(in: context))
+        model.selectArchiveResolutionForAll(.replace(replacement.persistentModelID))
+        try RecordDeletionRules.archive(replacement, in: context)
+
+        #expect(!model.confirmArchive(in: context))
+        #expect(!service.isArchived)
+        #expect(horse.defaultService === service)
+        #expect(model.archiveReview?.isReady == false)
+        #expect(model.archiveReview?.replacementChoices.isEmpty == true)
+        #expect(model.archiveAlert != nil)
     }
 
     @Test

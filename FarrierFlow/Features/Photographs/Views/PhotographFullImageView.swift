@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PhotographFullImageView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.backupSync) private var backupSync
@@ -112,10 +113,7 @@ struct PhotographFullImageView: View {
     }
 
     private var photoAccessibilityLabel: String {
-        let date = item.createdAt.formatted(
-            .dateTime.month(.abbreviated).day().year()
-                .hour().minute().locale(locale)
-        )
+        let date = recordDates.dateTime(item.createdAt)
         return String(
             localized: "Photo for \(horseName), \(position) of \(total), created \(date)",
             locale: locale

@@ -165,9 +165,19 @@ final class AppointmentSetupUITests: XCTestCase {
         XCTAssertTrue(address.label.contains("Directions to 100 Follow Up Road"))
         XCTAssertTrue(address.elementType == .link || address.elementType == .button)
         XCTAssertGreaterThanOrEqual(address.frame.height, 44)
-        let savedDuration = app.descendants(matching: .any)["appointment-summary"].firstMatch
-        reveal(savedDuration, in: app, towardTop: true)
-        XCTAssertTrue((savedDuration.value as? String ?? "").contains("50 minutes"), savedDuration.debugDescription)
+        let summary = app.descendants(matching: .any)["appointment-summary"].firstMatch
+        reveal(summary, in: app, towardTop: true)
+        let time = app.staticTexts["appointment-summary-time"].firstMatch
+        let date = app.staticTexts["appointment-summary-date"].firstMatch
+        let savedDuration = app.staticTexts["appointment-detail-expected-duration"].firstMatch
+        let client = app.staticTexts["appointment-shared-owner"].firstMatch
+        XCTAssertTrue(time.exists && date.exists && savedDuration.exists && client.exists)
+        XCTAssertEqual(savedDuration.label, "Duration: 50 minutes")
+        XCTAssertLessThan(time.frame.minY, date.frame.minY)
+        XCTAssertLessThan(date.frame.minY, savedDuration.frame.minY)
+        XCTAssertLessThan(savedDuration.frame.minY, client.frame.minY)
+        XCTAssertTrue(summary.label.contains("Duration: 50 minutes"), summary.debugDescription)
+        capture("Appointment time, date and duration before client \(largestText ? "AX dark" : "light")", in: app)
         let savedNotes = app.descendants(matching: .any)["appointment-detail-notes"].firstMatch
         reveal(savedNotes, in: app)
         XCTAssertTrue(savedNotes.label.contains(notes), savedNotes.label)

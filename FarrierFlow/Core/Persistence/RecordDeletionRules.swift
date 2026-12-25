@@ -15,6 +15,15 @@ nonisolated enum RecordDeletionBlock: Error, Equatable {
     }
 }
 
+nonisolated enum ServiceDefaultResolution: Hashable {
+    case clear
+    case replace(PersistentIdentifier)
+}
+
+nonisolated enum ServiceArchiveError: Error, Equatable {
+    case replacementUnavailable
+}
+
 @MainActor
 enum RecordDeletionRules {
     static func delete(_ client: Client, in context: ModelContext) throws {
@@ -46,12 +55,36 @@ enum RecordDeletionRules {
         }
     }
 
-    static func archive(_ service: Service, in context: ModelContext) throws {
-        guard service.horsesUsingAsDefault.isEmpty else {
+    static func archive(
+        _ service: Service,
+        resolving defaults: [PersistentIdentifier: ServiceDefaultResolution] = [:],
+        in context: ModelContext
+    ) throws {
+        let horses = service.horsesUsingAsDefault
+        guard Set(horses.map(\.persistentModelID)) == Set(defaults.keys) else {
             throw RecordDeletionBlock.serviceHasHorseDefaults
         }
-        service.isArchived = true
+
+        var replacements: [PersistentIdentifier: Service] = [:]
+        for resolution in Set(defaults.values) {
+            guard case .replace(let id) = resolution else { continue }
+            guard id != service.persistentModelID,
+                  let replacement = try context.existingModel(Service.self, for: id),
+                  !ServiceRules.activeChoices([replacement]).isEmpty else {
+                throw ServiceArchiveError.replacementUnavailable
+            }
+            replacements[id] = replacement
+        }
+
         do {
+            for horse in horses {
+                switch defaults[horse.persistentModelID] {
+                case .clear: horse.defaultService = nil
+                case .replace(let id): horse.defaultService = replacements[id]
+                case nil: throw RecordDeletionBlock.serviceHasHorseDefaults
+                }
+            }
+            service.isArchived = true
             try DomainGraphValidator.save(context)
         } catch {
             context.rollback()

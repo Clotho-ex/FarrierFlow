@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct StopDetailsSheet: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appClock) private var appClock
     @Environment(\.analyticsClient) private var analyticsClient
@@ -77,9 +78,12 @@ struct StopDetailsSheet: View {
                         Text(stop.appointments.first?.serviceLocationName ?? "")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(ColorTokens.textPrimary)
-                        let date = stop.id.startDate.formatted(.dateTime.weekday(.wide).month(.wide).day())
-                        let time = stop.id.startDate.formatted(.dateTime.hour().minute())
-                        Text("\(date) · \(time)")
+                        let display = AppointmentDateDisplay(
+                            start: stop.id.startDate, now: recordDates.now,
+                            savedTimeZone: stop.appointments.first?.timeZoneIdentifier,
+                            calendar: recordDates.calendar, locale: recordDates.locale
+                        )
+                        Text(verbatim: display.dateTimeWithZone)
                             .font(.subheadline)
                             .foregroundStyle(ColorTokens.textSecondary)
                     }

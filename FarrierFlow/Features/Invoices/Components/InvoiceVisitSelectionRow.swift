@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct InvoiceVisitSelectionRow: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     let choice: InvoiceVisitChoice
@@ -55,7 +56,7 @@ struct InvoiceVisitSelectionRow: View {
     }
 
     private var dateText: some View {
-        Text(choice.visitDate, format: .dateTime.month(.abbreviated).day().year())
+        Text(verbatim: recordDates.date(choice.visitDate))
             .font(Typography.recordMetadata)
             .foregroundStyle(ColorTokens.textSecondary)
     }
@@ -67,9 +68,7 @@ struct InvoiceVisitSelectionRow: View {
     }
 
     private var accessibilityLabel: String {
-        let date = choice.visitDate.formatted(
-            .dateTime.month(.abbreviated).day().year().locale(locale)
-        )
+        let date = recordDates.date(choice.visitDate)
         return String(
             localized: "\(choice.serviceLocationName), visit on \(date), \(subtotal)",
             locale: locale

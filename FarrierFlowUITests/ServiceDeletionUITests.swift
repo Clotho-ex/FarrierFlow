@@ -104,6 +104,101 @@ final class ServiceDeletionUITests: XCTestCase {
     }
 
     @MainActor
+    func testArchivingUsedServiceReviewsTheHorseDefaultsInPlace() {
+        let app = launch("ServiceArchive-\(UUID().uuidString)")
+        defer { app.terminate() }
+        openServices(in: app)
+        let trim = app.buttons["service-row-Trim"]
+        XCTAssertTrue(trim.waitForExistence(timeout: 5))
+        trim.tap()
+        let archive = app.buttons["service-archive-action"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 5))
+        archive.tap()
+
+        let confirm = app.buttons["service-archive-confirm"]
+        let milo = app.buttons["service-archive-horse-Milo"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertTrue(milo.exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["service-archive-horse-Scout"].exists, app.debugDescription)
+        capture(app, "Archive Service horse default review")
+
+        app.navigationBars["Archive Service"].buttons["Cancel"].tap()
+        XCTAssertTrue(archive.waitForExistence(timeout: 5))
+        archive.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+
+        milo.tap()
+        let none = app.buttons["None"].firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 5), app.debugDescription)
+        none.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["Set All Defaults"].tap()
+        XCTAssertTrue(none.waitForExistence(timeout: 5))
+        none.tap()
+        XCTAssertTrue(confirm.isEnabled)
+        confirm.tap()
+
+        XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 5))
+        reveal(trim, in: app)
+        trim.tap()
+        XCTAssertTrue(app.buttons["service-reactivate-action"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Horses that default to Trim"].exists)
+    }
+
+    @MainActor
+    func testArchiveReviewKeepsHorseDefaultsAndConfirmationReachableAtLargestText() {
+        let app = launch("ServiceArchiveAX-\(UUID().uuidString)", largestText: true)
+        defer { app.terminate() }
+        openServices(in: app)
+        let trim = app.buttons["service-row-Trim"]
+        reveal(trim, in: app)
+        trim.tap()
+        let archive = app.buttons["service-archive-action"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 5))
+        archive.tap()
+
+        let confirm = app.buttons["service-archive-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertGreaterThanOrEqual(confirm.frame.height, 44)
+        let pinnedBottom = confirm.frame.maxY
+        let milo = app.buttons["service-archive-horse-Milo"]
+        let navigation = app.navigationBars["Archive Service"]
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let contentTop = navigation.frame.maxY
+        let contentBottom = confirm.frame.minY
+        let visibleHeight = contentBottom - contentTop
+        for _ in 0..<6 {
+            if milo.exists, milo.isHittable, milo.frame.minY > contentTop, milo.frame.maxY < contentBottom {
+                break
+            }
+            let rowAboveNavigation = milo.exists && milo.frame.minY <= contentTop
+            let offset = rowAboveNavigation ? contentTop - milo.frame.minY : milo.frame.maxY - contentBottom
+            let distance = min(visibleHeight * 0.5, max(100, offset + 35))
+            let startY = contentTop + visibleHeight * (rowAboveNavigation ? 0.22 : 0.78)
+            let start = origin.withOffset(CGVector(dx: app.frame.width * 0.025, dy: startY))
+            let end = start.withOffset(CGVector(dx: 0, dy: rowAboveNavigation ? distance : -distance))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        capture(app, "Archive Service at largest text in dark mode")
+        XCTAssertTrue(milo.isHittable)
+        XCTAssertGreaterThan(milo.frame.minY, contentTop)
+        XCTAssertLessThan(milo.frame.maxY, contentBottom)
+        XCTAssertEqual(confirm.frame.maxY, pinnedBottom, accuracy: 1)
+        milo.tap()
+        let none = app.buttons["None"].firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 5), app.debugDescription)
+        none.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        navigation.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Trim"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func openServices(in app: XCUIApplication) {
         for _ in 0..<2 {
             if app.navigationBars["Clients"].exists { break }

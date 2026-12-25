@@ -320,7 +320,9 @@ final class TodayRunSheetUITests: XCTestCase {
         )
         let context = app.staticTexts["today-review-invoice-context"]
         XCTAssertTrue(context.waitForExistence(timeout: 3))
-        XCTAssertTrue(context.label.contains("Aug 17, 2026"))
+        let invoiceDate = Calendar.current.component(.year, from: .now) == 2026
+            ? "Aug 17 Mon" : "Aug 17, 2026 Mon"
+        XCTAssertTrue(context.label.contains(invoiceDate))
         XCTAssertTrue(context.label.contains("payment pending"))
     }
 

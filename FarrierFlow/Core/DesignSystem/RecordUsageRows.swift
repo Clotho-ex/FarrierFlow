@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LinkedAppointmentRow: View {
+    @Environment(\.recordDates) private var recordDates
     let appointment: RecordUsageSnapshot.AppointmentReference
     var allowsNavigation = true
 
@@ -15,12 +16,12 @@ struct LinkedAppointmentRow: View {
             }
         }
         .accessibilityIdentifier("linked-appointment-\(appointment.location)")
-        .environment(\.timeZone, appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)
     }
 
     private var label: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-            Text(appointment.startDate, format: .dateTime.month().day().year().hour().minute())
+            let timeZone = appointment.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? recordDates.timeZone
+            Text(verbatim: recordDates.inTimeZone(timeZone).dateTime(appointment.startDate))
                 .font(Typography.recordTitle)
                 .foregroundStyle(ColorTokens.textPrimary)
             Text(appointment.location)
@@ -39,6 +40,7 @@ struct LinkedAppointmentRow: View {
 }
 
 struct LinkedVisitRow: View {
+    @Environment(\.recordDates) private var recordDates
     let visit: RecordUsageSnapshot.VisitReference
     var allowsNavigation = true
 
@@ -57,7 +59,7 @@ struct LinkedVisitRow: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-            Text(visit.startedAt, format: .dateTime.month().day().year().hour().minute())
+            Text(verbatim: recordDates.dateTime(visit.startedAt))
                 .font(Typography.recordTitle)
                 .foregroundStyle(ColorTokens.textPrimary)
             Text(visit.location)

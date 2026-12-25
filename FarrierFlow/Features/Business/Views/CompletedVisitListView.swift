@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct CompletedVisitListView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.modelContext) private var context
     @Environment(\.locale) private var locale
     @State private var model = CompletedVisitListModel()
@@ -40,7 +41,7 @@ struct CompletedVisitListView: View {
                                     Text(visit.horseNames.joined(separator: ", "))
                                         .font(Typography.recordMetadata)
                                         .foregroundStyle(ColorTokens.textSecondary)
-                                    Text(visit.recordedAt, format: visitDateFormat)
+                                    Text(verbatim: recordDates.dateTime(visit.recordedAt))
                                         .font(Typography.recordMetadata)
                                         .foregroundStyle(ColorTokens.textSecondary)
                                 }
@@ -72,14 +73,6 @@ struct CompletedVisitListView: View {
             ])
         ) {
             reload()
-        }
-    }
-
-    private var visitDateFormat: Date.FormatStyle {
-        if period == nil {
-            .dateTime.month(.abbreviated).day().year().hour().minute()
-        } else {
-            .dateTime.month(.abbreviated).day().hour().minute()
         }
     }
 

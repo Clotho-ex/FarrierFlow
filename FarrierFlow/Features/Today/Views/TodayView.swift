@@ -467,7 +467,7 @@ struct TodayView: View {
                 RecordNavigationLink(value: TodayRoute.invoice(invoice.id)) {
                     TodayPrimaryActionLabel(
                         title: "Review Invoice \(invoice.number)",
-                        detail: "\(invoice.clientName), issued \(invoice.invoiceDate.formatted(date: .abbreviated, time: .omitted)), payment pending",
+                        detail: "\(invoice.clientName), issued \(dateFormatter.date(invoice.invoiceDate)), payment pending",
                         systemImage: "creditcard",
                         detailAccessibilityIdentifier: "today-review-invoice-context"
                     )

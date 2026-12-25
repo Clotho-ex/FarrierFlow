@@ -418,8 +418,7 @@ struct BackupSyncView: View {
                 title: statusMessage(state),
                 tone: statusTone(state),
                 systemImage: statusSystemImage(state),
-                lastSuccessfulSync: status?.lastRecordSync,
-                locale: locale
+                lastSuccessfulSync: status?.lastRecordSync
             )
             .accessibilityIdentifier("backup-sync-status")
             .listRowInsets(BackupSyncLayout.backupRowInsets)
@@ -633,11 +632,11 @@ private struct BackupStatusPill: View {
 }
 
 private struct BackupSummaryStatusRow: View {
+    @Environment(\.recordDates) private var recordDates
     let title: LocalizedStringResource
     let tone: StatusTone
     let systemImage: String
     let lastSuccessfulSync: Date?
-    let locale: Locale
 
     var body: some View {
         HStack(alignment: .top, spacing: BackupSyncLayout.rowGap) {
@@ -674,18 +673,16 @@ private struct BackupSummaryStatusRow: View {
     }
 
     private func lastSyncMessage(_ date: Date) -> LocalizedStringResource {
-        let calendar = Calendar.autoupdatingCurrent
-        let time = date.formatted(.dateTime.locale(locale).hour().minute())
-        if calendar.isDateInToday(date) {
+        let calendar = recordDates.calendar
+        let time = recordDates.time(date)
+        if calendar.isDate(date, inSameDayAs: recordDates.now) {
             return BackupSyncCopy.lastSyncToday(time)
         }
-        if calendar.isDateInYesterday(date) {
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: recordDates.now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
             return BackupSyncCopy.lastSyncYesterday(time)
         }
-        let dateAndTime = date.formatted(
-            .dateTime.locale(locale).month(.abbreviated).day().hour().minute()
-        )
-        return BackupSyncCopy.lastSyncDate(dateAndTime)
+        return BackupSyncCopy.lastSyncDate(recordDates.dateTime(date))
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct SharedVisitPublicationView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.backupSync) private var backup
@@ -72,7 +73,7 @@ struct SharedVisitPublicationView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(ColorTokens.textSecondary)
                         }
-                        Text(request.source.startedAt, format: .dateTime.day().month(.abbreviated).year())
+                        Text(verbatim: recordDates.date(request.source.startedAt))
                             .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
                     }
                     .textCase(nil)
@@ -170,7 +171,9 @@ struct SharedVisitPublicationView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !included.isEmpty { Text(included.formatted(.list(type: .and, width: .short))) }
                 if request.selection.includesNextAppointment, let next = horse.nextAppointment {
-                    Text("Follow-up on \(next.startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current)))")
+                    let timeZone = next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? recordDates.timeZone
+                    let date = recordDates.inTimeZone(timeZone).date(next.startDate)
+                    Text("Follow-up on \(date)")
                 }
             }.font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
         }

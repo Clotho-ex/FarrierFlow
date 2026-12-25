@@ -30,7 +30,7 @@ nonisolated enum SyncConflictPresentation {
     private static let references: Set<String> = ["client", "currentBarn", "defaultService", "plannedService", "barn", "appointment", "horse", "visit", "visitHorse", "service", "invoice", "sourceVisit", "invoiceVisit", "sourceWorkItem"]
 
     @MainActor
-    static func identity(_ record: SyncRecord, graph: [SyncRecord], locale: Locale) -> String {
+    static func identity(_ record: SyncRecord, graph: [SyncRecord], locale: Locale, now: Date = .now) -> String {
         func text(_ key: String) -> String? {
             guard case .string(let value) = record.fields[key], !value.isEmpty else { return nil }
             return value
@@ -45,7 +45,7 @@ nonisolated enum SyncConflictPresentation {
         if record.kind == .appointmentHorse,
            let appointment = relatedRecord("appointment", record: record, graph: graph),
            appointment.kind == .appointment {
-            let booking = identity(appointment, graph: graph, locale: locale)
+            let booking = identity(appointment, graph: graph, locale: locale, now: now)
             if booking != appointment.id.uuidString {
                 let horse = relatedName("horse", record: record, graph: graph)
                 return [horse, booking].compactMap { $0 }.joined(separator: " · ")
@@ -54,13 +54,24 @@ nonisolated enum SyncConflictPresentation {
         if let horse = relatedName("horse", record: record, graph: graph) { return horse }
         let dateKey = record.kind == .appointment ? "startDate" : "startedAt"
         if let rawDate = text(dateKey), let seconds = Double(rawDate), seconds.isFinite, abs(seconds) <= 1e12 {
-            let date = Date(timeIntervalSinceReferenceDate: seconds)
-                .formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(locale))
+            let date = recordDates(for: record, locale: locale, now: now).dateTime(Date(timeIntervalSinceReferenceDate: seconds))
             let location = text("serviceLocationNameSnapshot") ?? relatedName("barn", record: record, graph: graph)
             return [location, date].compactMap { $0 }.joined(separator: " · ")
         }
         // Unnamed or missing relationships retain an exact, distinguishable identity.
         return record.id.uuidString
+    }
+
+    private static func recordDates(for record: SyncRecord, locale: Locale, now: Date) -> RecordDateFormatter {
+        let timeZone: TimeZone
+        if record.kind == .appointment,
+           case .string(let identifier) = record.fields["timeZoneIdentifier"],
+           let saved = TimeZone(identifier: identifier) {
+            timeZone = saved
+        } else {
+            timeZone = .current
+        }
+        return RecordDateFormatter(now: now, calendar: .current, locale: locale, timeZone: timeZone)
     }
 
     private static func relatedName(_ key: String, record: SyncRecord, graph: [SyncRecord]) -> String? {
@@ -74,7 +85,9 @@ nonisolated enum SyncConflictPresentation {
         return graph.first { $0.id == id }
     }
 
-    static func value(_ value: SyncValue?, key: String, record: SyncRecord?, graph: [SyncRecord], locale: Locale) -> String {
+    static func value(
+        _ value: SyncValue?, key: String, record: SyncRecord?, graph: [SyncRecord], locale: Locale, now: Date = .now
+    ) -> String {
         guard let record else { return String(localized: "Deleted") }
         switch value {
         case .none, .null: return String(localized: "Not set")
@@ -93,8 +106,8 @@ nonisolated enum SyncConflictPresentation {
                 guard let seconds = Double(text), seconds.isFinite, abs(seconds) <= 1e12 else {
                     return String(localized: "Unavailable")
                 }
-                return Date(timeIntervalSinceReferenceDate: seconds)
-                    .formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(locale))
+                let formatter = recordDates(for: record, locale: locale, now: now)
+                return formatter.dateTime(Date(timeIntervalSinceReferenceDate: seconds))
             }
             if references.contains(key), let id = UUID(uuidString: text) {
                 if let related = graph.first(where: { $0.id == id }), case .string(let name) = related.fields["name"] {

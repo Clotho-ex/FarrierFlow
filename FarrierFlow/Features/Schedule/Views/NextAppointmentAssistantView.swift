@@ -132,8 +132,18 @@ struct NextAppointmentAssistantView: View {
         .background(ColorTokens.background)
     }
 
-    @ViewBuilder
     private func horseRow(_ option: NextAppointmentHorseOption) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            horseSelection(option)
+            horseSchedule(option)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func horseSelection(_ option: NextAppointmentHorseOption) -> some View {
         if option.unavailabilityReason == nil {
             Toggle(
                 isOn: Binding(
@@ -148,15 +158,16 @@ struct NextAppointmentAssistantView: View {
                     }
                 )
             ) {
-                horseDetails(option)
+                horseIdentity(option)
             }
-            .accessibilityElement(children: .ignore)
+            .toggleStyle(.switch)
+            .frame(minHeight: SpacingTokens.minimumTouchTarget)
             .accessibilityLabel(option.horseName)
             .accessibilityValue(accessibilityValue(for: option))
             .accessibilityIdentifier("next-appointment-horse-\(option.horseName)")
             .disabled(!subscription.allowsMutations)
         } else {
-            horseDetails(option)
+            horseIdentity(option)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(option.horseName)
                 .accessibilityValue(accessibilityValue(for: option))
@@ -164,33 +175,28 @@ struct NextAppointmentAssistantView: View {
         }
     }
 
-    private func horseDetails(_ option: NextAppointmentHorseOption) -> some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-            horseIdentity(option)
-            if let suggestedStart = option.suggestedStart {
-                Divider()
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-                    suggestedDate(suggestedStart)
-                    if let bookingDifference = bookingDifference(for: option) {
-                        Text(bookingDifference)
-                            .font(Typography.recordMetadata)
-                            .foregroundStyle(ColorTokens.textSecondary)
-                    }
+    @ViewBuilder
+    private func horseSchedule(_ option: NextAppointmentHorseOption) -> some View {
+        if let suggestedStart = option.suggestedStart {
+            Divider()
+            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                suggestedDate(suggestedStart)
+                if let bookingDifference = bookingDifference(for: option) {
+                    Text(bookingDifference)
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 }
-            } else if option.outcome == .serviced,
-                      option.unavailabilityReason == nil {
-                Text("Suggestion unavailable")
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
             }
-            if let reason = option.unavailabilityReason {
-                Text(unavailabilityText(reason, option: option))
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
-            }
+        } else if option.outcome == .serviced, option.unavailabilityReason == nil {
+            Text("Suggestion unavailable")
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        if let reason = option.unavailabilityReason {
+            Text(unavailabilityText(reason, option: option))
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
+        }
     }
 
     private func horseIdentity(_ option: NextAppointmentHorseOption) -> some View {
@@ -315,6 +321,8 @@ struct NextAppointmentAssistantView: View {
             values.append(
                 String(localized: "Suggested \(formattedDate(suggestedStart))", locale: locale)
             )
+        } else if option.outcome == .serviced, option.unavailabilityReason == nil {
+            values.append(String(localized: "Suggestion unavailable", locale: locale))
         }
         if let bookingDifference = bookingDifference(for: option) {
             values.append(bookingDifference)

@@ -223,7 +223,6 @@ struct VisitDetailView: View {
                     }
                     .listRowBackground(ColorTokens.recordSurface)
                     .listRowSeparator(.hidden)
-                    .visitCardRowInsets()
                 }
                 if detail.completedAt != nil, detail.horses.contains(where: { !$0.workItems.isEmpty }) {
                     Section {

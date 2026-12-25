@@ -432,7 +432,7 @@ private struct InvoiceDetailHeader: View {
 }
 
 private struct InvoiceMetadataSection: View {
-    @Environment(\.locale) private var locale
+    @Environment(\.recordDates) private var recordDates
     let invoiceDate: Date
     let dueDate: Date?
 
@@ -449,12 +449,13 @@ private struct InvoiceMetadataSection: View {
 
     private func dateRow(_ label: LocalizedStringKey, date: Date) -> some View {
         RecordDetailField(label) {
-            Text(date, format: .dateTime.month(.abbreviated).day().year().locale(locale))
+            Text(verbatim: recordDates.date(date))
         }
     }
 }
 
 private struct InvoicePaymentSection: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.locale) private var locale
     let payment: PaymentDetail
 
@@ -464,7 +465,7 @@ private struct InvoicePaymentSection: View {
                 .recordSectionHeading()
             RecordDetailField("Paid Amount", value: formattedAmount)
             RecordDetailField("Payment Date") {
-                Text(payment.receivedAt, format: .dateTime.month(.abbreviated).day().year().locale(locale))
+                Text(verbatim: recordDates.date(payment.receivedAt))
             }
             RecordDetailField("Method", value: methodDescription)
             if let reference = payment.reference {
@@ -636,8 +637,8 @@ private struct InvoiceContactSection: View {
 }
 
 private struct InvoiceVisitSection: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.locale) private var locale
     let visit: InvoiceVisitDetail
 
     var body: some View {
@@ -693,7 +694,7 @@ private struct InvoiceVisitSection: View {
     }
 
     private var date: some View {
-        Text(visit.visitDate, format: .dateTime.month(.abbreviated).day().year().locale(locale))
+        Text(verbatim: recordDates.date(visit.visitDate))
             .font(.subheadline)
             .foregroundStyle(ColorTokens.textSecondary)
     }

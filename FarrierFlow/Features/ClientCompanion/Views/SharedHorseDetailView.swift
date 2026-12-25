@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SharedHorseDetailView: View {
+    @Environment(\.recordDates) private var recordDates
     let model: ClientCompanionModel
     let identity: SharedHorseIdentity
     private var horse: SharedHorse? { model.feed.horses.first { $0.id == identity.key } }
@@ -48,7 +49,7 @@ struct SharedHorseDetailView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         let services = summary.horses.first { $0.horseID == horse.horseID }?.services ?? []
                                         if !services.isEmpty { Text(services.joined(separator: ", ")).font(.headline) }
-                                        Text(summary.date, format: .dateTime.day().month(.abbreviated).year())
+                                        Text(verbatim: recordDates.date(summary.date))
                                             .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
                                     }
                                     Spacer(minLength: SpacingTokens.related)
@@ -81,7 +82,7 @@ struct SharedHorseDetailView: View {
 }
 
 struct SharedVisitDetailView: View {
-    @Environment(\.locale) private var locale
+    @Environment(\.recordDates) private var recordDates
     let model: ClientCompanionModel
     let identity: SharedVisitIdentity
     private var summary: SharedVisitSummary? { model.openSummaries[identity.key] }
@@ -132,8 +133,8 @@ struct SharedVisitDetailView: View {
                     }
                     if horse.includesNextAppointment, let next = horse.nextAppointment {
                         RecordDetailField("Follow-up at Time of Visit") {
-                            Text(Date(timeIntervalSince1970: next.startDate), format: Date.FormatStyle(date: .abbreviated, time: .omitted,
-                                timeZone: next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current))
+                            let timeZone = next.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? recordDates.timeZone
+                            Text(verbatim: recordDates.inTimeZone(timeZone).date(Date(timeIntervalSince1970: next.startDate)))
                         }
                     }
                     ForEach(Array(horse.photos.enumerated()), id: \.element.id) { index, photo in
@@ -146,8 +147,7 @@ struct SharedVisitDetailView: View {
                         }
                         .navigationLinkIndicatorVisibility(.visible)
                         .accessibilityLabel("View photo \(index + 1) of \(horse.photos.count) for \(horse.name)")
-                        .accessibilityValue(Date(timeIntervalSince1970: photo.createdAt)
-                            .formatted(.dateTime.month(.abbreviated).day().year().locale(locale)))
+                        .accessibilityValue(recordDates.date(Date(timeIntervalSince1970: photo.createdAt)))
                     }
                 } header: {
                     VStack(alignment: .leading, spacing: 5) {
@@ -169,7 +169,7 @@ struct SharedVisitDetailView: View {
     private func visitMetadata(_ summary: SharedVisitSummary) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if let name = summary.businessName { Text(name) }
-            let date = summary.date.formatted(.dateTime.day().month(.abbreviated).year())
+            let date = recordDates.date(summary.date)
             if let location = summary.location {
                 Text("\(date) · \(location)")
             } else {

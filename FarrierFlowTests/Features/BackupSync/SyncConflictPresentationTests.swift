@@ -20,17 +20,28 @@ struct SyncConflictPresentationTests {
     @Test
     @MainActor
     func appointmentAndIssuedInvoiceIdentitiesUseTheirOwnRecordedValues() {
+        let locale = Locale(identifier: "en_US")
+        let now = Date(timeIntervalSinceReferenceDate: 813_456_789)
         let barn = SyncRecord(id: UUID(), kind: .barn, fields: ["name": .string("North Field")])
-        let appointment = SyncRecord(id: UUID(), kind: .appointment,
-            fields: ["barn": .string(barn.id.uuidString), "startDate": .string("813456789")])
-        let title = SyncConflictPresentation.identity(appointment, graph: [barn], locale: Locale(identifier: "en_US"))
-        #expect(title.contains("North Field") && title.contains("2026"))
+        let appointment = SyncRecord(id: UUID(), kind: .appointment, fields: [
+            "barn": .string(barn.id.uuidString),
+            "startDate": .string("813456789"),
+            "timeZoneIdentifier": .string("Europe/Istanbul"),
+        ])
+        let title = SyncConflictPresentation.identity(appointment, graph: [barn], locale: locale, now: now)
+        #expect(title.hasPrefix("North Field · Oct 12 Mon"))
+        #expect(!title.contains("2026"))
+        let start = SyncConflictPresentation.value(
+            appointment.fields["startDate"], key: "startDate", record: appointment, graph: [],
+            locale: locale, now: now.addingTimeInterval(365 * 86_400)
+        )
+        #expect(start.hasPrefix("Oct 12, 2026 Mon 3:13"))
         let horse = SyncRecord(id: UUID(), kind: .horse, fields: ["name": .string("Clover")])
         let scheduledHorse = SyncRecord(id: UUID(), kind: .appointmentHorse, fields: [
             "horse": .string(horse.id.uuidString), "appointment": .string(appointment.id.uuidString),
         ])
         let scheduledHorseTitle = SyncConflictPresentation.identity(scheduledHorse,
-            graph: [horse, appointment, barn], locale: Locale(identifier: "en_US"))
+            graph: [horse, appointment, barn], locale: locale, now: now)
         #expect(scheduledHorseTitle.hasPrefix("Clover · North Field"))
         let invoice = SyncRecord(id: UUID(), kind: .invoice,
             fields: ["number": .integer(148), "clientNameSnapshot": .string("Original Client")])

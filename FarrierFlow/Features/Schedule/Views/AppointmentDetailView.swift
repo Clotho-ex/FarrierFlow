@@ -49,10 +49,14 @@ struct AppointmentDetailView: View {
                 let timeZoneLabel = appointmentZone.flatMap { zone in
                     zone == calendar.timeZone ? nil : detail.timeZoneIdentifier?.replacingOccurrences(of: "_", with: " ")
                 }
+                let display = AppointmentDateDisplay(
+                    start: detail.startDate, now: appClock.now(), savedTimeZone: detail.timeZoneIdentifier,
+                    calendar: calendar, locale: locale
+                )
                 List {
                     Section {
                         AppointmentSummaryHeader(
-                            startDate: detail.startDate,
+                            display: display,
                             duration: detail.expectedDurationMinutes,
                             serviceLocation: detail.barnName
                                 ?? String(localized: "Unavailable", locale: locale),
@@ -60,7 +64,6 @@ struct AppointmentDetailView: View {
                             timeZoneLabel: timeZoneLabel,
                             status: AppointmentDisplayStatus(visit: detail.visit, requiresReview: requiresReview(detail))
                         )
-                        .environment(\.timeZone, appointmentZone ?? calendar.timeZone)
                     }
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
@@ -413,12 +416,9 @@ struct StartVisitActionLabel: View {
 }
 
 private struct AppointmentSummaryHeader: View {
-    @Environment(\.appClock) private var appClock
-    @Environment(\.calendar) private var calendar
-    @Environment(\.timeZone) private var timeZone
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let startDate: Date
+    let display: AppointmentDateDisplay
     let duration: Int?
     let serviceLocation: String
     let clientName: String?
@@ -428,33 +428,28 @@ private struct AppointmentSummaryHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                Text(verbatim: dateFormatter.date(startDate, includesWeekday: true))
+                Text(verbatim: display.time)
+                    .font(.title.weight(.bold)).monospacedDigit()
+                    .accessibilityIdentifier("appointment-summary-time")
+                Text(verbatim: display.date)
                     .font(.subheadline)
                     .foregroundStyle(ColorTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
-                        timeText
-                        durationText
-                    }
-                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                        timeText
-                        durationText
-                    }
-                }
+                    .accessibilityIdentifier("appointment-summary-date")
                 if let timeZoneLabel {
                     Text(verbatim: timeZoneLabel)
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
+                if let durationLine {
+                    metadataLine(durationLine)
+                        .accessibilityIdentifier("appointment-detail-expected-duration")
+                }
             }
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
                 locationAndStatus
                 if let clientLine {
-                    Text(verbatim: clientLine)
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    metadataLine(clientLine)
                         .accessibilityIdentifier("appointment-shared-owner")
                 }
             }
@@ -464,11 +459,9 @@ private struct AppointmentSummaryHeader: View {
         .padding(.bottom, SpacingTokens.tight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("appointment-summary")
-        .accessibilityLabel([dateFormatter.dateTime(startDate),
-                             timeZoneLabel, serviceLocation, clientLine].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue([String(localized: status.title), duration.map {
-            AppointmentDurationFormatter.string(minutes: $0, locale: locale)
-        }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([display.time, display.date, timeZoneLabel, durationLine, serviceLocation, clientLine]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(Text(status.title))
     }
 
     @ViewBuilder
@@ -509,23 +502,18 @@ private struct AppointmentSummaryHeader: View {
         return String(localized: "\(label): \(clientName)", locale: locale)
     }
 
-    private var dateFormatter: RecordDateFormatter {
-        RecordDateFormatter(now: appClock.now(), calendar: calendar, locale: locale, timeZone: timeZone)
+    private var durationLine: String? {
+        guard let duration else { return nil }
+        let label = String(localized: "Duration", locale: locale)
+        let value = AppointmentDurationFormatter.string(minutes: duration, locale: locale)
+        return String(localized: "\(label): \(value)", locale: locale)
     }
 
-    private var timeText: some View {
-        Text(verbatim: dateFormatter.time(startDate))
-            .font(.title.weight(.bold)).monospacedDigit()
-            .accessibilityIdentifier("appointment-summary-time")
-    }
-
-    @ViewBuilder
-    private var durationText: some View {
-        if let duration {
-            Text(AppointmentDurationFormatter.string(minutes: duration, locale: locale))
-                .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
-                .accessibilityIdentifier("appointment-detail-expected-duration")
-        }
+    private func metadataLine(_ line: String) -> some View {
+        Text(verbatim: line)
+            .font(.subheadline)
+            .foregroundStyle(ColorTokens.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder

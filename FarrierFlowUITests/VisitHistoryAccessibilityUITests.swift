@@ -96,6 +96,12 @@ final class VisitHistoryAccessibilityUITests: XCTestCase {
         XCTAssertLessThan(abs(status.frame.midY - serviceLocation.frame.minY), 40)
         XCTAssertEqual(app.staticTexts.matching(identifier: "visit-detail-status").count, 1)
         capture("Invoiced Visit overview at default Dynamic Type", in: app)
+        let result = app.descendants(matching: .any)["visit-result-Milo"].firstMatch
+        let photos = app.buttons["visit-result-photographs-Milo"].firstMatch
+        XCTAssertTrue(bringIntoView(photos, in: app))
+        XCTAssertTrue(result.exists)
+        XCTAssertLessThan(result.frame.minY, photos.frame.minY)
+        capture("Visit horse, service, and photos card spacing", in: app)
         let summary = app.buttons["visit-summary-action"]
         XCTAssertTrue(bringIntoView(summary, in: app))
 

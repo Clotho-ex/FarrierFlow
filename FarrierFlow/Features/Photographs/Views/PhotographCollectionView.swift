@@ -348,6 +348,7 @@ struct PhotographGrid: View {
 }
 
 private struct PhotographGridItemView: View {
+    @Environment(\.recordDates) private var recordDates
     let item: PhotographItem
     let url: URL
     let horseName: String
@@ -369,7 +370,7 @@ private struct PhotographGridItemView: View {
             .buttonStyle(.plain)
 
             HStack {
-                Text(item.createdAt, format: .dateTime.month().day().year())
+                Text(verbatim: recordDates.date(item.createdAt))
                     .font(.caption)
                     .foregroundStyle(ColorTokens.textSecondary)
                 Spacer()

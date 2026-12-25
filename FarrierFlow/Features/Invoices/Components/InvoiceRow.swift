@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 struct InvoiceRow: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     let number: String
@@ -50,10 +51,7 @@ struct InvoiceRow: View {
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
-            Text(
-                invoiceDate,
-                format: .dateTime.month(.abbreviated).day().year()
-            )
+            Text(verbatim: recordDates.date(invoiceDate))
             .font(Typography.recordMetadata)
             .foregroundStyle(ColorTokens.textSecondary)
         }
@@ -76,9 +74,7 @@ struct InvoiceRow: View {
     }
 
     private var accessibilityLabel: String {
-        let date = invoiceDate.formatted(
-            .dateTime.month(.abbreviated).day().year().locale(locale)
-        )
+        let date = recordDates.date(invoiceDate)
         guard let clientName else {
             return String(
                 localized: "Invoice \(number), \(date)",

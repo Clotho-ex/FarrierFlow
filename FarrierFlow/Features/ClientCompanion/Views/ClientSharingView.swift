@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ClientSharingRoute: Hashable { let clientID: PersistentIdentifier }
 struct ClientSharingView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.modelContext) private var context
     @Environment(\.backupSync) private var backup
     let clientID: PersistentIdentifier
@@ -22,7 +23,7 @@ struct ClientSharingView: View {
                     ForEach(model.horses.filter { current.horseIDs.contains($0.id) }) { Text($0.name) }
                     if let expires = current.expiresAt, current.status == "pending" {
                         RecordDetailField("Expires") {
-                            Text(Date(timeIntervalSince1970: expires), format: .dateTime.month(.abbreviated).day().year())
+                            Text(verbatim: recordDates.date(Date(timeIntervalSince1970: expires)))
                         }
                     }
                     Button(model.operation == .revoking ? "Revoking Access…" : "Revoke Access", role: .destructive) { revokes = true }
@@ -161,7 +162,7 @@ struct ClientSharingView: View {
         Section("Published Summaries") {
             ForEach(model.publications) { publication in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Date(timeIntervalSince1970: publication.startedAt), format: .dateTime.day().month().year())
+                    Text(verbatim: recordDates.date(Date(timeIntervalSince1970: publication.startedAt)))
                         .font(Typography.recordTitle)
                     Text(publication.horseNames.joined(separator: ", "))
                         .font(Typography.recordMetadata)

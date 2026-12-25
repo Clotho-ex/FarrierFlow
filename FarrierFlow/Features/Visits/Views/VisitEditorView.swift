@@ -368,7 +368,6 @@ struct VisitEditorView: View {
         }
         .listRowBackground(ColorTokens.recordSurface)
         .listRowSeparator(.hidden)
-        .visitCardRowInsets()
     }
 
     @ViewBuilder

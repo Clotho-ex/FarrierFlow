@@ -2727,7 +2727,13 @@
         }
       }
     },
+    "Choose" : {
+
+    },
     "Choose a client to create an invoice." : {
+
+    },
+    "Choose a new default or None for each horse to archive %@." : {
 
     },
     "Choose a Plan" : {
@@ -2771,6 +2777,9 @@
     },
     "Choose an active service for each selected horse." : {
       "comment" : "Appointment save guidance when a newly selected service is archived."
+    },
+    "Choose an active service or None before archiving." : {
+
     },
     "Choose an active service or None before saving this horse." : {
       "comment" : "Recovery guidance when a Horse editor default Service selection is unavailable or archived."
@@ -3651,6 +3660,9 @@
     "Due Now" : {
       "comment" : "Featured unfinished appointment has reached its scheduled start; the appointment status is unchanged."
     },
+    "Duration" : {
+
+    },
     "Duration unavailable" : {
       "comment" : "Safe fallback when an expected appointment duration cannot be formatted."
     },
@@ -4091,6 +4103,9 @@
     },
     "Horse Default: %@" : {
       "comment" : "Appointment service picker option that uses this horse’s reusable default service."
+    },
+    "Horse Defaults Changed" : {
+
     },
     "Horse details unavailable" : {
       "comment" : "Next-Appointment reason when a Horse's current graph cannot be verified."
@@ -6354,6 +6369,9 @@
     "Review the client’s details before generating this invoice." : {
       "comment" : "Explains why changed invoice recipient details must be reviewed again."
     },
+    "Review the current horse defaults before archiving this service." : {
+
+    },
     "Review the recipient before sending." : {
       "comment" : "Appointment message delivery or formatted draft text.",
       "localizations" : {
@@ -6667,6 +6685,9 @@
     },
     "Services Unavailable" : {
       "comment" : "Unavailable-state title when the Service catalog cannot load."
+    },
+    "Set All Defaults" : {
+
     },
     "Set up an email app or use Other Apps. Your text is still here." : {
       "comment" : "Appointment message action or delivery guidance.",
@@ -7383,6 +7404,9 @@
           }
         }
       }
+    },
+    "This service is no longer a default for any horse." : {
+
     },
     "This service is no longer available." : {
       "comment" : "Editor recovery guidance when the edited Service no longer resolves from persistence."

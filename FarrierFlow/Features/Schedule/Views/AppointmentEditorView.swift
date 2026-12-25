@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct AppointmentEditorView: View {
+    @Environment(\.recordDates) private var recordDates
     private enum Field: Hashable {
         case duration
         case notes
@@ -80,8 +81,9 @@ struct AppointmentEditorView: View {
                     .navigationLinkIndicatorVisibility(.visible)
                     .accessibilityIdentifier("appointment-time-zone")
                     if let original = model.originalFollowUpSuggestion {
-                        Text("Original suggestion: \(original, format: .dateTime.day().month().year().hour().minute())")
-                            .environment(\.timeZone, TimeZone(identifier: model.draft.timeZoneIdentifier) ?? .current)
+                        let zone = TimeZone(identifier: model.draft.timeZoneIdentifier) ?? recordDates.timeZone
+                        let formatter = recordDates.inTimeZone(zone)
+                        Text("Original suggestion: \(formatter.dateTime(original))")
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                             .accessibilityIdentifier("appointment-original-follow-up-date")
@@ -96,7 +98,7 @@ struct AppointmentEditorView: View {
                             .foregroundStyle(ColorTokens.textSecondary)
                     }
                     if let followUp = model.selectedFollowUp {
-                        Text("Last serviced \(followUp.service.startedAt, format: .dateTime.day().month().year()) · every \(followUp.intervalWeeks) weeks")
+                        Text("Last serviced \(recordDates.date(followUp.service.startedAt)) · every \(followUp.intervalWeeks) weeks")
                             .font(.footnote)
                             .foregroundStyle(ColorTokens.textSecondary)
                             .accessibilityIdentifier("appointment-follow-up-service-history")

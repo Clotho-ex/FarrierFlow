@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PhotographThumbnailView: View {
+    @Environment(\.recordDates) private var recordDates
     @Environment(\.backupSync) private var backupSync
     let item: PhotographItem
     let url: URL
@@ -24,7 +25,7 @@ struct PhotographThumbnailView: View {
         .accessibilityLabel("Photo \(position) of \(total)")
         .accessibilityValue(
             item.availability == .available
-                ? "Created \(item.createdAt.formatted(date: .abbreviated, time: .shortened))"
+                ? "Created \(recordDates.dateTime(item.createdAt))"
                 : "Unavailable"
         )
         .task(id: reloadToken) {

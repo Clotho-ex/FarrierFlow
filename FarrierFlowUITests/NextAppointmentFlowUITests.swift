@@ -37,6 +37,8 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertEqual(notNow.frame.width, pinnedFrame.width, accuracy: 1)
         XCTAssertTrue(continueButton.isHittable)
         assertInitialProjection(in: app)
+        let earliest = app.switches["next-appointment-horse-\(earliestHorseName)"].firstMatch
+        XCTAssertTrue(earliest.exists)
         let suggestionsCapture = XCTAttachment(screenshot: app.screenshot())
         suggestionsCapture.name = "Next appointment horse details and separated suggestions"
         suggestionsCapture.lifetime = .keepAlways
@@ -132,7 +134,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         add(screenshot)
         schedule.tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
-        let earliest = app.descendants(matching: .any)["next-appointment-horse-\(earliestHorseName)"]
+        let earliest = app.switches["next-appointment-horse-\(earliestHorseName)"].firstMatch
         XCTAssertTrue(bringIntoView(earliest, in: app))
         XCTAssertGreaterThan(earliest.frame.height, 120)
         let footerTop = app.buttons["next-appointment-confirm"].frame.minY
@@ -248,7 +250,15 @@ final class NextAppointmentFlowUITests: XCTestCase {
             origin.withOffset(CGVector(dx: x, dy: top + height * 0.8))
                 .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: top + height * 0.2)))
         }
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let nativeSwitch = row.switches.firstMatch
+        if nativeSwitch.isHittable {
+            nativeSwitch.press(forDuration: 0.1)
+        } else {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: row.frame.maxX - app.frame.minX - 28,
+                                      dy: row.frame.midY - app.frame.minY))
+                .press(forDuration: 0.1)
+        }
         let selectionChanged = expectation(
             for: NSPredicate { evaluated, _ in
                 guard let element = evaluated as? XCUIElement else { return false }
