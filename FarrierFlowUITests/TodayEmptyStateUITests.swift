@@ -110,7 +110,8 @@ final class TodayEmptyStateUITests: XCTestCase {
         let app = launch(scenario: "today-future", referenceHour: 13)
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No stops today"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Today"].exists)
+        XCTAssertTrue(app.navigationBars["Good afternoon"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your day is clear. Your next appointment is")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts["No appointments scheduled"].exists)
         assertNoTodayToolbarAction(in: app)
@@ -130,9 +131,11 @@ final class TodayEmptyStateUITests: XCTestCase {
 
     @MainActor
     func testClearDayUsesOnlyTheScheduleTabAtLargestText() {
-        let app = launch(scenario: "today-future", largestText: true)
+        let app = launch(scenario: "today-future", largestText: true, referenceHour: 18)
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No stops today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good evening"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
         XCTAssertFalse(app.buttons["View Schedule"].exists)
         capture(app, "Clear Today without duplicate Schedule action AX dark")
         app.tabBars.buttons["Schedule"].tap()
@@ -219,7 +222,7 @@ final class TodayEmptyStateUITests: XCTestCase {
 
     @MainActor
     private func assertNoTodayToolbarAction(in app: XCUIApplication) {
-        XCTAssertFalse(app.navigationBars["Today"].buttons["Schedule Appointment"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Schedule Appointment"].exists)
     }
 
     @MainActor

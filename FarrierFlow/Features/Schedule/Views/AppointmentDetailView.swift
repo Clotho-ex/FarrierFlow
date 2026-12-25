@@ -441,16 +441,16 @@ private struct AppointmentSummaryHeader: View {
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
-                if let durationLine {
-                    metadataLine(durationLine)
-                        .accessibilityIdentifier("appointment-detail-expected-duration")
-                }
             }
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
                 locationAndStatus
                 if let clientLine {
                     metadataLine(clientLine)
                         .accessibilityIdentifier("appointment-shared-owner")
+                }
+                if let durationLine {
+                    metadataLine(durationLine)
+                        .accessibilityIdentifier("appointment-detail-expected-duration")
                 }
             }
         }
@@ -459,7 +459,7 @@ private struct AppointmentSummaryHeader: View {
         .padding(.bottom, SpacingTokens.tight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("appointment-summary")
-        .accessibilityLabel([display.time, display.date, timeZoneLabel, durationLine, serviceLocation, clientLine]
+        .accessibilityLabel([display.time, display.date, timeZoneLabel, serviceLocation, clientLine, durationLine]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(Text(status.title))
     }

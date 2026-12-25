@@ -108,7 +108,7 @@ struct TodayView: View {
     }
 
     private var todayTitle: LocalizedStringResource {
-        guard model.dayIsComplete else { return "Today" }
+        guard model.showsGreeting else { return "Today" }
         return TodayGreeting(at: scheduleNow ?? appClock.now(), calendar: calendar).title
     }
 
@@ -343,7 +343,7 @@ struct TodayView: View {
         if case .openAppointment(let appointment) = model.primaryAction {
             dates.append(appointment.startDate)
         }
-        if model.dayIsComplete,
+        if model.showsGreeting,
            let nextGreeting = TodayGreeting(at: now, calendar: calendar).nextChange(after: now, calendar: calendar) {
             dates.append(nextGreeting)
         }

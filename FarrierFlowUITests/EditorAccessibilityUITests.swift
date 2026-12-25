@@ -202,7 +202,6 @@ final class EditorAccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         guard openSchedule(in: app) else { return }
         let row = app.buttons["appointment-row-Next Appointment Service Location"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 3))

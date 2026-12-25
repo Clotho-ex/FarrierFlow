@@ -75,7 +75,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
 
         app.buttons["next-appointment-confirm"].tap()
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForNonExistence(timeout: 5))
 
         app.terminate()
         app.launch()
@@ -152,7 +152,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         suggestionsCapture.lifetime = .keepAlways
         add(suggestionsCapture)
         app.buttons["next-appointment-not-now"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Next Appointment"].waitForNonExistence(timeout: 5))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertEqual(appointmentRows(in: app).count, 0)
     }
@@ -171,7 +171,6 @@ final class NextAppointmentFlowUITests: XCTestCase {
     @MainActor
     private func openTodayFollowUp(in app: XCUIApplication) {
         app.selectFarrierFlowTab("Today")
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         XCTAssertTrue(bringIntoView(app.buttons["today-next-appointment-open"], in: app))
     }
 

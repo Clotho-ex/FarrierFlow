@@ -180,6 +180,19 @@ final class TodayModel {
     private(set) var hasCompletedWork = false
     var alert: FeatureAlert?
 
+    var showsGreeting: Bool {
+        guard loadState == .loaded else { return false }
+        switch primaryAction {
+        case .openAppointment, .resumeVisit, .addClient, .addHorse:
+            return false
+        case .createInvoice, .reviewInvoice:
+            return remainingAppointments.allSatisfy { $0.state == .completed }
+        case .scheduleAppointment:
+            if case .noStops = emptyState { return true }
+            return dayIsComplete
+        }
+    }
+
     func load(in context: ModelContext, now: Date, calendar: Calendar, locale: Locale = .current) {
         loadState = .loading
         alert = nil

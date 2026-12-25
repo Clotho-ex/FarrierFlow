@@ -49,6 +49,7 @@ struct TodayEmptyStateTests {
         try DomainGraphValidator.save(context)
         model.load(in: context, now: .now, calendar: .current)
         #expect(model.emptyState == .noAppointments)
+        #expect(!model.showsGreeting)
         #expect(model.primaryAction == .scheduleAppointment)
         #expect(try context.fetchCount(FetchDescriptor<Service>()) == 0)
         #expect(!context.hasChanges)
@@ -92,11 +93,13 @@ struct TodayEmptyStateTests {
         let zoneLabel = barnZone.abbreviation(for: tomorrow) ?? barnZone.identifier
         #expect(date.dateTimeWithZone.hasSuffix(zoneLabel))
         #expect(!model.dayIsComplete)
+        #expect(model.showsGreeting)
         #expect(model.remainingStops.isEmpty)
 
         model.load(in: graph.container.mainContext, now: tomorrow, calendar: calendar)
         #expect(model.emptyState == nil)
         #expect(model.featuredStop?.id.startDate == tomorrow)
+        #expect(!model.showsGreeting)
     }
 
     @Test
@@ -160,6 +163,12 @@ struct TodayEmptyStateTests {
         }
         #expect(candidate.recipient.detail == "Milo")
         #expect(!candidate.recipient.isAmbiguous)
+
+        let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        model.load(in: context, now: tomorrow, calendar: .current)
+        #expect(!model.dayIsComplete)
+        #expect(model.showsGreeting)
+        #expect(model.primaryAction == .createInvoice(candidate))
     }
 
     private func makeGraph() throws -> (container: ModelContainer, barn: Barn, horse: Horse) {
