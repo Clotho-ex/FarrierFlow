@@ -271,7 +271,7 @@ final class VisitSummaryUITests: XCTestCase {
         app.terminate()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_UNREADABLE_SUMMARY_PHOTOS"] = "1"
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         openSummary(in: app)
         reveal(stack, in: app)
@@ -375,7 +375,7 @@ final class VisitSummaryUITests: XCTestCase {
         capture("Separate client summary without another owners horses")
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         openSummary(in: app)
         XCTAssertTrue(app.buttons["visit-summary-preview"].isEnabled)
@@ -452,7 +452,7 @@ final class VisitSummaryUITests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         openSummary(in: app)
         reveal(notes, in: app)
@@ -704,7 +704,7 @@ final class VisitSummaryUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         return app
     }

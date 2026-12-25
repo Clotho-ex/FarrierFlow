@@ -682,7 +682,7 @@ final class OwnerSetupUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         let invitation = app.buttons["subscription-upgrade-invitation"]
         XCTAssertTrue(bringIntoView(invitation, in: app))
         invitation.tap()
@@ -903,7 +903,7 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 3), .completed)
         completeVisit.tap()
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         let createInvoice = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "Create Invoice")
@@ -912,7 +912,7 @@ final class OwnerSetupUITests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertTrue(createInvoice.waitForExistence(timeout: 3))
     }
 

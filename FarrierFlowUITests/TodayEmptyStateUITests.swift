@@ -107,9 +107,10 @@ final class TodayEmptyStateUITests: XCTestCase {
 
     @MainActor
     func testClearDayUsesScheduleTabAndPreservesTabHistory() {
-        let app = launch(scenario: "today-future")
+        let app = launch(scenario: "today-future", referenceHour: 13)
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No stops today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Today"].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your day is clear. Your next appointment is")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts["No appointments scheduled"].exists)
         assertNoTodayToolbarAction(in: app)

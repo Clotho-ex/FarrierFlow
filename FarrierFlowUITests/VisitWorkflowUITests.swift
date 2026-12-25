@@ -205,7 +205,7 @@ final class VisitWorkflowUITests: XCTestCase {
         active.press(forDuration: 0.1)
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         app.buttons["visit-complete"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         let followUp = app.buttons["today-next-appointment-open"]
         reveal(followUp, in: app)
@@ -224,7 +224,7 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertLessThanOrEqual(notNow.frame.maxY, app.frame.maxY - 8)
         capture("Single horse next visit explicit full-width action", in: app)
         schedule.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertTrue(followUp.waitForNonExistence(timeout: 5))
         app.selectFarrierFlowTab("Schedule")
         app.segmentedControls["schedule-status-tabs"].buttons["Scheduled"].tap()

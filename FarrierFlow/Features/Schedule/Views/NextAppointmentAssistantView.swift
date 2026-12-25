@@ -165,6 +165,35 @@ struct NextAppointmentAssistantView: View {
     }
 
     private func horseDetails(_ option: NextAppointmentHorseOption) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            horseIdentity(option)
+            if let suggestedStart = option.suggestedStart {
+                Divider()
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                    suggestedDate(suggestedStart)
+                    if let bookingDifference = bookingDifference(for: option) {
+                        Text(bookingDifference)
+                            .font(Typography.recordMetadata)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                    }
+                }
+            } else if option.outcome == .serviced,
+                      option.unavailabilityReason == nil {
+                Text("Suggestion unavailable")
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+            if let reason = option.unavailabilityReason {
+                Text(unavailabilityText(reason, option: option))
+                    .font(Typography.recordMetadata)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func horseIdentity(_ option: NextAppointmentHorseOption) -> some View {
         VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
             Text(option.horseName)
                 .font(Typography.recordTitle)
@@ -178,31 +207,24 @@ struct NextAppointmentAssistantView: View {
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
-            if let suggestedStart = option.suggestedStart {
-                LabeledContent {
-                    Text(verbatim: formattedDate(suggestedStart))
-                } label: {
-                    Text("Suggested")
-                }
-                .font(Typography.recordMetadata)
-            } else if option.outcome == .serviced,
-                      option.unavailabilityReason == nil {
-                Text("Suggestion unavailable")
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
+        }
+    }
+
+    private func suggestedDate(_ start: Date) -> some View {
+        let label = Text("Suggested").foregroundStyle(ColorTokens.textSecondary)
+        let date = Text(verbatim: formattedDate(start))
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
+                label.fixedSize()
+                Spacer(minLength: 0)
+                date.fixedSize()
             }
-            if let bookingDifference = bookingDifference(for: option) {
-                Text(bookingDifference)
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let reason = option.unavailabilityReason {
-                Text(unavailabilityText(reason, option: option))
-                    .font(Typography.recordMetadata)
-                    .foregroundStyle(ColorTokens.textSecondary)
+            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                label
+                date
             }
         }
+        .font(Typography.recordMetadata)
     }
 
     private var booksTogether: Bool {

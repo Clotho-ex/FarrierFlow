@@ -60,6 +60,7 @@ final class TodayRunSheetUITests: XCTestCase {
             scenario: "today-stops", referenceHour: 17
         )
         defer { app.terminate() }
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Remaining Today"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Later Today"].exists)
         XCTAssertTrue(app.buttons["today-run-sheet-scheduled"].label.hasPrefix("Due Now"))
@@ -211,7 +212,10 @@ final class TodayRunSheetUITests: XCTestCase {
         let app = launch(storeName: "TodayCompletedStops-\(UUID().uuidString)")
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.staticTexts["All done for today"].exists)
+        XCTAssertTrue(app.buttons["today-create-invoice-action"].exists)
         let completedStops = app.buttons.matching(
             NSPredicate(format: "value CONTAINS %@", "Work Complete")
         )
@@ -234,7 +238,7 @@ final class TodayRunSheetUITests: XCTestCase {
         )
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 5))
         let action = app.buttons["today-create-invoice-action"]
         XCTAssertTrue(action.waitForExistence(timeout: 3))
         let bottom = app.tabBars.firstMatch.frame.minY - 8
@@ -253,7 +257,7 @@ final class TodayRunSheetUITests: XCTestCase {
         )
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 5))
         let context = app.staticTexts["today-create-invoice-context"]
         XCTAssertTrue(context.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(context.frame.width, app.frame.width * 0.65)
@@ -292,7 +296,8 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertEqual(firstVisit.value as? String, "Not selected")
         XCTAssertFalse(generate.isEnabled)
 
-        app.navigationBars["Create Invoice"].buttons["Today"].tap()
+        app.navigationBars["Create Invoice"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 3))
         XCTAssertTrue(action.waitForExistence(timeout: 3))
         action.tap()
         XCTAssertTrue(firstVisit.waitForExistence(timeout: 3))
@@ -304,11 +309,12 @@ final class TodayRunSheetUITests: XCTestCase {
     func testPaymentStatusIncludesInvoiceIssueDate() {
         let app = launch(
             storeName: "TodayPaymentStatus-\(UUID().uuidString)",
-            scenario: "payment-pending"
+            scenario: "payment-pending", referenceHour: 18
         )
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good evening"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["All done for today"].exists)
         XCTAssertTrue(
             app.buttons["today-review-invoice-action"].waitForExistence(timeout: 3)
         )
@@ -339,7 +345,7 @@ final class TodayRunSheetUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] =
                 "accessibility5"
         }
-        if scenario == "today-stops", let referenceHour,
+        if let referenceHour,
            let referenceDate = Calendar.current.date(
                bySettingHour: referenceHour, minute: 0, second: 0, of: .now
            ) {

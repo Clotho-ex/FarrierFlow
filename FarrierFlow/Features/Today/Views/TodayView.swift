@@ -66,6 +66,7 @@ struct TodayView: View {
                     )
                 case .nextAppointment(let visitID):
                     NextAppointmentAssistantView(visitID: visitID, returnsToToday: false)
+                        .dynamicTypeSize(dynamicTypeSize)
                 }
             }
             .sheet(isPresented: $showsProUpgrade) {
@@ -107,7 +108,7 @@ struct TodayView: View {
     }
 
     private var todayTitle: LocalizedStringResource {
-        guard model.emptyState == .allDone else { return "Today" }
+        guard model.dayIsComplete else { return "Today" }
         return TodayGreeting(at: scheduleNow ?? appClock.now(), calendar: calendar).title
     }
 
@@ -342,7 +343,7 @@ struct TodayView: View {
         if case .openAppointment(let appointment) = model.primaryAction {
             dates.append(appointment.startDate)
         }
-        if model.emptyState == .allDone,
+        if model.dayIsComplete,
            let nextGreeting = TodayGreeting(at: now, calendar: calendar).nextChange(after: now, calendar: calendar) {
             dates.append(nextGreeting)
         }

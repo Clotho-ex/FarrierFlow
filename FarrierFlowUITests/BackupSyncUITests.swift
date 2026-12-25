@@ -327,6 +327,7 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not cloud-protected"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["invoice-mark-paid-action"].exists)
         XCTAssertFalse(app.buttons["invoice-delete-action"].exists)
+        assertArchivedVisitContext(app, screenshot: "Archived invoice visit details")
         for _ in 0..<12 where !app.buttons["invoice-history-share"].isHittable { app.swipeUp() }
         XCTAssertTrue(app.buttons["invoice-history-share"].isEnabled)
         app.buttons["invoice-history-share"].tap()
@@ -542,6 +543,7 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertFalse(app.buttons["invoice-delete-action"].exists)
         attachHistoryScreenshot(app, name: "History Dark XXXL Detail")
         if export {
+            assertArchivedVisitContext(app, screenshot: "Archived invoice visit details dark XXXL")
             let share = app.buttons["invoice-history-share"]
             for _ in 0..<20 where !share.exists || !share.isHittable { app.swipeUp() }
             XCTAssertTrue(share.isHittable && share.isEnabled)
@@ -560,6 +562,16 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Invoice History"].waitForExistence(timeout: 3))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         return true
+    }
+
+    @MainActor
+    private func assertArchivedVisitContext(_ app: XCUIApplication, screenshot: String) {
+        let visit = app.descendants(matching: .any)["invoice-history-visit-context"].firstMatch
+        for _ in 0..<12 where !visit.isHittable { app.swipeUp() }
+        XCTAssertTrue(visit.isHittable)
+        XCTAssertTrue(visit.label.hasPrefix("Willow Creek Stables"))
+        XCTAssertTrue(visit.label.contains("100 Willow Creek Road"))
+        attachHistoryScreenshot(app, name: screenshot)
     }
 
     @MainActor

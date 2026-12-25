@@ -12,7 +12,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(app.buttons["Schedule Appointment"].exists)
 

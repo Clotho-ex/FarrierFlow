@@ -142,7 +142,7 @@ final class VisitCompletionUITests: XCTestCase {
         activeVisit.tap()
         app.buttons["visit-complete"].tap()
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         let reminder = app.buttons["today-next-appointment-open"]
         XCTAssertTrue(reminder.waitForExistence(timeout: 5))
@@ -157,7 +157,7 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(reminder.exists)
         app.selectFarrierFlowTab("Schedule")
         let status = app.segmentedControls["schedule-status-tabs"]

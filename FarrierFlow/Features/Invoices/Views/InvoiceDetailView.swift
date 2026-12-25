@@ -178,12 +178,9 @@ struct InvoiceDetailView: View {
                     number: dynamicTypeSize.isAccessibilitySize ? detail.number : nil,
                     businessName: detail.businessName,
                     status: detail.status,
-                    amount: amount
-                )
-                InvoiceMetadataSection(
+                    amount: amount,
                     invoiceDate: detail.invoiceDate,
-                    dueDate: detail.dueDate,
-                    locale: locale
+                    dueDate: detail.dueDate
                 )
                 if let payment = detail.payment {
                     InvoicePaymentSection(payment: payment)
@@ -196,8 +193,14 @@ struct InvoiceDetailView: View {
                     address: nil,
                     emailFirst: true
                 )
-                ForEach(detail.visits) { visit in
-                    InvoiceVisitSection(visit: visit)
+                if !detail.visits.isEmpty {
+                    LazyVStack(alignment: .leading, spacing: SpacingTokens.standard) {
+                        Text("Services Provided")
+                            .recordSectionHeading()
+                        ForEach(detail.visits) { visit in
+                            InvoiceVisitSection(visit: visit)
+                        }
+                    }
                 }
                 InvoiceDetailTotal(
                     status: detail.status,
@@ -333,6 +336,8 @@ private struct InvoiceDetailHeader: View {
     let businessName: String
     let status: InvoiceStatus
     let amount: String
+    let invoiceDate: Date
+    let dueDate: Date?
 
     var body: some View {
         let usesStackedLayout = dynamicTypeSize.isAccessibilitySize
@@ -344,8 +349,19 @@ private struct InvoiceDetailHeader: View {
                 identity.frame(maxWidth: .infinity, alignment: .leading)
                 statusBadge.fixedSize(horizontal: !usesStackedLayout, vertical: true)
             }
-            amountSummary(alignment: usesStackedLayout ? .leading : .trailing)
-                .frame(maxWidth: .infinity, alignment: usesStackedLayout ? .leading : .trailing)
+            if usesStackedLayout {
+                stackedSummary
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: SpacingTokens.related) {
+                        dates.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
+                        amountSummary(alignment: .trailing)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    stackedSummary
+                }
+            }
         }
         .padding(.bottom, SpacingTokens.rowContent)
     }
@@ -373,6 +389,18 @@ private struct InvoiceDetailHeader: View {
             tone: status == .paid ? .success : .warning
         )
         .accessibilityLabel("Status, \(statusText)")
+    }
+
+    private var dates: some View {
+        InvoiceMetadataSection(invoiceDate: invoiceDate, dueDate: dueDate)
+    }
+
+    private var stackedSummary: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.standard) {
+            amountSummary(alignment: .leading)
+            dates
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func amountSummary(alignment: HorizontalAlignment) -> some View {
@@ -404,19 +432,19 @@ private struct InvoiceDetailHeader: View {
 }
 
 private struct InvoiceMetadataSection: View {
+    @Environment(\.locale) private var locale
     let invoiceDate: Date
     let dueDate: Date?
-    let locale: Locale
 
     var body: some View {
-        VStack(spacing: SpacingTokens.rowContent) {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
             dateRow("Invoice Date", date: invoiceDate)
+                .accessibilityIdentifier("invoice-detail-issue-date")
             if let dueDate {
-                Divider()
                 dateRow("Due Date", date: dueDate)
+                    .accessibilityIdentifier("invoice-detail-due-date")
             }
         }
-        .padding(.vertical, 4)
     }
 
     private func dateRow(_ label: LocalizedStringKey, date: Date) -> some View {
@@ -608,40 +636,66 @@ private struct InvoiceContactSection: View {
 }
 
 private struct InvoiceVisitSection: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
     let visit: InvoiceVisitDetail
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(visit.visitDate, format: .dateTime.month(.abbreviated).day().year())
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ColorTokens.textSecondary)
-                Text(visit.serviceLocationName)
-                    .font(.headline)
+        VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    stackedHeading
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                            location.fixedSize()
+                            Spacer(minLength: 0)
+                            date.fixedSize()
+                        }
+                        stackedHeading
+                    }
+                }
                 if let address = visit.serviceLocationAddress {
                     Text(address)
                         .font(.subheadline)
                         .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text("Services Provided")
-                    .recordSectionHeading()
-                    .padding(.bottom, 12)
                 Divider()
                 ForEach(visit.lineItems) { lineItem in
                     InvoiceLineItemRow(lineItem: lineItem)
-                        .padding(.vertical, 16)
+                        .padding(.vertical, SpacingTokens.related)
                     if lineItem.id != visit.lineItems.last?.id {
                         Divider()
                     }
                 }
             }
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
+    }
+
+    private var stackedHeading: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            location
+            date
+        }
+    }
+
+    private var location: some View {
+        Text(visit.serviceLocationName)
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var date: some View {
+        Text(visit.visitDate, format: .dateTime.month(.abbreviated).day().year().locale(locale))
+            .font(.subheadline)
+            .foregroundStyle(ColorTokens.textSecondary)
     }
 }
 

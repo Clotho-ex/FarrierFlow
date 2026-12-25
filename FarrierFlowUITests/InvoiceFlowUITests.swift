@@ -533,8 +533,15 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(business.exists && status.exists)
         XCTAssertGreaterThan(status.frame.minX, business.frame.minX)
         XCTAssertLessThan(abs(status.frame.midY - business.frame.minY), 42)
+        let issueDate = app.descendants(matching: .any)["invoice-detail-issue-date"]
+        let dueDate = app.descendants(matching: .any)["invoice-detail-due-date"]
+        let amount = app.staticTexts["invoice-detail-total"]
+        XCTAssertTrue(issueDate.exists && dueDate.exists && amount.exists)
+        XCTAssertLessThan(issueDate.frame.midX, amount.frame.midX)
+        XCTAssertLessThan(issueDate.frame.minY, amount.frame.maxY)
+        XCTAssertLessThan(dueDate.frame.midX, amount.frame.midX)
         let headerCapture = XCTAttachment(screenshot: app.screenshot())
-        headerCapture.name = "Invoice identity and trailing payment status"
+        headerCapture.name = "Invoice dates beside amount at standard text"
         headerCapture.lifetime = .keepAlways
         add(headerCapture)
         let markPaid = app.buttons["invoice-mark-paid-action"]
@@ -543,6 +550,20 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["invoice-delete-action"].isHittable)
         XCTAssertLessThan(markPaid.frame.midY, app.frame.height * 0.2)
+
+        let services = app.staticTexts["Services Provided"]
+        let location = app.staticTexts["Willow Creek Stables"]
+        let firstItem = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@", "Atlas, Full Set"
+        )).firstMatch
+        for _ in 0..<4 where !firstItem.isHittable { app.swipeUp() }
+        XCTAssertTrue(services.exists && location.exists && firstItem.isHittable)
+        XCTAssertLessThan(services.frame.minY, location.frame.minY)
+        XCTAssertLessThan(location.frame.minY, firstItem.frame.minY)
+        let servicesCapture = XCTAttachment(screenshot: app.screenshot())
+        servicesCapture.name = "Invoice services grouped under their location"
+        servicesCapture.lifetime = .keepAlways
+        add(servicesCapture)
 
         markPaid.tap()
         XCTAssertTrue(app.navigationBars["Record Payment"].waitForExistence(timeout: 3))
@@ -593,6 +614,11 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertEqual(number.label, "Invoice 0001")
         XCTAssertGreaterThanOrEqual(status.frame.minY, business.frame.maxY - 1)
         XCTAssertEqual(status.frame.minX, business.frame.minX, accuracy: 2)
+        let issueDate = app.descendants(matching: .any)["invoice-detail-issue-date"]
+        let amount = app.staticTexts["invoice-detail-total"]
+        XCTAssertTrue(issueDate.exists && amount.exists)
+        XCTAssertGreaterThanOrEqual(issueDate.frame.minY, amount.frame.maxY - 1)
+        XCTAssertEqual(issueDate.frame.minX, amount.frame.minX, accuracy: 2)
         let headerCapture = XCTAttachment(screenshot: app.screenshot())
         headerCapture.name = "Invoice identity and stacked payment status at largest text"
         headerCapture.lifetime = .keepAlways
@@ -733,6 +759,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Milo"].exists)
         XCTAssertTrue(app.staticTexts["Trim"].exists)
         XCTAssertFalse(app.staticTexts["Scout"].exists)
+        XCTAssertTrue(app.staticTexts["Services Provided"].exists)
         let total = app.descendants(matching: .any)["invoice-detail-total"]
         XCTAssertTrue(total.waitForExistence(timeout: 3))
         XCTAssertTrue(accessibilityText(of: total).contains("100"))
@@ -786,7 +813,7 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(paidStatus.waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["invoice-share-pdf-action"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["invoice-mark-paid-action"].exists)
-        XCTAssertFalse(app.buttons["invoice-delete-action"].exists)
+        XCTAssertTrue(app.buttons["invoice-delete-action"].waitForExistence(timeout: 3))
         let methodDetail = app.staticTexts.matching(identifier: "invoice-payment-details")
             .matching(NSPredicate(format: "label CONTAINS %@", "Bank Transfer"))
             .firstMatch

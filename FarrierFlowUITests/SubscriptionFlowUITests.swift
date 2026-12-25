@@ -74,7 +74,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(annual.isSelected)
         XCTAssertTrue(app.staticTexts["Yearly Pro"].waitForExistence(timeout: 2))
         purchase.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -152,7 +152,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         let restore = app.buttons["subscription-restore"]
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
         restore.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -214,7 +214,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(dismiss.waitForNonExistence(timeout: 3))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         openClients(in: app)
         XCTAssertTrue(app.buttons["Add Client"].isEnabled)
@@ -226,11 +226,11 @@ final class SubscriptionFlowUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.buttons["subscription-dismiss"].isHittable)
         app.buttons["subscription-dismiss"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
     }
 
@@ -238,7 +238,7 @@ final class SubscriptionFlowUITests: XCTestCase {
     func testProDoesNotShowUpgradeInvitationAfterCompletedWork() {
         let app = launch(storeName: "ProNoInvitation-\(UUID())", scenario: "invoice-ready", access: "full")
         defer { app.terminate() }
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
     }
 
@@ -257,7 +257,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.buttons["subscription-dismiss"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 3))
     }
 
     @MainActor
@@ -339,7 +339,7 @@ final class SubscriptionFlowUITests: XCTestCase {
     @MainActor
     private func launchUpgrade(access: String) -> XCUIApplication {
         let app = launch(storeName: "Upgrade-\(UUID())", scenario: "invoice-ready", access: access)
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 5))
         let invitation = app.buttons["subscription-upgrade-invitation"]
         reveal(invitation, in: app)
         invitation.tap()

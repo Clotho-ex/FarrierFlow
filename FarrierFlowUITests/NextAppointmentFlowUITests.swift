@@ -36,6 +36,11 @@ final class NextAppointmentFlowUITests: XCTestCase {
         XCTAssertEqual(notNow.frame.minY, pinnedFrame.minY, accuracy: 1)
         XCTAssertEqual(notNow.frame.width, pinnedFrame.width, accuracy: 1)
         XCTAssertTrue(continueButton.isHittable)
+        assertInitialProjection(in: app)
+        let suggestionsCapture = XCTAttachment(screenshot: app.screenshot())
+        suggestionsCapture.name = "Next appointment horse details and separated suggestions"
+        suggestionsCapture.lifetime = .keepAlways
+        add(suggestionsCapture)
     }
 
     @MainActor
@@ -110,6 +115,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NEXT_APPOINTMENT_CARD"] = "1"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         defer { app.terminate() }
         openTodayFollowUp(in: app)
@@ -126,6 +132,23 @@ final class NextAppointmentFlowUITests: XCTestCase {
         add(screenshot)
         schedule.tap()
         XCTAssertTrue(app.navigationBars["Next Appointment"].waitForExistence(timeout: 5))
+        let earliest = app.descendants(matching: .any)["next-appointment-horse-\(earliestHorseName)"]
+        XCTAssertTrue(bringIntoView(earliest, in: app))
+        XCTAssertGreaterThan(earliest.frame.height, 120)
+        let footerTop = app.buttons["next-appointment-confirm"].frame.minY
+        let root = app.coordinate(withNormalizedOffset: .zero)
+        let start = root.withOffset(CGVector(dx: app.frame.width / 2, dy: footerTop - app.frame.minY - 36))
+        let end = start.withOffset(CGVector(dx: 0, dy: -145))
+        for _ in 0..<4 where earliest.frame.maxY > footerTop {
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        XCTAssertLessThanOrEqual(earliest.frame.maxY, footerTop)
+        assertHorse(earliestHorseName, contains: ["4 weeks", "Suggested", "Selected"],
+                    excludes: ["Books for"], in: app)
+        let suggestionsCapture = XCTAttachment(screenshot: app.screenshot())
+        suggestionsCapture.name = "Next appointment horse suggestion at largest text"
+        suggestionsCapture.lifetime = .keepAlways
+        add(suggestionsCapture)
         app.buttons["next-appointment-not-now"].tap()
         XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
         app.selectFarrierFlowTab("Schedule")

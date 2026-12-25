@@ -133,11 +133,8 @@ struct InvoiceHistoryDetailView: View {
                 }
                 .listRowBackground(ColorTokens.recordSurface)
                 ForEach(visitSections(content)) { section in
-                    let visit = section.content
                     Section {
-                        Text(visit.date, style: .date)
-                        Text(visit.location)
-                        if let address = visit.address { Text(address) }
+                        visitContext(section.content)
                         ForEach(lineRows(section)) { row in
                             let line = row.content
                             VStack(alignment: .leading) {
@@ -189,6 +186,25 @@ struct InvoiceHistoryDetailView: View {
             }
         .alert(item: $model.alert) { Alert(title: Text($0.title), message: Text($0.message)) }
         .onDisappear { exportTask?.cancel(); model.sharingCompleted() }
+    }
+
+    private func visitContext(_ visit: InvoicePDFContent.VisitGroup) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            Text(verbatim: visit.location)
+                .font(.headline)
+            Group {
+                Text(visit.date, style: .date)
+                if let address = visit.address {
+                    Text(verbatim: address)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(ColorTokens.textSecondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("invoice-history-visit-context")
     }
 
     private func reload() {
