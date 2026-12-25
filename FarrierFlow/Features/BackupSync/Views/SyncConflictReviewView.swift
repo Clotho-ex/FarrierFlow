@@ -19,6 +19,7 @@ struct SyncConflictReviewSheet: View {
 }
 
 struct SyncConflictReviewView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.backupSync) private var backupSync
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
@@ -28,6 +29,7 @@ struct SyncConflictReviewView: View {
     @State private var confirmsChoices = false
     @State private var showsInvoiceRecovery = false
     @State private var alert: FeatureAlert?
+    @AccessibilityFocusState private var focusedChoice: UUID?
 
     private enum LoadState { case loading, loaded, failed }
 
@@ -36,23 +38,11 @@ struct SyncConflictReviewView: View {
     }
 
     var body: some View {
-        Form {
-            switch loadState {
-            case .loading:
-                ProgressView(BackupSyncCopy.loadingChanges)
-            case .failed:
-                Section {
-                    Text(BackupSyncCopy.reviewFailure)
-                    Button(action: reload) { actionLabel(Text("Retry")) }
-                        .farrierFlowStandardPrimaryAction()
-                }
-                .listRowBackground(ColorTokens.recordSurface)
-            case .loaded:
-                reviewContents
-            }
+        ScrollViewReader { scroll in
+            reviewForm
+                .alert(item: $alert) { recoveryAlert($0, scroll: scroll) }
         }
-        .farrierFlowScrollBackground()
-        .listRowSeparatorTint(ColorTokens.border)
+        .farrierFlowScreenBackground()
         .navigationTitle(BackupSyncCopy.reviewTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showsInvoiceRecovery) { SyncInvoiceRecoveryView() }
@@ -64,7 +54,26 @@ struct SyncConflictReviewView: View {
         } message: {
             Text(model.conflicts.isEmpty ? BackupSyncCopy.continueSyncConfirmation : BackupSyncCopy.reviewConfirmation)
         }
-        .alert(item: $alert) { Alert(title: Text($0.title), message: Text($0.message)) }
+    }
+
+    private var reviewForm: some View {
+        Form {
+            switch loadState {
+            case .loading:
+                ProgressView(BackupSyncCopy.loadingChanges)
+            case .failed:
+                Section {
+                    Text(BackupSyncCopy.reviewFailure)
+                    Button { reload() } label: { actionLabel(Text("Retry")) }
+                        .farrierFlowStandardPrimaryAction()
+                }
+                .listRowBackground(ColorTokens.recordSurface)
+            case .loaded:
+                reviewContents
+            }
+        }
+        .farrierFlowScrollBackground()
+        .listRowSeparatorTint(ColorTokens.border)
     }
 
     @ViewBuilder
@@ -137,21 +146,38 @@ struct SyncConflictReviewView: View {
                     detail: conflict.local == nil ? Text(BackupSyncCopy.removeCloudCopy) : nil
                 ) { choices[conflict.id] = .keepIPhone }
                 .accessibilityIdentifier("backup-sync-keep-iphone-\(conflict.id.uuidString)")
+                .accessibilityFocused($focusedChoice, equals: conflict.id)
+                .id(conflict.id)
             } else {
                 Text(BackupSyncCopy.cloudDeletionExplanation)
                     .font(.footnote)
                     .foregroundStyle(ColorTokens.textSecondary)
             }
-            SyncReviewChoiceRow(
+            let cloudChoice = SyncReviewChoiceRow(
                 title: conflict.remote == nil ? BackupSyncCopy.acceptCloudDeletion : BackupSyncCopy.useCloud,
                 isSelected: choices[conflict.id] == .useCloud
             ) { choices[conflict.id] = .useCloud }
-            .accessibilityIdentifier("backup-sync-use-cloud-\(conflict.id.uuidString)")
+                .accessibilityIdentifier("backup-sync-use-cloud-\(conflict.id.uuidString)")
+            if conflict.remote == nil {
+                cloudChoice
+                    .accessibilityFocused($focusedChoice, equals: conflict.id)
+                    .id(conflict.id)
+            } else {
+                cloudChoice
+            }
             if !hasIdentity {
                 DisclosureGroup("Record ID") { Text(conflict.id.uuidString).textSelection(.enabled) }
             }
         } header: {
-            recordHeading(conflict.kind, identity: hasIdentity ? identity : nil)
+            VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                recordHeading(conflict.kind, identity: hasIdentity ? identity : nil)
+                if recoveryChoiceIDs.contains(conflict.id) {
+                    Text("Review This Choice")
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.brandActionText)
+                        .textCase(nil)
+                }
+            }
         }
         .listRowBackground(ColorTokens.recordSurface)
     }
@@ -278,11 +304,32 @@ struct SyncConflictReviewView: View {
             .farrierFlowStandardPrimaryActionLabel()
     }
 
-    private func reload() {
+    private var recoveryChoiceIDs: Set<UUID> {
+        Set(model.locationIssues.flatMap(\.choiceIDs))
+    }
+
+    private var primaryLocationIssue: SyncConflictModel.LocationIssue? {
+        model.locationIssues.first { !$0.choiceIDs.isEmpty } ?? model.locationIssues.first
+    }
+
+    private func recoveryAlert(_ alert: FeatureAlert, scroll: ScrollViewProxy) -> Alert {
+        guard let id = primaryLocationIssue?.choiceIDs.first else {
+            return Alert(title: Text(alert.title), message: Text(alert.message))
+        }
+        return Alert(title: Text(alert.title), message: Text(alert.message),
+            primaryButton: .default(Text("Review Choices")) {
+                withAnimation(reduceMotion ? nil : .default) { scroll.scrollTo(id, anchor: .center) }
+                focusedChoice = id
+            },
+            secondaryButton: .cancel(Text("OK")))
+    }
+
+    private func reload(keepingUnchangedChoices: Bool = false) {
         guard let account = backupSync?.session?.accountID else { loadState = .failed; return }
         do {
+            let previous = model.conflicts
             try model.load(accountID: account)
-            choices = [:]
+            choices = keepingUnchangedChoices ? model.unchangedChoices(choices, from: previous) : [:]
             loadState = .loaded
         } catch {
             loadState = .failed
@@ -292,12 +339,12 @@ struct SyncConflictReviewView: View {
     private func apply() {
         guard let account = backupSync?.session?.accountID else { loadState = .failed; return }
         do {
-            try model.resolve(choices, accountID: account)
+            try model.resolve(choices, accountID: account, locale: locale)
             backupSync?.runtime?.requestSync()
             dismiss()
         } catch SyncConflictResolutionError.changedSinceReview {
-            reload()
-            alert = FeatureAlert(title: "Records Changed", message: "Review the updated versions and choose again. No choices were applied.")
+            reload(keepingUnchangedChoices: true)
+            alert = FeatureAlert(title: "Records Changed", message: "Review any updated versions. No choices were applied.")
         } catch SyncConflictResolutionError.incompleteChoices {
             alert = FeatureAlert(title: "Choose a Version for Each Record", message: "Make a choice for each record, then try again. No choices were applied.")
         } catch SyncConflictResolutionError.deletedIdentity {
@@ -305,12 +352,18 @@ struct SyncConflictReviewView: View {
         } catch SyncGraphError.unsavedChanges {
             alert = FeatureAlert(title: "Unsaved Edits", message: "Save or discard your open edit before applying choices. No choices were applied.")
         } catch DomainGraphViolation.horseOutsideAppointmentBarn {
-            alert = FeatureAlert(title: "Horse and Appointment Locations Differ", message: "This location conflicts with a linked appointment. Choose the other version here to try again. Your records are unchanged.")
+            let message: LocalizedStringResource
+            if let issue = primaryLocationIssue {
+                message = "Review \(issue.horse) and the linked appointment at \(issue.appointment). Your records are unchanged."
+            } else {
+                message = "The selected locations cannot be saved together. Your records are unchanged."
+            }
+            alert = FeatureAlert(title: "Horse and Appointment Locations Differ", message: message)
         } catch SyncGraphError.immutableHistoryChanged, SyncGraphError.invoiceNumberCollision,
                 DomainGraphViolation.duplicateInvoiceNumber, DomainGraphViolation.businessProfileSequenceInvalid {
             alert = FeatureAlert(title: "Invoice History Conflict", message: "These choices would alter issued invoice history or reuse an invoice number. Review the invoice changes. No choices were applied.")
         } catch is DomainGraphViolation, is SyncGraphError {
-            alert = FeatureAlert(title: "Related Records Conflict", message: "The selected versions contain linked records that cannot be saved together. Choose the other version for those records here. Your records are unchanged.")
+            alert = FeatureAlert(title: "Related Records Conflict", message: "The selected versions cannot be saved together. Your records are unchanged.")
         } catch {
             alert = FeatureAlert(title: "Couldn’t Apply Choices", message: "No choices were applied. Try again.")
         }

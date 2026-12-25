@@ -326,7 +326,17 @@ final class VisitExecutionUITests: XCTestCase {
         capture("Completed visit Photos at largest text", in: app)
         photos.tap()
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Photo 1 of 1"].waitForExistence(timeout: 3))
+        let thumbnail = app.buttons["Photo 1 of 1"]
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 3))
+        thumbnail.tap()
+        let photo = app.images["visit-photo-zoom-image"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertEqual(photo.value as? String, "100%")
+        photo.pinch(withScale: 1.8, velocity: 1)
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", "100%"), object: photo)],
+             timeout: 4)
+        XCTAssertTrue(app.buttons["Done"].isHittable)
+        capture("Completed visit photo pinch zoom at largest text", in: app)
     }
 
     @MainActor

@@ -83,7 +83,7 @@ struct ColorTokensTests {
         expect(ColorTokens.Palette.border, hex: 0xDDD7D1, traits: traits)
         expect(ColorTokens.Palette.success, hex: 0x287A4B, traits: traits)
         expect(ColorTokens.Palette.warning, hex: 0xB97800, traits: traits)
-        expect(ColorTokens.Palette.destructive, hex: 0xB83A36, traits: traits)
+        expect(ColorTokens.Palette.destructive, hex: 0xB82137, traits: traits)
         expect(ColorTokens.Palette.information, hex: 0x416B78, traits: traits)
     }
 

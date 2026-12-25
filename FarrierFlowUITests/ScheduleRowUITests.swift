@@ -266,6 +266,8 @@ final class ScheduleRowUITests: XCTestCase {
         let record = app.buttons["visit-start-action"]
         reveal(record, in: app)
         XCTAssertGreaterThanOrEqual(record.frame.height, 44)
+        XCTAssertEqual(record.label, "Record Work")
+        capture("Past appointment Record Work AX dark", in: app)
         let reschedule = app.buttons["appointment-review-reschedule"]
         reveal(reschedule, in: app)
         XCTAssertGreaterThanOrEqual(reschedule.frame.height, 44)

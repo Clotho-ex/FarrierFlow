@@ -81,11 +81,9 @@ struct InvoiceDetailView: View {
 
                 if subscription.allowsMutations {
                     if model.canDelete {
-                        Button("Delete Invoice", systemImage: "trash", role: .destructive) {
+                        FarrierFlowToolbarDeleteButton(title: "Delete Invoice") {
                             showsDeleteConfirmation = true
                         }
-                        .labelStyle(.iconOnly)
-                        .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                         .accessibilityIdentifier("invoice-delete-action")
                     }
                     if model.detail?.status == .paid {

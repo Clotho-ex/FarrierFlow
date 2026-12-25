@@ -107,11 +107,9 @@ struct ClientDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("client-edit-action")
-                            Button("Delete Client", systemImage: "trash", role: .destructive) {
+                            FarrierFlowToolbarDeleteButton(title: "Delete Client") {
                                 showsDeleteConfirmation = true
                             }
-                            .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("client-delete-action")
                         }
                     }

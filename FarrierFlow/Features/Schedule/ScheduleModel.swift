@@ -18,6 +18,7 @@ struct ScheduleAppointment: Identifiable {
 final class ScheduleModel {
     private(set) var sections: [ScheduleSection] = []
     private(set) var services: [ServiceChoice] = []
+    @ObservationIgnored private var unfilteredSections: [ScheduleSection] = []
     var alert: FeatureAlert?
     private var boundary = Date.distantPast
     private var scope = ScheduleScope.scheduled
@@ -83,21 +84,34 @@ final class ScheduleModel {
                 }
                 return $0.id < $1.id
             }
-            let filtered = rows.filter { row in serviceID.map { row.serviceIDs.contains($0) } ?? true }
-            let grouped = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.startDate) }
+            let grouped = Dictionary(grouping: rows) { calendar.startOfDay(for: $0.startDate) }
             let days = scope == .completed ? grouped.keys.sorted(by: >) : grouped.keys.sorted()
-            sections = days.map { day in
+            unfilteredSections = days.map { day in
                 let appointments = grouped[day] ?? []
                 return ScheduleSection(dayStart: day, appointments: scope == .completed ? Array(appointments.reversed()) : appointments)
             }
+            applyServiceFilter(serviceID)
             alert = nil
         } catch {
+            unfilteredSections = []
             sections = []
             services = []
             alert = FeatureAlert(
                 title: "Couldn’t Load Schedule",
                 message: "FarrierFlow couldn’t load scheduled appointments."
             )
+        }
+    }
+
+    func applyServiceFilter(_ serviceID: PersistentIdentifier?) {
+        guard let serviceID else {
+            sections = unfilteredSections
+            return
+        }
+        sections = unfilteredSections.compactMap { section in
+            let appointments = section.appointments.filter { $0.serviceIDs.contains(serviceID) }
+            guard !appointments.isEmpty else { return nil }
+            return ScheduleSection(dayStart: section.dayStart, appointments: appointments)
         }
     }
 }

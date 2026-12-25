@@ -95,11 +95,9 @@ struct HorseDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("horse-edit-action")
-                            Button("Delete Horse", systemImage: "trash", role: .destructive) {
+                            FarrierFlowToolbarDeleteButton(title: "Delete Horse") {
                                 showsDeleteConfirmation = true
                             }
-                            .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("horse-delete-action")
                         }
                     }

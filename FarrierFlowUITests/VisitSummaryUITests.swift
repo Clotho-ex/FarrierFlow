@@ -57,9 +57,23 @@ final class VisitSummaryUITests: XCTestCase {
 
     @MainActor
     func testCompletedVisitInvoiceChoosesEligibleClientAndKeepsSummaryBillingOptional() {
-        let app = launch()
+        checkCompletedVisitInvoicing(appearance: "light")
+    }
+
+    @MainActor
+    func testCompletedVisitInvoicingInDarkMode() {
+        checkCompletedVisitInvoicing(appearance: "dark")
+    }
+
+    @MainActor
+    private func checkCompletedVisitInvoicing(appearance: String) {
+        let app = launch(appearance: appearance)
         defer { app.terminate() }
-        openVisit(in: app)
+        openVisit(in: app, captureAppointment: true)
+        let trash = app.buttons["visit-delete-action"]
+        XCTAssertTrue(trash.waitForExistence(timeout: 5))
+        XCTAssertTrue(trash.isHittable)
+        capture("Visit toolbar - \(appearance)")
         let shortcut = app.buttons["visit-create-invoice"]
         let summary = app.buttons["visit-summary-action"]
         let creation = app.navigationBars["Create Invoice"]
@@ -70,7 +84,7 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertGreaterThan(shortcut.frame.width, app.frame.width * 0.80)
         XCTAssertLessThan(shortcut.frame.midY, summary.frame.midY)
         XCTAssertFalse(app.buttons["schedule-next-appointment"].exists)
-        capture("Completed Visit offers invoicing above Visit Summary")
+        capture("Create Invoice for multiple clients - \(appearance)")
 
         for save in [false, true] {
             reveal(shortcut, in: app)
@@ -100,11 +114,14 @@ final class VisitSummaryUITests: XCTestCase {
 
         let invoice = app.navigationBars["Invoice 0001"]
         XCTAssertTrue(invoice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["invoice-delete-action"].isHittable)
+        capture("Invoice toolbar - \(appearance)")
         back(in: app, title: "Invoice 0001").tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         reveal(app.buttons["visit-invoice-0001"], in: app)
         XCTAssertTrue(app.buttons["visit-invoice-0001"].exists)
         reveal(shortcut, in: app)
+        capture("Create Invoice for one client - \(appearance)")
         shortcut.press(forDuration: 0.1)
         XCTAssertTrue(creation.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Casey Morgan"].exists, "The only remaining eligible client opens directly")
@@ -195,8 +212,8 @@ final class VisitSummaryUITests: XCTestCase {
         openSummary(in: app)
         chooseRecipient("Alex Carter", in: app)
         saveChoices(in: app)
-        let preview = app.navigationBars["Visit Summary"].buttons["visit-summary-preview"]
-        XCTAssertTrue(preview.exists && preview.isHittable, "Preview belongs in the navigation toolbar")
+        let previewButton = app.navigationBars["Visit Summary"].buttons["visit-summary-preview"]
+        XCTAssertTrue(previewButton.exists && previewButton.isHittable, "Preview belongs in the navigation toolbar")
         let stack = app.buttons["visit-summary-photo-stack-Milo"]
         reveal(stack, in: app)
         XCTAssertTrue(stack.exists)
@@ -212,14 +229,27 @@ final class VisitSummaryUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(app.navigationBars["Milo · 1 of 3"].waitForExistence(timeout: 5))
+        let photo = app.images["visit-photo-zoom-image"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertEqual(photo.value as? String, "100%")
         capture("Full photo viewer before explicit inclusion")
+        photo.doubleTap()
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "200%"), object: photo)],
+             timeout: 4)
+        XCTAssertTrue(app.switches["visit-summary-gallery-include"].isHittable)
+        capture("Visit Summary photo zoomed with Include in Summary available")
+        photo.doubleTap()
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "100%"), object: photo)],
+             timeout: 4)
         XCTAssertEqual(app.switches["visit-summary-gallery-include"].value as? String, "0")
         app.buttons["Done"].tap()
         openPhoto(2, in: app)
         XCTAssertEqual(app.switches["visit-summary-gallery-include"].value as? String, "0")
         setToggle(app.switches["visit-summary-gallery-include"], in: app, scrollIntoView: false)
         closePhotoGallery(in: app)
-        XCTAssertTrue((app.buttons["visit-summary-photo-stack-Milo"].value as? String ?? "").contains("1 of 3"))
+        XCTAssertTrue((stack.value as? String ?? "").contains("1 of 3"))
+        XCTAssertTrue(app.buttons["visit-summary-save"].isEnabled)
+        preview(in: app)
     }
 
     @MainActor
@@ -438,6 +468,11 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertLessThan(photo.frame.height, app.frame.height, "Photo selection must reflow into a readable row")
         capture("Largest text photo gallery with explicit inclusion")
         closePhotoGallery(in: app)
+        XCTAssertTrue((photoReview.value as? String ?? "").contains("1 of 3"))
+        let noteApproval = app.switches["visit-summary-notes-Milo"]
+        reveal(noteApproval, in: app, upwards: true)
+        XCTAssertEqual(noteApproval.value as? String, "1")
+        XCTAssertTrue(app.buttons["visit-summary-save"].isEnabled)
         capture("Largest text approved notes and photo selection")
         preview(in: app)
         capture("Dark largest text client summary PDF preview")
@@ -515,6 +550,7 @@ final class VisitSummaryUITests: XCTestCase {
         let backButton = back(in: app, title: "Photos")
         XCTAssertTrue(backButton.waitForExistence(timeout: 5))
         backButton.tap()
+        XCTAssertTrue(app.navigationBars["Visit Summary"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -561,7 +597,8 @@ final class VisitSummaryUITests: XCTestCase {
 
     @MainActor
     private func launch(
-        largestText: Bool = false, includesBilling: Bool = false, sharingFixture: String? = nil, singleClient: Bool = false
+        largestText: Bool = false, includesBilling: Bool = false, sharingFixture: String? = nil,
+        singleClient: Bool = false, appearance: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -570,6 +607,7 @@ final class VisitSummaryUITests: XCTestCase {
         else { app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = includesBilling ? "visit-summary-billing" : "visit-summary" }
         app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = "2026-10-22T18:00:00Z"
         app.launchEnvironment["FARRIERFLOW_CLIENT_FIXTURE"] = sharingFixture
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
@@ -582,13 +620,17 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
-    private func openVisit(in app: XCUIApplication) {
+    private func openVisit(in app: XCUIApplication, captureAppointment: Bool = false) {
         app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
         let row = app.buttons["appointment-row-North Field"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.press(forDuration: 0.1)
         let open = app.buttons["visit-view-action"]
         XCTAssertTrue(open.waitForExistence(timeout: 5))
+        if captureAppointment {
+            XCTAssertTrue(app.buttons["appointment-delete-action"].isHittable)
+            capture("Appointment toolbar")
+        }
         open.press(forDuration: 0.1)
         if !app.navigationBars["Visit"].waitForExistence(timeout: 5),
            app.navigationBars["Appointment"].exists, open.exists {

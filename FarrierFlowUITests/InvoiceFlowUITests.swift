@@ -19,9 +19,64 @@ final class InvoiceFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testEmptyInvoiceListWithOneEligibleClientShowsFullWidthCreateAction() {
+    func testPopulatedInvoiceListCreatesForMultipleThenSingleEligibleClient() {
         continueAfterFailure = false
-        let app = launch(storeName: "InvoiceEmptyOneClient-\(UUID())", scenario: "next-appointment")
+        let app = launch(storeName: "PopulatedInvoices-\(UUID())")
+        defer { app.terminate() }
+        openInvoices(in: app)
+
+        let firstClient = app.buttons["invoice-empty-create-Invoice Client"]
+        XCTAssertTrue(firstClient.waitForExistence(timeout: 5))
+        firstClient.tap()
+        generateInvoiceForFirstVisit(in: app, number: "0001")
+
+        let add = app.navigationBars["Invoices"].buttons["invoice-list-create"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
+        add.press(forDuration: 0.1)
+        let mixed = app.buttons["Mixed Client"]
+        XCTAssertTrue(mixed.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Invoice Client"].exists)
+        mixed.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Mixed Client"].exists)
+        generateInvoiceForFirstVisit(in: app, number: "0002")
+
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Invoice Client"].exists)
+        generateInvoiceForFirstVisit(in: app, number: "0003")
+        XCTAssertTrue(add.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func generateInvoiceForFirstVisit(in app: XCUIApplication, number: String) {
+        let visit = app.buttons["invoice-visit-choice-0"]
+        XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        visit.tap()
+        let generate = app.buttons["invoice-generate-action"]
+        XCTAssertTrue(generate.isEnabled)
+        generate.tap()
+        let invoice = app.navigationBars["Invoice \(number)"]
+        XCTAssertTrue(invoice.waitForExistence(timeout: 5), app.debugDescription)
+        invoice.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Invoices"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testEmptyInvoiceListWithOneEligibleClientShowsFullWidthCreateAction() {
+        checkSingleClientCreateAction(colorScheme: "light")
+    }
+
+    @MainActor
+    func testEmptyInvoiceListWithOneEligibleClientShowsCreateActionInDarkMode() {
+        checkSingleClientCreateAction(colorScheme: "dark")
+    }
+
+    @MainActor
+    private func checkSingleClientCreateAction(colorScheme: String) {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceEmptyOneClient-\(UUID())", colorScheme: colorScheme, scenario: "next-appointment")
         defer { app.terminate() }
         openInvoices(in: app)
 
@@ -32,10 +87,45 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(create.frame.height, 44)
         XCTAssertLessThan(create.frame.height, 56)
         XCTAssertGreaterThan(create.frame.width, app.frame.width * 0.80)
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "Business Invoices Create Invoice - \(colorScheme)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        assertCreateInvoiceFill(in: screenshot, buttonFrame: create.frame, appFrame: app.frame)
 
         create.tap()
         XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Create Invoice"].exists)
+        app.navigationBars.buttons["Invoices"].tap()
+        XCTAssertTrue(create.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    private func assertCreateInvoiceFill(in screenshot: XCUIScreenshot, buttonFrame: CGRect, appFrame: CGRect) {
+        guard let image = screenshot.image.cgImage else { return XCTFail("Missing screen image") }
+        let scale = CGFloat(image.width) / appFrame.width
+        // Sample inside the capsule, away from its curved edge and centered label.
+        let sample = CGRect(
+            x: (buttonFrame.minX - appFrame.minX + 32) * scale,
+            y: (buttonFrame.midY - appFrame.minY) * scale,
+            width: 1, height: 1
+        ).integral
+        guard let fill = image.cropping(to: sample), let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
+            return XCTFail("Missing Create Invoice fill sample")
+        }
+        var channels = [UInt8](repeating: 0, count: 4)
+        let drewSample = channels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(fill, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        XCTAssertTrue(drewSample)
+        XCTAssertGreaterThan(Int(channels[0]) - Int(channels[1]), 60, "Create Invoice should have an orange fill. Sample RGBA \(channels)")
+        XCTAssertLessThan(channels[2], 70)
     }
 
     @MainActor

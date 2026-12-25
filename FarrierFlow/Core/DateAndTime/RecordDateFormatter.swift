@@ -50,3 +50,28 @@ nonisolated struct RecordDateFormatter {
         Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
     }
 }
+
+nonisolated struct AppointmentDateDisplay {
+    let time: String
+    let zone: String?
+    let barnDate: String?
+
+    var accessibilityTime: String {
+        [barnDate, time, zone].compactMap { $0 }.joined(separator: " ")
+    }
+
+    init(start: Date, now: Date, savedTimeZone: String?, calendar: Calendar, locale: Locale) {
+        let timeZone = savedTimeZone.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
+        let formatter = RecordDateFormatter(now: now, calendar: calendar, locale: locale, timeZone: timeZone)
+        time = formatter.time(start)
+        let day: Set<Calendar.Component> = [.era, .year, .month, .day]
+        if timeZone != calendar.timeZone {
+            zone = timeZone.abbreviation(for: start) ?? timeZone.identifier
+            barnDate = calendar.dateComponents(day, from: start) == formatter.calendar.dateComponents(day, from: start)
+                ? nil : formatter.date(start, includesWeekday: true)
+        } else {
+            zone = nil
+            barnDate = nil
+        }
+    }
+}

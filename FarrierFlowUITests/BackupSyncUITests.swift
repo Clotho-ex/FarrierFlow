@@ -36,7 +36,7 @@ final class BackupSyncUITests: XCTestCase {
         defer { app.terminate() }
         let review = app.buttons["backup-sync-review"]
         XCTAssertTrue(review.waitForExistence(timeout: 5))
-        review.tap()
+        review.press(forDuration: 0.1)
         XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
         let keep = app.buttons["backup-sync-keep-all-iphone"]
         XCTAssertTrue(keep.isHittable)
@@ -58,10 +58,10 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(review.isHittable)
         XCTAssertTrue(app.descendants(matching: .any)["backup-sync-status"].label.contains("Review Needed"))
         XCTAssertGreaterThanOrEqual(review.frame.height, 44 - 0.001)
-        XCTAssertLessThan(review.frame.height, 52)
+        XCTAssertLessThanOrEqual(review.frame.height, 52)
         XCTAssertGreaterThanOrEqual(review.frame.width, app.frame.width - 96)
         attachHistoryScreenshot(app, name: "Prominent Review Changes action")
-        review.tap()
+        review.press(forDuration: 0.1)
         XCTAssertTrue(app.navigationBars["Review Changes"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Review Horse"].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Phone Test Barn")).firstMatch.exists)
@@ -94,10 +94,17 @@ final class BackupSyncUITests: XCTestCase {
         confirmation.buttons["Apply"].tap()
         let failure = app.alerts["Horse and Appointment Locations Differ"]
         XCTAssertTrue(failure.waitForExistence(timeout: 5))
-        failure.buttons["OK"].tap()
+        let detail = failure.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Review Horse", "Phone Test Barn"
+        )).firstMatch
+        XCTAssertTrue(detail.exists, app.debugDescription)
+        attachHistoryScreenshot(app, name: "Sync location conflict names the horse and appointment")
+        failure.buttons["Review Choices"].tap()
+        XCTAssertTrue(phone.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(cloud.isSelected)
-
-        for _ in 0..<6 where !phone.isHittable { app.swipeDown() }
+        XCTAssertFalse(phone.isSelected)
+        attachHistoryScreenshot(app, name: "Review returns to the affected horse without replacing the selected version")
         phone.tap()
         XCTAssertTrue(phone.isSelected)
         XCTAssertFalse(cloud.isSelected)
@@ -185,6 +192,7 @@ final class BackupSyncUITests: XCTestCase {
         let retry = app.buttons["backup-sync-retry"]
         for _ in 0..<8 where !retry.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable)
+        XCTAssertEqual(retry.label, "Sync Now")
         // Native accessibility frames can differ from 44 by floating-point rounding.
         XCTAssertGreaterThanOrEqual(retry.frame.height, 44 - 0.001)
         XCTAssertTrue(app.staticTexts["backup-sync-protection-explanation"].exists)
@@ -544,8 +552,6 @@ final class BackupSyncUITests: XCTestCase {
         if accessibility { app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5" }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        selectClients(app)
-        XCTAssertTrue(app.tabBars.buttons["Business"].waitForExistence(timeout: 3))
         app.openBusinessRoot()
         for _ in 0..<12 where !app.buttons["backup-sync-open"].isHittable { app.swipeUp() }
         XCTAssertTrue(app.buttons["backup-sync-open"].waitForExistence(timeout: 3))

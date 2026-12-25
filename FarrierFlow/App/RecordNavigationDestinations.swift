@@ -56,7 +56,7 @@ struct RecordNavigationDestinations: ViewModifier {
             .navigationDestination(for: InvoiceRoute.self) { route in
                 switch route {
                 case .list:
-                    InvoiceListView()
+                    InvoiceListView(path: $path)
                 case .history:
                     InvoiceHistoryView(container: context.container)
                 case .detail(let id):

@@ -87,7 +87,7 @@ nonisolated enum ColorTokens {
             light: 0xFFF3D7,
             dark: 0x3E3320
         )
-        static let destructive = dynamic(light: 0xB83A36, dark: 0xE06964)
+        static let destructive = dynamic(light: 0xB82137, dark: 0xE06964)
         static let destructiveTint = dynamic(
             light: 0xFCE9E7,
             dark: 0x402A27

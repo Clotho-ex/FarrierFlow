@@ -74,11 +74,9 @@ struct BarnDetailView: View {
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("barn-edit-action")
-                            Button("Delete Service Location", systemImage: "trash", role: .destructive) {
+                            FarrierFlowToolbarDeleteButton(title: "Delete Service Location") {
                                 showsDeleteConfirmation = true
                             }
-                            .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("barn-delete-action")
                         }
                     }

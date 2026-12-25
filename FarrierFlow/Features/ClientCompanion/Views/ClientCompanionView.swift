@@ -233,7 +233,13 @@ struct ClientCompanionView: View {
                 Text(message)
                     .foregroundStyle(ColorTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Retry") { Task { await model.foreground() } }
+                Button("Retry") {
+                    Task {
+                        if model.isRecoveringSharedRecords { await model.refresh() }
+                        else { await model.foreground() }
+                    }
+                }
+                .disabled(model.isRefreshing)
             }
             .listRowBackground(ColorTokens.recordSurface)
         }

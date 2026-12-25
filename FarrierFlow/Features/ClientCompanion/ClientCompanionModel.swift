@@ -18,6 +18,7 @@ final class ClientCompanionModel {
     private(set) var isSigningIn = false
     private(set) var isRefreshing = false
     private(set) var hasLoadedFeed = false
+    private(set) var isRecoveringSharedRecords = false
     private(set) var refreshID = UUID()
     private(set) var navigationResetID = UUID()
     private(set) var message: String?
@@ -152,6 +153,12 @@ final class ClientCompanionModel {
     }
     func suspend() { active = false; clear() }
     func clear() {
+        isRecoveringSharedRecords = false
+        clearSharedRecords()
+        navigationResetID = UUID()
+    }
+
+    private func clearSharedRecords() {
         epoch = UUID()
         feed = .empty
         hasLoadedFeed = false
@@ -160,7 +167,6 @@ final class ClientCompanionModel {
         photos = [:]
         for request in photoRequests.values { request.task.cancel() }
         photoRequests = [:]
-        navigationResetID = UUID()
         historyRequests = []
         refreshRequested = false
         isRefreshing = false
@@ -222,15 +228,33 @@ final class ClientCompanionModel {
             }
             feed = result; histories = refreshedHistories; openSummaries = refreshedSummaries
             hasLoadedFeed = true
+            isRecoveringSharedRecords = false
             refreshID = UUID()
             message = nil
         } catch {
-            guard epoch == generation else { return }
-            if Task.isCancelled { return }
-            clear()
+            guard epoch == generation, active, isConnected, account == session?.accountID, !Task.isCancelled else { return }
+            if Self.isTransientConnectionFailure(error) {
+                // Keep navigation identities only. Require a fresh feed before opening any record again.
+                isRecoveringSharedRecords = true
+                clearSharedRecords()
+            } else {
+                clear()
+            }
             message = String(localized: "Couldn’t refresh shared records. Reconnect and try again.")
         }
     }
+
+    private static func isTransientConnectionFailure(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        switch error.code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut,
+             .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost:
+            return true
+        default:
+            return false
+        }
+    }
+
     private func photoManifests(feed: SharedClientFeed, histories: [String: SharedHistoryPage],
                                 summaries: [String: SharedVisitSummary]) -> [String: SharedPhoto] {
         (feed.summaries + histories.values.flatMap(\.summaries) + Array(summaries.values))
@@ -303,7 +327,9 @@ final class ClientCompanionModel {
         }
     }
     func loadSummary(_ identity: SharedVisitIdentity, force: Bool = false) async {
-        guard active, isConnected, !isRefreshing, let transport else { return }
+        guard active, isConnected, hasLoadedFeed, !isRefreshing,
+              feed.connections.contains(where: { $0.id == identity.connectionID }),
+              let transport else { return }
         if !force, openSummaries[identity.key] != nil { return }
         let generation = epoch, refresh = refreshID
         do {
@@ -322,7 +348,7 @@ final class ClientCompanionModel {
         }
     }
     func loadPhoto(_ photo: SharedPhoto) async {
-        guard active, isConnected, photos[photo.path] == nil, photoRequests[photo.path] == nil,
+        guard active, isConnected, hasLoadedFeed, photos[photo.path] == nil, photoRequests[photo.path] == nil,
               hasPhoto(photo), let transport else { return }
         let generation = epoch, requestID = UUID()
         let work = Task { try await transport.photo(photo) }

@@ -10,7 +10,8 @@ import UIKit
     static func make(container: ModelContainer, preferences: UserDefaults) throws -> ClientCompanionModel? {
         guard let mode = ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"], mode != "chooser", !mode.hasPrefix("farrier") else { return nil }
         preferences.set(AppExperience.horseOwner.rawValue, forKey: "app.experience")
-        let transport = try ClientCompanionFixtureTransport(empty: mode == "empty")
+        let transport = try ClientCompanionFixtureTransport(empty: mode == "empty",
+            failsFeedAfterFirstHistory: mode == "offline-retry")
         let authentication = ClientCompanionFixtureAuthentication()
         let ownerAuthentication: any CloudAccountAuthentication = mode == "sign-in"
             ? ClientCompanionSignInFixture(account: authentication.id) : authentication
@@ -92,6 +93,8 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var feedDelay: CheckedContinuation<Void, Never>?
     var delaysFeed = false
     var feedCalls = 0
+    private var nextFeedError: (any Error)?
+    private var failsFeedAfterFirstHistory: Bool
     var uploadFails = false
     var verificationFails = false
     var stageConflict = false
@@ -107,9 +110,11 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var delaysPhoto = false
     var photoDelay: CheckedContinuation<Void, Never>?
     var photoWasCancelled = false
-    init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true, failReviewCheck: Bool = false) throws {
+    init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true,
+         failReviewCheck: Bool = false, failsFeedAfterFirstHistory: Bool = false) throws {
         self.empty = empty; self.records = records; self.ownerConnected = ownerConnected
         self.publicationChecksUntilFailure = failReviewCheck ? 1 : nil
+        self.failsFeedAfterFirstHistory = failsFeedAfterFirstHistory
         // A synthetic hoof-care image generated entirely in the isolated test process.
         bytes = try MainActor.assumeIsolated {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
@@ -123,6 +128,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     }
     func setFeedDelay(_ delay: Bool) { delaysFeed = delay }
     func releaseFeed() { delaysFeed = false; feedDelay?.resume(); feedDelay = nil }
+    func failNextFeed(with error: any Error) { nextFeedError = error }
     func setUploadFailure(_ value: Bool) { uploadFails = value }
     func setVerificationFailure(_ value: Bool) { verificationFails = value }
     func advancePublicationVersion() { publicationVersion += 1 }
@@ -155,6 +161,10 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     func feed() async throws -> SharedClientFeed {
         feedCalls += 1
         if delaysFeed { await withCheckedContinuation { feedDelay = $0 } }
+        if let nextFeedError {
+            self.nextFeedError = nil
+            throw nextFeedError
+        }
         if empty { return .empty }
         return .init(connections: [.init(id: connection, businessName: "Carter Farrier Care"), .init(id: secondConnection, businessName: "West Lane Farriery")],
             horses: [.init(connectionID: connection, horseID: horse, name: "Milo", summaryCount: 1),
@@ -169,6 +179,10 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     func leave(_ connection: UUID) async throws { empty = true; revokeCount += 1 }
     func history(_ horse: SharedHorse, before: String?, visit: UUID?) async throws -> SharedHistoryPage {
         guard !empty, horse.connectionID == connection else { return .init(summaries: [], hasMore: false, nextBefore: nil, nextBeforeVisitID: nil) }
+        if failsFeedAfterFirstHistory {
+            failsFeedAfterFirstHistory = false
+            nextFeedError = URLError(.networkConnectionLost)
+        }
         let offset = before.flatMap(Int.init) ?? 0
         let end = min(offset + 10, historyCount)
         let values = offset < end ? (offset..<end).map { summaryValue(index: $0) } : []

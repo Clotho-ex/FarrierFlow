@@ -7,6 +7,19 @@ import UIKit
 @MainActor
 struct PhotographThumbnailViewTests {
     @Test
+    func sharedPhotoBytesDecodeAtTheRequestedPixelSize() async throws {
+        let data = try PhotographTestFixtures.jpeg(width: 512, height: 384)
+        let loader = PhotographImageLoader()
+        let thumbnail = try #require(await loader.load(data: data, maximumPixelSize: 144)?.cgImage)
+        #expect(thumbnail.width == 144)
+        #expect(thumbnail.height == 108)
+        let full = try #require(await loader.load(data: data, maximumPixelSize: 512)?.cgImage)
+        #expect(full.width == 512)
+        #expect(full.height == 384)
+        #expect(await loader.load(data: data.prefix(8), maximumPixelSize: 144) == nil)
+    }
+
+    @Test
     func portraitAndLandscapeImagesUseTheSameSquareFootprint() {
         let proposedSize = CGSize(
             width: 160,

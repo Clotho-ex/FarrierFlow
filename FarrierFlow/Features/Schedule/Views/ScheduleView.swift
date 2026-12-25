@@ -317,7 +317,7 @@ struct ScheduleView: View {
         Binding(get: { selectedServiceID }, set: { id in
             if scope == .scheduled { scheduledServiceID = id }
             else { completedServiceID = id }
-            reload()
+            model.applyServiceFilter(id)
         })
     }
 

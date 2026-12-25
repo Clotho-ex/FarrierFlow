@@ -13,6 +13,12 @@ nonisolated enum SyncConflictResolutionError: Error, Equatable {
 @MainActor
 @Observable
 final class SyncConflictModel {
+    struct LocationIssue: Equatable {
+        let horse: String
+        let appointment: String
+        let choiceIDs: [UUID]
+    }
+
     private let container: ModelContainer
     private let store: SyncJournalStore
     @ObservationIgnored private var reviewedGraph: [SyncRecord] = []
@@ -22,6 +28,7 @@ final class SyncConflictModel {
     private(set) var deferredRemote: SyncRemoteTransaction?
     private(set) var confirmedRejection: SyncConfirmedRejection?
     private(set) var relatedChanges: [SyncConflict] = []
+    private(set) var locationIssues: [LocationIssue] = []
     private(set) var needsInvoiceRecovery = false
     private(set) var hasPendingReview = false
 
@@ -31,6 +38,7 @@ final class SyncConflictModel {
     }
 
     func load(accountID: UUID) throws {
+        locationIssues = []
         guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
         try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
         let current = try SyncGraphCodec.capture(in: ModelContext(container))
@@ -89,7 +97,8 @@ final class SyncConflictModel {
         reviewedCloudGraph = tentative.baseline
     }
 
-    func resolve(_ choices: [UUID: SyncConflictChoice], accountID: UUID) throws {
+    func resolve(_ choices: [UUID: SyncConflictChoice], accountID: UUID, locale: Locale = .current) throws {
+        locationIssues = []
         guard var journal = try store.journal() else { throw SyncJournalStoreError.unbound }
         try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
         guard !container.mainContext.hasChanges else { throw SyncGraphError.unsavedChanges }
@@ -130,9 +139,17 @@ final class SyncConflictModel {
             applied = resolved
         } catch DomainGraphViolation.horseOutsideAppointmentBarn {
             let connected = try keepingPhoneLocations(in: resolved, current: current, choices: choices)
-            guard connected != resolved else { throw DomainGraphViolation.horseOutsideAppointmentBarn }
-            try SyncGraphCodec.apply(connected, in: container.mainContext, journal: journal)
-            applied = connected
+            guard connected != resolved else {
+                locationIssues = try mismatchedLocations(in: resolved, locale: locale)
+                throw DomainGraphViolation.horseOutsideAppointmentBarn
+            }
+            do {
+                try SyncGraphCodec.apply(connected, in: container.mainContext, journal: journal)
+                applied = connected
+            } catch DomainGraphViolation.horseOutsideAppointmentBarn {
+                locationIssues = try mismatchedLocations(in: connected, locale: locale)
+                throw DomainGraphViolation.horseOutsideAppointmentBarn
+            }
         }
         reviewedGraph = applied
         self.reviewedJournal = journal
@@ -140,6 +157,55 @@ final class SyncConflictModel {
         deferredRemote = journal.deferredRemote
         hasPendingReview = !conflicts.isEmpty || deferredRemote != nil
         relatedChanges = []
+    }
+
+    func unchangedChoices(_ choices: [UUID: SyncConflictChoice], from previous: [SyncConflict]) -> [UUID: SyncConflictChoice] {
+        let priorByID = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        return Dictionary(uniqueKeysWithValues: conflicts.compactMap { conflict in
+            guard priorByID[conflict.id] == conflict, let choice = choices[conflict.id] else { return nil }
+            return (conflict.id, choice)
+        })
+    }
+
+    private func mismatchedLocations(in records: [SyncRecord], locale: Locale) throws -> [LocationIssue] {
+        let byID = try SyncJournal.index(records)
+        let visitsByAppointment = Dictionary(grouping: records.filter { $0.kind == .visit }) {
+            reference("appointment", in: $0)
+        }
+        var issues: [LocationIssue] = []
+        for membership in records where membership.kind == .appointmentHorse {
+            guard let appointmentID = reference("appointment", in: membership),
+                  let horseID = reference("horse", in: membership),
+                  let appointment = byID[appointmentID], appointment.kind == .appointment,
+                  let horse = byID[horseID], horse.kind == .horse,
+                  let appointmentBarn = reference("barn", in: appointment),
+                  let horseBarn = reference("currentBarn", in: horse),
+                  appointmentBarn != horseBarn else { continue }
+            let visits = visitsByAppointment[appointmentID] ?? []
+            guard visits.allSatisfy({ $0.fields["completedAt"] == .null }) else { continue }
+
+            var relevantFields: [UUID: Set<String>] = [
+                horseID: ["currentBarn"],
+                appointmentID: ["barn"],
+                membership.id: ["appointment", "horse"]
+            ]
+            for visit in visits { relevantFields[visit.id] = ["completedAt", "appointment"] }
+            let targets = conflicts.filter { conflict in
+                guard conflict.remote != nil, let fields = relevantFields[conflict.id] else { return false }
+                return !fields.isDisjoint(with: changedFields(in: conflict))
+            }.map(\.id)
+            issues.append(LocationIssue(
+                horse: SyncConflictPresentation.identity(horse, graph: records, locale: locale),
+                appointment: SyncConflictPresentation.identity(appointment, graph: records, locale: locale),
+                choiceIDs: targets
+            ))
+        }
+        return issues
+    }
+
+    private func reference(_ field: String, in record: SyncRecord) -> UUID? {
+        guard case .string(let value) = record.fields[field] else { return nil }
+        return UUID(uuidString: value)
     }
 
     private func keepingPhoneLocations(in proposed: [SyncRecord], current: [SyncRecord],

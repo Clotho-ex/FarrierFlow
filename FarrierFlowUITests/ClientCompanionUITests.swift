@@ -89,6 +89,36 @@ final class ClientCompanionUITests: XCTestCase {
         app.selectFarrierFlowTab("Horses")
         XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
     }
+
+    @MainActor func testHorseDetailRetriesAConnectionFailureWithoutLeavingTheRoute() {
+        let app = launch("offline-retry")
+        defer { app.terminate() }
+        let horse = app.buttons["client-horse-Milo"]
+        XCTAssertTrue(horse.waitForExistence(timeout: 10))
+        horse.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+        let history = app.cells.containing(.staticText, identifier: "Trim").firstMatch
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+
+        let list = app.collectionViews.containing(.staticText, identifier: "Trim").firstMatch
+        let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
+        let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        top.press(forDuration: 0.12, thenDragTo: bottom)
+        let retry = app.buttons["owner-shared-refresh-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(retry.isEnabled)
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        XCTAssertFalse(app.navigationBars["My Horses"].exists)
+        XCTAssertFalse(history.exists)
+        capture("Horse Owner retries from the same redacted detail screen")
+
+        retry.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 8))
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertFalse(retry.exists)
+    }
+
     @MainActor func testSigningInKeepsLibraryNavigationUsable() {
         let app = launch("sign-in")
         defer { app.terminate() }
@@ -356,10 +386,15 @@ final class ClientCompanionUITests: XCTestCase {
     @MainActor private func openSummaryPreview(in app: XCUIApplication) {
         XCTAssertTrue(app.tabBars.buttons["Schedule"].waitForExistence(timeout: 15))
         app.selectFarrierFlowTab("Schedule")
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
-        completed.press(forDuration: 0.1)
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, app.debugDescription)
+        XCTAssertTrue(completed.waitForExistence(timeout: 5))
+        for _ in 0..<2 where !completed.isSelected {
+            completed.tap()
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
+            if XCTWaiter.wait(for: [selected], timeout: 3) == .completed { break }
+        }
+        XCTAssertTrue(completed.isSelected, app.debugDescription)
         let row = app.buttons["appointment-row-North Field"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5)); row.press(forDuration: 0.1)
         let visit = app.buttons["visit-view-action"]

@@ -25,6 +25,7 @@ nonisolated struct ClientVisitSummarySource: Hashable {
         let id: PersistentIdentifier
         let name: String
         let contact: String?
+        let alternateContact: String?
         var displayName: String { [name, contact].compactMap { $0 }.joined(separator: " · ") }
     }
     struct Booking: Hashable {
@@ -84,6 +85,43 @@ nonisolated struct ClientVisitSummarySource: Hashable {
     let horses: [Horse]
     var billingByClient: [PersistentIdentifier: Billing] = [:]
 
+    func recipientLabel(for client: Client, locale: Locale) -> String {
+        guard let context = recipientContext(for: client.id, locale: locale) else { return client.displayName }
+        return String(localized: "\(client.displayName) · \(context)", locale: locale)
+    }
+
+    func recipientIsAmbiguous(_ recipient: VisitSummaryRecipient, locale: Locale) -> Bool {
+        guard case .client(let id) = recipient, let client = clients.first(where: { $0.id == id }) else { return false }
+        let label = recipientLabel(for: client, locale: locale)
+        return clients.contains { other in
+            other.id != id && sameLabel(recipientLabel(for: other, locale: locale), label, locale: locale)
+        }
+    }
+
+    func recipientContext(for clientID: PersistentIdentifier, locale: Locale) -> String? {
+        guard let client = clients.first(where: { $0.id == clientID }) else { return nil }
+        let matches = clients.filter { $0.id != clientID && sameLabel($0.displayName, client.displayName, locale: locale) }
+        guard !matches.isEmpty else { return nil }
+
+        let names = horseNames(for: clientID, locale: locale)
+        if matches.contains(where: { sameLabel(horseNames(for: $0.id, locale: locale), names, locale: locale) }),
+           let contact = client.alternateContact {
+            return String(localized: "\(names) · \(contact)", locale: locale)
+        }
+        return names
+    }
+
+    private func horseNames(for clientID: PersistentIdentifier, locale: Locale) -> String {
+        horses(for: .client(clientID)).map(\.name).sorted {
+            $0.compare($1, options: [.caseInsensitive, .diacriticInsensitive], locale: locale) == .orderedAscending
+        }
+        .formatted(.list(type: .and).locale(locale))
+    }
+
+    private func sameLabel(_ left: String, _ right: String, locale: Locale) -> Bool {
+        left.compare(right, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale) == .orderedSame
+    }
+
     func billing(for recipient: VisitSummaryRecipient) -> Billing? {
         guard case .client(let id) = recipient else { return nil }
         return billingByClient[id]
@@ -116,8 +154,10 @@ nonisolated struct ClientVisitSummarySource: Hashable {
             guard let member = visit.visitHorses.first(where: { $0.persistentModelID == result.id }),
                   member.visit === visit, let horse = member.horse, let client = horse.client,
                   let name = TextNormalization.optional(client.name) else { throw VisitSummaryError.unavailable }
+            let phone = client.phone.flatMap(TextNormalization.optional)
+            let email = client.email.flatMap(TextNormalization.optional)
             clients[client.persistentModelID] = Client(id: client.persistentModelID, name: name,
-                contact: client.phone.flatMap(TextNormalization.optional) ?? client.email.flatMap(TextNormalization.optional))
+                contact: phone ?? email, alternateContact: phone == nil ? nil : email)
             let items = try library.items(for: result.id)
             guard Set(items.map(\.id)) == Set(member.photographs.map(\.id)),
                   member.photographs.allSatisfy({ $0.visitHorse === member }) else {
@@ -251,7 +291,8 @@ nonisolated struct VisitSummaryRequest: Hashable {
         let latest = try ClientVisitSummarySource.read(visitID: source.visitID, in: container,
                                                       library: library, now: now, locale: locale, includesBilling: billing != nil)
         let refreshed = VisitSummaryRequest(source: latest, selection: selection)
-        guard try reviewedSource() == refreshed.reviewedSource() else {
+        guard !latest.recipientIsAmbiguous(selection.recipient, locale: locale),
+              try reviewedSource() == refreshed.reviewedSource() else {
             throw VisitSummaryError.changed
         }
         guard billing == refreshed.billing else { throw VisitSummaryError.billingChanged }
@@ -285,6 +326,7 @@ final class ClientVisitSummaryModel {
     private(set) var source: ClientVisitSummarySource?
     var selection = VisitSummarySelection()
     private var savedSelection = VisitSummarySelection()
+    @ObservationIgnored private var recipientLocale = Locale.current
     private(set) var isLoading = true
     init(visitID: PersistentIdentifier) { self.visitID = visitID }
 
@@ -303,7 +345,7 @@ final class ClientVisitSummaryModel {
     }
 
     var request: VisitSummaryRequest? {
-        guard let source else { return nil }
+        guard let source, !source.recipientIsAmbiguous(selection.recipient, locale: recipientLocale) else { return nil }
         let request = VisitSummaryRequest(source: source, selection: selection)
         do { _ = try request.selectedHorses(); return request } catch { return nil }
     }
@@ -331,6 +373,7 @@ final class ClientVisitSummaryModel {
 
     func load(in container: ModelContainer, library: PhotographLibrary, now: Date, locale: Locale,
               preferences: UserDefaults? = nil) {
+        recipientLocale = locale
         isLoading = true
         defer { isLoading = false }
         do {
@@ -353,7 +396,8 @@ final class ClientVisitSummaryModel {
     }
 
     func selectRecipient(_ recipient: VisitSummaryRecipient) {
-        guard selection.recipient != recipient else { return }
+        guard selection.recipient != recipient,
+              source?.recipientIsAmbiguous(recipient, locale: recipientLocale) != true else { return }
         selection.recipient = recipient
         selection.billingInvoiceID = nil
         selection.noteIDs = []

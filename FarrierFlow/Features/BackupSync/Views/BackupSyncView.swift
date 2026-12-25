@@ -10,6 +10,7 @@ private enum BackupSyncLayout {
     static let sectionGap: CGFloat = 28
     static let cardRadius: CGFloat = 20
     static let symbolSide: CGFloat = 24
+    static let symbolFont: Font = .system(size: 19, weight: .semibold)
 }
 
 enum BackupSyncRoute: Hashable { case account }
@@ -259,7 +260,7 @@ struct BackupSyncView: View {
     private func rowActionLabel(_ title: LocalizedStringResource, symbol: String) -> some View {
         HStack(spacing: BackupSyncLayout.rowGap) {
             Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
             Text(title)
@@ -306,7 +307,7 @@ struct BackupSyncView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: BackupSyncLayout.contentGap)
             Image(systemName: "arrow.up.right")
-                .font(.title3.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(ColorTokens.textSecondary)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
@@ -459,6 +460,8 @@ struct BackupSyncView: View {
             reviewChangesLabel
         }
         .farrierFlowStandardPrimaryAction()
+        .listRowInsets(EdgeInsets(top: 0, leading: SpacingTokens.standard,
+                                  bottom: 0, trailing: SpacingTokens.standard))
         .accessibilityIdentifier("backup-sync-review")
     }
 
@@ -490,12 +493,15 @@ struct BackupSyncView: View {
                     .accessibilityHidden(true)
             } else {
                 Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
+                    .font(BackupSyncLayout.symbolFont)
                     .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                     .accessibilityHidden(true)
             }
             Text(title)
                 .font(.body.weight(.semibold))
+                .lineLimit(nil)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .farrierFlowStandardPrimaryActionLabel()
     }
@@ -576,7 +582,7 @@ private struct BackupStatusPill: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.tight) {
             Image(systemName: systemImage ?? tone.systemImage)
-                .font(.body.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(tone.emphasis)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
@@ -616,7 +622,7 @@ private struct BackupSummaryStatusRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: BackupSyncLayout.contentGap) {
             Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(tone.emphasis)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
@@ -671,7 +677,7 @@ private struct BackupDeviceRow: View {
     var body: some View {
         HStack(spacing: BackupSyncLayout.contentGap) {
             Image(systemName: "iphone.gen3")
-                .font(.title3.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(ColorTokens.textSecondary)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
@@ -680,7 +686,7 @@ private struct BackupDeviceRow: View {
                 .foregroundStyle(ColorTokens.textPrimary)
             Spacer(minLength: BackupSyncLayout.contentGap)
             Image(systemName: isThisIPhone ? "checkmark.circle" : "exclamationmark.triangle")
-                .font(.title3.weight(.semibold))
+                .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(tone.emphasis)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)

@@ -66,6 +66,12 @@ struct SharedVisitPublicationView: View {
                             .font(.title2.bold())
                             .foregroundStyle(Color(uiColor: .label))
                             .accessibilityAddTraits(.isHeader)
+                        if case .client(let id) = request.selection.recipient,
+                           let context = request.source.recipientContext(for: id, locale: locale) {
+                            Text(verbatim: context)
+                                .font(.subheadline)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        }
                         Text(request.source.startedAt, format: .dateTime.day().month(.abbreviated).year())
                             .font(.subheadline).foregroundStyle(ColorTokens.textSecondary)
                     }

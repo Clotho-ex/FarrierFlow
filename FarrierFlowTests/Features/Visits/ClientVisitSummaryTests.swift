@@ -385,6 +385,61 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
+    func matchingRecipientNamesAndContactsIdentifyTheClientsOwnVisitHorses() throws {
+        let graph = try Graph()
+        var source = try ClientVisitSummarySource.read(visitID: graph.visitID, in: graph.container,
+            library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(source.recipientContext(for: graph.alex.persistentModelID, locale: graph.locale) == nil)
+
+        graph.alex.name = "Owner"
+        graph.casey.name = "Owner"
+        graph.alex.phone = nil
+        graph.casey.phone = nil
+        graph.alex.email = nil
+        graph.casey.email = nil
+        try DomainGraphValidator.save(graph.context)
+        source = try ClientVisitSummarySource.read(visitID: graph.visitID, in: graph.container,
+            library: graph.library, now: graph.now, locale: graph.locale)
+
+        let alex = try #require(source.clients.first { $0.id == graph.alex.persistentModelID })
+        let casey = try #require(source.clients.first { $0.id == graph.casey.persistentModelID })
+        #expect(source.recipientLabel(for: alex, locale: graph.locale) == "Owner · Milo and Peanut")
+        #expect(source.recipientLabel(for: casey, locale: graph.locale) == "Owner · Willow")
+        #expect(source.recipientContext(for: alex.id, locale: graph.locale) == "Milo and Peanut")
+        #expect(source.recipientContext(for: casey.id, locale: graph.locale) == "Willow")
+    }
+
+    @Test
+    func indistinguishableRecipientsNeedDistinctContactBeforeSharing() throws {
+        let graph = try Graph(sameHorseNames: true)
+        graph.alex.name = "Owner"
+        graph.casey.name = "Owner"
+        graph.casey.phone = graph.alex.phone
+        graph.casey.email = "casey@example.test"
+        try DomainGraphValidator.save(graph.context)
+
+        let model = graph.model()
+        let source = try #require(model.source)
+        let alex = try #require(source.clients.first { $0.id == graph.alex.persistentModelID })
+        let casey = try #require(source.clients.first { $0.id == graph.casey.persistentModelID })
+        #expect(source.recipientContext(for: alex.id, locale: graph.locale) == "Milo · alex@example.test")
+        #expect(source.recipientContext(for: casey.id, locale: graph.locale) == "Milo · casey@example.test")
+        model.selectRecipient(.client(alex.id))
+        let reviewed = try #require(model.request)
+
+        graph.casey.email = graph.alex.email
+        try DomainGraphValidator.save(graph.context)
+        #expect(throws: VisitSummaryError.changed) {
+            try reviewed.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        }
+        model.load(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
+        #expect(model.request == nil)
+        let fresh = graph.model()
+        fresh.selectRecipient(.client(casey.id))
+        #expect(fresh.selection.recipient == .unselected)
+    }
+
+    @Test
     func notesAndPhotosAreExplicitAndResetAcrossRecipientsAndHorseDeselection() throws {
         let graph = try Graph()
         let model = graph.model()
@@ -685,7 +740,7 @@ struct ClientVisitSummaryTests {
         let unservicedVisitID: PersistentIdentifier
         let bookingID: PersistentIdentifier
         let photoID = UUID()
-        init() throws {
+        init(sameHorseNames: Bool = false) throws {
             container = try ModelContainerFactory.inMemoryTest()
             context = ModelContext(container)
             directory = FileManager.default.temporaryDirectory.appending(path: "VisitSummaryTests-\(UUID())")
@@ -697,7 +752,9 @@ struct ClientVisitSummaryTests {
             let barn = Barn(name: "North Field", contactNotes: "BARN_SECRET")
             context.insert(alex); context.insert(casey); context.insert(barn)
             let fixtureContext = context
-            let horses = [("Milo", alex), ("Peanut", alex), ("Willow", casey)].map {
+            let pairs = sameHorseNames ? [("Milo", alex), ("Milo", casey)]
+                : [("Milo", alex), ("Peanut", alex), ("Willow", casey)]
+            let horses = pairs.map {
                 let horse = Horse(name: $0.0, safetyNotes: "SAFETY_SECRET", client: $0.1, currentBarn: barn)
                 fixtureContext.insert(horse)
                 return horse

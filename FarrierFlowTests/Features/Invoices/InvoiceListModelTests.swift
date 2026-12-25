@@ -35,6 +35,33 @@ struct InvoiceListModelTests {
     }
 
     @Test
+    func populatedAllInvoiceListStillOffersUninvoicedCompletedWork() throws {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let context = container.mainContext
+        let client = Client(name: "Ready Client")
+        let barn = Barn(name: "North Field")
+        let horse = Horse(name: "Milo", client: client, currentBarn: barn)
+        context.insert(client); context.insert(barn); context.insert(horse)
+        client.horses = [horse]; barn.horses = [horse]
+        let service = ModelFixtures.makeService(in: context)
+        let first = try completedVisit(horse: horse, barn: barn, service: service, startedAt: 100, in: context)
+        _ = try completedVisit(horse: horse, barn: barn, service: service, startedAt: 200, in: context)
+        let profile = ModelFixtures.makeBusinessProfile(nextInvoiceNumber: 2, in: context)
+        let invoice = ModelFixtures.makeInvoice(number: 1, client: client, businessProfile: profile, in: context)
+        let group = ModelFixtures.makeInvoiceVisit(invoice: invoice, sourceVisit: first, in: context)
+        _ = try ModelFixtures.makeInvoiceLineItem(invoiceVisit: group, sourceWorkItem: workItem(in: first), in: context)
+        try DomainGraphValidator.save(context)
+
+        let model = InvoiceListModel()
+        model.load(in: context)
+        #expect(model.summaries.map(\.number) == ["0001"])
+        #expect(model.readyClients.map(\.id) == [client.persistentModelID])
+        model.load(in: context, filter: .unpaid)
+        #expect(model.summaries.count == 1)
+        #expect(model.readyClients.isEmpty)
+    }
+
+    @Test
     func summariesUseSnapshotsAndDescendingInvoiceNumbers() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext

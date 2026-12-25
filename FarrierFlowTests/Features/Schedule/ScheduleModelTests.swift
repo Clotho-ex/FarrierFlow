@@ -108,7 +108,9 @@ struct ScheduleModelTests {
         let future = ModelFixtures.makeAppointment(startDate: tomorrow, barn: barn, horses: [horse], in: context)
         try DomainGraphValidator.save(context)
         let model = ScheduleModel()
-        model.load(in: context, now: now, calendar: calendar, serviceID: service.persistentModelID)
+        model.load(in: context, now: now, calendar: calendar)
+        #expect(model.currentSections.flatMap(\.appointments).map(\.id) == [future.persistentModelID])
+        model.applyServiceFilter(service.persistentModelID)
         #expect(Set(model.reviewSections.flatMap(\.appointments).map(\.id)) == [planned.persistentModelID, active.persistentModelID])
         #expect(Set(model.reviewSections.flatMap(\.appointments).map(\.summary.state)) == [.needsReview, .inProgress])
         #expect(model.reviewCount == 2)
@@ -123,6 +125,9 @@ struct ScheduleModelTests {
         member.outcomeRawValue = VisitOutcome.notServiced.rawValue
         visit.completedAt = now
         try DomainGraphValidator.save(context)
+        model.applyServiceFilter(nil)
+        #expect(model.reviewCount == 2)
+        #expect(model.currentSections.flatMap(\.appointments).map(\.id) == [future.persistentModelID])
         model.load(in: context, now: now, calendar: calendar)
         #expect(model.reviewSections.isEmpty)
         #expect(model.reviewCount == 0)

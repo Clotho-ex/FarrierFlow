@@ -92,8 +92,7 @@ struct AppointmentDetailView: View {
                                     analyticsClient: analyticsClient
                                 )
                             } label: {
-                                Label(requiresReview(detail) ? "Record Work" : "Start Visit", systemImage: "arrow.right")
-                                    .farrierFlowStandardPrimaryActionLabel()
+                                StartVisitActionLabel(title: requiresReview(detail) ? "Record Work" : "Start Visit")
                             }
                             .farrierFlowStandardPrimaryAction()
                             .accessibilityIdentifier("visit-start-action")
@@ -271,15 +270,11 @@ struct AppointmentDetailView: View {
                                     .farrierFlowToolbarAction()
                                     .accessibilityIdentifier("appointment-edit-action")
                             }
-                            Button(
-                                requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment",
-                                systemImage: "trash",
-                                role: .destructive
+                            FarrierFlowToolbarDeleteButton(
+                                title: requiresReview(detail) ? "Cancel Appointment" : "Delete Appointment"
                             ) {
                                 showsDeleteConfirmation = true
                             }
-                            .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("appointment-delete-action")
                         }
                     }
@@ -396,6 +391,25 @@ struct AppointmentDetailView: View {
             get: { model.detailPresentation },
             set: { model.detailPresentation = $0 }
         )
+    }
+}
+
+struct StartVisitActionLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: LocalizedStringKey
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(title)
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label(title, systemImage: "arrow.right")
+            }
+        }
+        .farrierFlowStandardPrimaryActionLabel()
     }
 }
 

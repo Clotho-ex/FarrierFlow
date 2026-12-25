@@ -28,7 +28,7 @@ struct BusinessView: View {
             .navigationDestination(for: BusinessOverviewRoute.self) { route in
                 switch route {
                 case .outstandingInvoices:
-                    InvoiceListView(filter: .unpaid)
+                    InvoiceListView(path: $path, filter: .unpaid)
                 case .completedVisits(let period):
                     CompletedVisitListView(period: period)
                 case .recordedWork:

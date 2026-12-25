@@ -25,6 +25,8 @@ final class InvoiceListModel {
     struct ReadyClient: Identifiable {
         let id: PersistentIdentifier
         let name: String
+        let contact: String?
+        let serviceLocationName: String
     }
     private(set) var readyClients: [ReadyClient] = []
     private(set) var summaries: [InvoiceSummary] = []
@@ -41,11 +43,14 @@ final class InvoiceListModel {
                 filter == .all || $0.status == .unpaid
             }
             readyClients = []
-            if summaries.isEmpty, filter == .all {
-                let eligible = try InvoiceEligibilityRules.firstChoicesByClient(in: context)
-                readyClients = try context.fetch(FetchDescriptor<Client>(sortBy: [SortDescriptor(\.name)]))
-                    .filter { eligible[$0.persistentModelID] != nil }
-                    .map { ReadyClient(id: $0.persistentModelID, name: $0.name) }
+            if filter == .all {
+                do {
+                    readyClients = try eligibleClients(in: ModelContext(context.container))
+                } catch {
+                    // Existing invoice history can still be read even when work eligibility cannot be checked.
+                    if summaries.isEmpty { throw error }
+                    Self.logger.error("Failed to load invoice creation choices: \(error, privacy: .public)")
+                }
             }
             alert = nil
             loadState = .loaded
@@ -58,6 +63,17 @@ final class InvoiceListModel {
                 title: "Invoices Unavailable",
                 message: "FarrierFlow couldn’t load your invoices. Try again."
             )
+        }
+    }
+
+    private func eligibleClients(in context: ModelContext) throws -> [ReadyClient] {
+        let eligible = try InvoiceEligibilityRules.firstChoicesByClient(in: context)
+        guard !eligible.isEmpty else { return [] }
+        return try context.fetch(FetchDescriptor<Client>(sortBy: [SortDescriptor(\.name)])).compactMap { client in
+            guard let first = eligible[client.persistentModelID] else { return nil }
+            return ReadyClient(id: client.persistentModelID, name: client.name,
+                contact: client.phone.flatMap(TextNormalization.optional) ?? client.email.flatMap(TextNormalization.optional),
+                serviceLocationName: first.serviceLocationName)
         }
     }
 }

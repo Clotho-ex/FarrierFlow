@@ -109,13 +109,11 @@ struct ServiceDetailView: View {
                                 .farrierFlowToolbarAction(tint: ColorTokens.textSecondary)
                                 .accessibilityIdentifier("service-archive-action")
                             }
-                            Button("Delete Service", systemImage: "trash", role: .destructive) {
+                            FarrierFlowToolbarDeleteButton(title: "Delete Service") {
                                 deletion.prepare(.service(serviceID), in: context.container)
                                 if deletion.impact != nil { showsDeleteConfirmation = true }
                                 else { model.alert = deletion.alert }
                             }
-                            .labelStyle(.iconOnly)
-                            .farrierFlowToolbarAction(tint: ColorTokens.destructive)
                             .accessibilityIdentifier("service-delete-action")
                         }
                     }

@@ -7,13 +7,15 @@ struct InvoiceListView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
+    @Binding private var path: NavigationPath
     @State private var model = InvoiceListModel()
     @State private var hasLocalHistory = false
     @State private var showsHistory = false
     @State private var searchText = ""
     private let filter: InvoiceListFilter
 
-    init(filter: InvoiceListFilter = .all) {
+    init(path: Binding<NavigationPath>, filter: InvoiceListFilter = .all) {
+        _path = path
         self.filter = filter
     }
 
@@ -31,6 +33,13 @@ struct InvoiceListView: View {
         .farrierFlowScreenBackground()
         .toolbarTitleDisplayMode(.inline)
         .navigationTitle(filter == .unpaid ? Text("Unpaid Invoices") : Text("Invoices"))
+        .toolbar {
+            if filter == .all, !model.summaries.isEmpty, canCreateFromCompletedWork {
+                ToolbarItem(placement: .topBarTrailing) {
+                    createInvoiceAction
+                }
+            }
+        }
         .modifier(InvoiceSearchModifier(searchText: $searchText, isVisible: !model.summaries.isEmpty))
         .sheet(isPresented: $showsHistory) {
             InvoiceHistorySheet(container: context.container).dynamicTypeSize(dynamicTypeSize)
@@ -89,6 +98,47 @@ struct InvoiceListView: View {
     }
 
     @ViewBuilder
+    private var createInvoiceAction: some View {
+        if model.readyClients.count == 1, let client = model.readyClients.first {
+            Button { createInvoice(for: client.id) } label: { createInvoiceLabel }
+                .farrierFlowToolbarAction()
+                .accessibilityIdentifier("invoice-list-create")
+        } else {
+            Menu {
+                ForEach(model.readyClients) { client in
+                    Button { createInvoice(for: client.id) } label: {
+                        Text(verbatim: clientChoiceLabel(client))
+                    }
+                    .accessibilityIdentifier("invoice-list-create-client-\(client.name)")
+                }
+            } label: {
+                createInvoiceLabel
+            }
+            .farrierFlowToolbarAction()
+            .accessibilityIdentifier("invoice-list-create")
+        }
+    }
+
+    private var createInvoiceLabel: some View {
+        Label("Create Invoice", systemImage: "plus")
+            .labelStyle(.iconOnly)
+    }
+
+    private func clientChoiceLabel(_ client: InvoiceListModel.ReadyClient) -> String {
+        let sameName = model.readyClients.filter { $0.name.localizedStandardCompare(client.name) == .orderedSame }
+        guard sameName.count > 1 else { return client.name }
+        if let contact = client.contact, sameName.filter({ $0.contact == contact }).count == 1 {
+            return String(localized: "\(client.name) · \(contact)", locale: locale)
+        }
+        return String(localized: "\(client.name) · \(client.serviceLocationName)", locale: locale)
+    }
+
+    private func createInvoice(for clientID: PersistentIdentifier) {
+        guard subscription.allowsMutations, model.readyClients.contains(where: { $0.id == clientID }) else { return }
+        path.append(InvoiceRoute.create(clientID))
+    }
+
+    @ViewBuilder
     private var firstInvoiceSections: some View {
         let readyClients = subscription.allowsMutations ? model.readyClients : []
         let onlyClient = readyClients.count == 1 ? readyClients.first : nil
@@ -113,11 +163,12 @@ struct InvoiceListView: View {
             .listRowInsets(EdgeInsets(top: SpacingTokens.related, leading: 0, bottom: SpacingTokens.related, trailing: 0))
 
             if let onlyClient {
-                NavigationLink(value: InvoiceRoute.create(onlyClient.id)) {
+                Button {
+                    path.append(InvoiceRoute.create(onlyClient.id))
+                } label: {
                     Label("Create Invoice", systemImage: "doc.text")
                         .farrierFlowStandardPrimaryActionLabel()
                 }
-                .navigationLinkIndicatorVisibility(.hidden)
                 .farrierFlowStandardPrimaryAction()
                 .listRowInsets(EdgeInsets())
                 .accessibilityLabel("Create Invoice for \(onlyClient.name)")

@@ -140,6 +140,56 @@ struct ClientCompanionLifecycleTests {
         model.suspend()
         #expect(model.histories.isEmpty && model.feed.connections.isEmpty)
     }
+
+    @Test func interruptedRefreshPurgesPrivateDataButKeepsTheRouteForRetry() async throws {
+        let name = "ClientRefreshRecovery-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let transport = try ClientCompanionFixtureTransport()
+        let model = ClientCompanionModel(preferences: defaults, transport: transport,
+            authentication: ClientCompanionFixtureAuthentication())
+        model.activate()
+        await model.foreground()
+
+        let horse = try #require(model.feed.horses.first)
+        await model.loadHistory(horse)
+        let summary = try #require(model.histories[horse.id]?.summaries.first)
+        let visit = SharedVisitIdentity(connectionID: summary.connectionID, visitID: summary.visitID)
+        let photo = try #require(summary.horses.first?.photos.first)
+        await model.loadSummary(visit)
+        await model.loadPhoto(photo)
+        #expect(model.openSummaries[visit.key] != nil && model.photos[photo.path] != nil)
+        let originalNavigation = model.navigationResetID
+
+        await transport.failNextFeed(with: URLError(.networkConnectionLost))
+        await model.refresh()
+        #expect(model.isConnected && !model.hasLoadedFeed)
+        #expect(model.isRecoveringSharedRecords)
+        #expect(model.navigationResetID == originalNavigation)
+        #expect(model.feed.horses.isEmpty && model.histories.isEmpty)
+        #expect(model.openSummaries.isEmpty && model.photos.isEmpty)
+        await model.loadSummary(visit)
+        await model.loadPhoto(photo)
+        #expect(model.openSummaries.isEmpty && model.photos.isEmpty)
+
+        await model.refresh()
+        #expect(model.hasLoadedFeed && model.message == nil)
+        #expect(!model.isRecoveringSharedRecords)
+        let authorizedHorse = try #require(model.feed.horses.first { $0.id == horse.id })
+        await model.loadHistory(authorizedHorse)
+        await model.loadSummary(visit)
+        await model.loadPhoto(photo)
+        #expect(model.navigationResetID == originalNavigation)
+        #expect(model.histories[horse.id] != nil && model.openSummaries[visit.key] != nil)
+        #expect(model.photos[photo.path] != nil)
+
+        await transport.failNextFeed(with: ClientSharingError.invalidResponse)
+        await model.refresh()
+        #expect(model.navigationResetID != originalNavigation)
+        #expect(!model.isRecoveringSharedRecords)
+        #expect(!model.hasLoadedFeed && model.feed.horses.isEmpty)
+        #expect(model.histories.isEmpty && model.openSummaries.isEmpty && model.photos.isEmpty)
+    }
     @Test func appleExchangeSurvivesClearedContentButExplicitSignOutCancelsItsNonce() async throws {
         let name = "ClientApple-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: name))

@@ -5,7 +5,21 @@ struct SharedHorseDetailView: View {
     let model: ClientCompanionModel
     let identity: SharedHorseIdentity
     private var horse: SharedHorse? { model.feed.horses.first { $0.id == identity.key } }
+
     var body: some View {
+        Group {
+            if model.isRecoveringSharedRecords {
+                SharedRecordsRecoveryView(model: model)
+            } else {
+                horseHistory
+            }
+        }
+        .farrierFlowScrollBackground().navigationTitle(horse?.name ?? String(localized: "Horse")).navigationBarTitleDisplayMode(.inline)
+        .task(id: model.refreshID) { if let horse { await model.loadHistory(horse) } }
+        .farrierFlowRefreshable { await model.refresh() }
+    }
+
+    private var horseHistory: some View {
         List {
             if let horse {
                 let appointments = model.feed.appointments.filter { $0.connectionID == horse.connectionID && $0.horseIDs.contains(horse.horseID) }
@@ -45,9 +59,6 @@ struct SharedHorseDetailView: View {
             } else { ContentUnavailableView("Sharing Ended", systemImage: "lock", description: Text("This horse is no longer shared with your account.")) }
         }
         .listRowSeparatorTint(ColorTokens.border)
-        .farrierFlowScrollBackground().navigationTitle(horse?.name ?? String(localized: "Horse")).navigationBarTitleDisplayMode(.inline)
-        .task(id: model.refreshID) { if let horse { await model.loadHistory(horse) } }
-        .farrierFlowRefreshable { await model.refresh() }
     }
 }
 
@@ -55,7 +66,25 @@ struct SharedVisitDetailView: View {
     let model: ClientCompanionModel
     let identity: SharedVisitIdentity
     private var summary: SharedVisitSummary? { model.openSummaries[identity.key] }
+
     var body: some View {
+        Group {
+            if model.isRecoveringSharedRecords {
+                SharedRecordsRecoveryView(model: model)
+            } else {
+                visitSummary
+            }
+        }
+        .farrierFlowScrollBackground()
+        .navigationTitle("Visit Summary").navigationBarTitleDisplayMode(.inline)
+        .task(id: model.refreshID) { await model.loadSummary(identity) }
+        .farrierFlowRefreshable {
+            if model.isRecoveringSharedRecords { await model.refresh() }
+            else { await model.loadSummary(identity, force: true) }
+        }
+    }
+
+    private var visitSummary: some View {
         List {
             if let summary {
                 if summary.horses.count > 1 {
@@ -91,7 +120,8 @@ struct SharedVisitDetailView: View {
                         ForEach(horse.photos) { photo in
                             NavigationLink(value: ClientCompanionRoute.photo(.init(summary: identity, assetID: photo.id))) {
                                 SharedPhotoImage(model: model, photo: photo, thumbnail: true)
-                                    .frame(width: 46, height: 42)
+                                    .frame(width: SharedPhotoImage.thumbnailSize.width,
+                                           height: SharedPhotoImage.thumbnailSize.height)
                                     .clipShape(.rect(cornerRadius: 6))
                                     .accessibilityHidden(true)
                             }
@@ -116,10 +146,6 @@ struct SharedVisitDetailView: View {
         }
         .listStyle(.insetGrouped)
         .listRowSeparatorTint(ColorTokens.border)
-        .farrierFlowScrollBackground()
-        .navigationTitle("Visit Summary").navigationBarTitleDisplayMode(.inline)
-        .task(id: model.refreshID) { await model.loadSummary(identity) }
-        .farrierFlowRefreshable { await model.loadSummary(identity, force: true) }
     }
 
     private func visitMetadata(_ summary: SharedVisitSummary) -> some View {
@@ -146,7 +172,9 @@ struct SharedPhotoDetailView: View {
     }
     var body: some View {
         Group {
-            if let photo {
+            if model.isRecoveringSharedRecords {
+                SharedRecordsRecoveryView(model: model)
+            } else if let photo {
                 VStack {
                     SharedPhotoImage(model: model, photo: photo)
                     if model.photos[photo.path] == nil { Button("Retry") { Task { await model.loadPhoto(photo) } } }
@@ -158,25 +186,89 @@ struct SharedPhotoDetailView: View {
     }
 }
 
+private struct SharedRecordsRecoveryView: View {
+    let model: ClientCompanionModel
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: SpacingTokens.compact) {
+                ContentUnavailableView("Shared Records Unavailable", systemImage: "wifi.slash",
+                    description: Text("Couldn’t refresh shared records. Reconnect and try again."))
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Text("Retry")
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .farrierFlowStandardPrimaryActionLabel()
+                }
+                .farrierFlowStandardPrimaryAction()
+                .disabled(model.isRefreshing)
+                .accessibilityIdentifier("owner-shared-refresh-retry")
+            }
+            .padding(.horizontal, SpacingTokens.standard)
+            .padding(.bottom, SpacingTokens.related)
+        }
+    }
+}
+
 struct SharedPhotoImage: View {
+    static let thumbnailSize = CGSize(width: 46, height: 42)
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var decoded: DecodedPhoto?
+
     let model: ClientCompanionModel
     let photo: SharedPhoto
     var thumbnail = false
+
+    private struct DecodeRequest: Equatable {
+        let photo: SharedPhoto
+        let maximumPixelSize: Int
+    }
+
+    private struct DecodedPhoto {
+        let request: DecodeRequest
+        let image: UIImage?
+    }
+
+    private var decodeRequest: DecodeRequest? {
+        guard model.isConnected, model.hasLoadedFeed, model.photos[photo.path] != nil else { return nil }
+        let longestEdge = max(photo.pixelWidth, photo.pixelHeight)
+        guard thumbnail else { return DecodeRequest(photo: photo, maximumPixelSize: longestEdge) }
+        let fillScale = max(
+            Self.thumbnailSize.width / CGFloat(photo.pixelWidth),
+            Self.thumbnailSize.height / CGFloat(photo.pixelHeight)
+        ) * displayScale
+        let maximumPixelSize = Int((CGFloat(longestEdge) * min(1, fillScale)).rounded(.up))
+        return DecodeRequest(photo: photo, maximumPixelSize: maximumPixelSize)
+    }
+
     var body: some View {
+        let request = decodeRequest
         Group {
-            if let data = model.photos[photo.path], let image = UIImage(data: data) {
+            if let decoded, decoded.request == request, let image = decoded.image {
                 Image(uiImage: image).resizable()
                     .aspectRatio(contentMode: thumbnail ? .fill : .fit)
                     .accessibilityLabel("Shared visit photo")
+            } else if thumbnail {
+                Image(systemName: "photo").foregroundStyle(ColorTokens.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Photo Unavailable")
+            } else if request != nil, request != decoded?.request {
+                Color.clear.frame(minHeight: 100).accessibilityHidden(true)
             } else {
-                if thumbnail {
-                    Image(systemName: "photo").foregroundStyle(ColorTokens.textSecondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityLabel("Photo Unavailable")
-                } else {
-                    Label("Unavailable", systemImage: "photo").frame(maxWidth: .infinity, minHeight: 100)
-                }
+                Label("Unavailable", systemImage: "photo").frame(maxWidth: .infinity, minHeight: 100)
             }
-        }.task(id: model.refreshID) { await model.loadPhoto(photo) }.privacySensitive()
+        }
+        .task(id: model.refreshID) { await model.loadPhoto(photo) }
+        .task(id: request) {
+            decoded = nil
+            guard let request, let data = model.photos[request.photo.path] else { return }
+            let image = await PhotographImageLoader().load(data: data, maximumPixelSize: request.maximumPixelSize)
+            guard !Task.isCancelled, decodeRequest == request, model.photos[request.photo.path] == data else { return }
+            decoded = DecodedPhoto(request: request, image: image)
+        }
+        .privacySensitive()
     }
 }

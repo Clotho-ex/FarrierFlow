@@ -12,6 +12,7 @@ struct ClientVisitSummaryView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PhotographLibrary.self) private var library
     @State private var model: ClientVisitSummaryModel
+    @State private var photoRoute: VisitSummaryPhotoRoute?
     @State private var previewRequest: VisitSummaryRequest?
     @State private var showsDiscardConfirmation = false
     @State private var showsSaveFailure = false
@@ -27,7 +28,7 @@ struct ClientVisitSummaryView: View {
             else if let source = model.source {
                 Form {
                     Section {
-                        recipientRow(source.clients)
+                        recipientRow(source)
                         if model.selection.recipient != .unselected {
                             DisclosureGroup {
                                 ForEach(model.availableHorses) { horse in
@@ -116,7 +117,7 @@ struct ClientVisitSummaryView: View {
         } message: {
             Text("Your choices are still here. Try saving again.")
         }
-        .navigationDestination(for: VisitSummaryPhotoRoute.self) { [model = self.model] route in
+        .navigationDestination(item: $photoRoute) { [model = self.model] route in
             VisitSummaryPhotoGalleryView(model: model, horseID: route.horseID)
         }
         .navigationDestination(item: $previewRequest) { request in
@@ -127,29 +128,36 @@ struct ClientVisitSummaryView: View {
     }
 
     @ViewBuilder
-    private func recipientRow(_ clients: [ClientVisitSummarySource.Client]) -> some View {
+    private func recipientRow(_ source: ClientVisitSummarySource) -> some View {
+        let clients = source.clients
         if clients.count == 1, let client = clients.first {
             RecordDetailField("For", value: client.name)
                 .accessibilityIdentifier("visit-summary-recipient-name")
         } else if clients.count > 1 {
             let selected = clients.first { model.selection.recipient == .client($0.id) }
+            let selectedLabel = selected.map { source.recipientLabel(for: $0, locale: locale) }
+            let ambiguousRecipients = Set(clients.filter {
+                source.recipientIsAmbiguous(.client($0.id), locale: locale)
+            }.map(\.id))
             Menu {
                 ForEach(clients) { client in
+                    let description = source.recipientLabel(for: client, locale: locale)
                     Button {
                         model.selectRecipient(.client(client.id))
                     } label: {
                         if client.id == selected?.id {
-                            Label(client.displayName, systemImage: "checkmark")
+                            Label(description, systemImage: "checkmark")
                         } else {
-                            Text(verbatim: client.displayName)
+                            Text(verbatim: description)
                         }
                     }
                     .accessibilityAddTraits(client.id == selected?.id ? .isSelected : [])
+                    .disabled(ambiguousRecipients.contains(client.id))
                 }
             } label: {
                 LabeledContent {
                     HStack(spacing: SpacingTokens.tight) {
-                        if let selected { Text(verbatim: selected.displayName) }
+                        if let selectedLabel { Text(verbatim: selectedLabel) }
                         else { Text("Choose Recipient") }
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.footnote)
@@ -165,8 +173,14 @@ struct ClientVisitSummaryView: View {
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("For")
-            .accessibilityValue(selected.map { Text(verbatim: $0.displayName) } ?? Text("Choose Recipient"))
+            .accessibilityValue(selectedLabel.map { Text(verbatim: $0) } ?? Text("Choose Recipient"))
             .accessibilityIdentifier("visit-summary-recipient")
+            if !ambiguousRecipients.isEmpty {
+                Text("Add a distinct phone number or email in Clients to tell matching recipients apart.")
+                    .font(.footnote)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -199,12 +213,22 @@ struct ClientVisitSummaryView: View {
             if !horse.photographs.isEmpty {
                 let includedCount = horse.photographs.filter { model.selection.photographIDs.contains($0.id) }.count
                 let inclusion = Text("\(includedCount) of \(horse.photographs.count) included")
-                NavigationLink(value: VisitSummaryPhotoRoute(horseID: horse.id)) {
-                    VisitPhotoRowLabel(items: horse.photographs.map(\.item), library: library) {
-                        inclusion
+                Button {
+                    photoRoute = VisitSummaryPhotoRoute(horseID: horse.id)
+                } label: {
+                    HStack(spacing: SpacingTokens.compact) {
+                        VisitPhotoRowLabel(items: horse.photographs.map(\.item), library: library) {
+                            inclusion
+                        }
+                        Image(systemName: "chevron.forward")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .accessibilityHidden(true)
                     }
+                    .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .navigationLinkIndicatorVisibility(.visible)
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("visit-summary-photo-stack-\(horse.name)")
                 .accessibilityLabel("Review photos for \(horse.name)")
                 .accessibilityValue(inclusion)

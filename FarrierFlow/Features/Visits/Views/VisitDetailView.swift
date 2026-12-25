@@ -20,6 +20,7 @@ struct VisitDetailView: View {
     @State private var isDeleting = false
     @State private var didDelete = false
     @State private var showsVisitSummary = false
+    @State private var showsInvoiceClientPicker = false
     @State private var invoiceClient: VisitInvoiceClient?
     @State private var issuedInvoiceID: PersistentIdentifier?
     @State private var presentedInvoiceID: PersistentIdentifier?
@@ -156,14 +157,9 @@ struct VisitDetailView: View {
     }
 
     private var deleteButton: some View {
-        Button(
-            allowsDeletingRecordedWork ? "Delete Recorded Work" : "Delete Visit",
-            systemImage: "trash", role: .destructive
-        ) {
+        FarrierFlowToolbarDeleteButton(title: allowsDeletingRecordedWork ? "Delete Recorded Work" : "Delete Visit") {
             showsDeleteConfirmation = true
         }
-        .labelStyle(.iconOnly)
-        .farrierFlowToolbarAction(tint: ColorTokens.destructive)
         .accessibilityIdentifier("visit-delete-action")
     }
 
@@ -293,8 +289,6 @@ struct VisitDetailView: View {
             VStack(spacing: SpacingTokens.related) {
                 if !invoiceClients.isEmpty {
                     createInvoiceAction(invoiceClients)
-                        .farrierFlowStandardPrimaryAction()
-                        .accessibilityIdentifier("visit-create-invoice")
                 }
                 if !invoiceClients.isEmpty {
                     visitSummaryButton.farrierFlowBorderedAction()
@@ -306,25 +300,26 @@ struct VisitDetailView: View {
         .listRowBackground(Color.clear)
     }
 
-    @ViewBuilder
     private func createInvoiceAction(_ clients: [VisitInvoiceClient]) -> some View {
-        if clients.count == 1, let client = clients.first {
-            Button { invoiceClient = client } label: { createInvoiceLabel }
-        } else {
-            Menu {
-                ForEach(clients) { client in
-                    Button { invoiceClient = client } label: { Text(verbatim: client.label) }
-                }
-            } label: { createInvoiceLabel }
-            .menuStyle(.button)
+        Button {
+            if clients.count == 1 {
+                invoiceClient = clients.first
+            } else {
+                showsInvoiceClientPicker = true
+            }
+        } label: {
+            Text("Create Invoice")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .farrierFlowStandardPrimaryActionLabel()
         }
-    }
-
-    private var createInvoiceLabel: some View {
-        Text("Create Invoice")
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .farrierFlowStandardPrimaryActionLabel()
+        .farrierFlowStandardPrimaryAction()
+        .accessibilityIdentifier("visit-create-invoice")
+        .confirmationDialog("Select Client", isPresented: $showsInvoiceClientPicker, titleVisibility: .visible) {
+            ForEach(clients) { client in
+                Button { invoiceClient = client } label: { Text(verbatim: client.label) }
+            }
+        }
     }
 
     private var visitSummaryButton: some View {

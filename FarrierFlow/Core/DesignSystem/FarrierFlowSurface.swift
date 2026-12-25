@@ -176,6 +176,33 @@ nonisolated struct RefreshPullFeedback {
     }
 }
 
+struct FarrierFlowToolbarDeleteButton: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Label {
+                Text(title)
+            } icon: {
+                if let symbol = UIImage(systemName: "trash") {
+                    // Original rendering keeps the glyph red under the navigation bar's accent tint.
+                    let paletteColor = isEnabled ? ColorTokens.Palette.destructive : ColorTokens.Palette.textSecondary
+                    let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+                    Image(uiImage: symbol.withTintColor(paletteColor.resolvedColor(with: traits), renderingMode: .alwaysOriginal))
+                } else {
+                    Image(systemName: "trash")
+                }
+            }
+            .labelStyle(.iconOnly)
+        }
+        .farrierFlowToolbarAction(tint: ColorTokens.destructive)
+    }
+}
+
 private struct FarrierFlowToolbarActionModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
 

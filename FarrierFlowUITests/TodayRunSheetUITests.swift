@@ -16,6 +16,18 @@ final class TodayRunSheetUITests: XCTestCase {
         XCTAssertLessThan(start.frame.height, 56)
         XCTAssertGreaterThan(start.frame.minY, featured.frame.maxY)
         capture(app, name: "Today full-width Start Visit below the featured appointment")
+
+        featured.tap()
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        let appointmentStart = app.buttons["visit-start-action"]
+        reveal(appointmentStart, in: app)
+        XCTAssertEqual(appointmentStart.label, "Start Visit")
+        XCTAssertGreaterThanOrEqual(appointmentStart.frame.height, 44)
+        XCTAssertLessThan(appointmentStart.frame.height, 56)
+        capture(app, name: "Appointment Start Visit at standard text size")
+        app.navigationBars["Appointment"].buttons["Today"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+
         start.tap()
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
         app.buttons["visit-close"].tap()
@@ -131,6 +143,10 @@ final class TodayRunSheetUITests: XCTestCase {
         let featured = app.buttons["today-run-sheet-scheduled"]
         XCTAssertTrue(featured.waitForExistence(timeout: 5))
         capture(app, name: "Today featured appointment dark largest text")
+        let todayStart = app.buttons["today-start-visit"]
+        reveal(todayStart, in: app)
+        XCTAssertEqual(todayStart.label, "Start Visit")
+        capture(app, name: "Today largest text Start Visit")
         let row = app.buttons["today-stop-row"].firstMatch
         for _ in 0..<6 {
             if row.exists && row.frame.maxY < app.tabBars.firstMatch.frame.minY { break }
@@ -143,8 +159,11 @@ final class TodayRunSheetUITests: XCTestCase {
         capture(app, name: "Appointment largest text dark identity")
         let start = app.buttons["visit-start-action"]
         reveal(start, in: app)
-        XCTAssertTrue(start.isEnabled)
+        XCTAssertTrue(start.isEnabled && start.isHittable)
+        XCTAssertEqual(start.label, "Start Visit")
         capture(app, name: "Appointment largest text dark existing action")
+        start.tap()
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
     }
 
     @MainActor

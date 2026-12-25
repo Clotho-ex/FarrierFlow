@@ -89,7 +89,15 @@ struct SyncConflictModelTests {
                 .string(try #require(barnA.syncID).uuidString.lowercased()))
             return
         }
-        #expect(throws: (any Error).self) { try model.resolve([horseID: .useCloud], accountID: account) }
+        #expect(throws: DomainGraphViolation.horseOutsideAppointmentBarn) {
+            try model.resolve([horseID: .useCloud], accountID: account)
+        }
+        let issue = try #require(model.locationIssues.first)
+        #expect(model.locationIssues.count == 1)
+        #expect(issue.horse == horse.name)
+        #expect(issue.appointment.contains("Barn A"))
+        #expect(issue.choiceIDs == [horseID])
+        #expect(try SyncGraphCodec.capture(in: context) == before)
         #expect(try store.journal()?.deferredRemote == move)
         #expect(try store.journal()?.cursor == 1)
         try RecordDeletionRules.delete(appointment, in: context)
@@ -281,6 +289,11 @@ struct SyncConflictModelTests {
         }
         #expect(fixture.client.name == "Saved after review opened")
         #expect(try fixture.store.journal()?.conflicts.count == 1)
+        let previous = model.conflicts
+        let choices: [UUID: SyncConflictChoice] = [fixture.id: .useCloud]
+        #expect(model.unchangedChoices(choices, from: previous) == choices)
+        try model.load(accountID: fixture.account)
+        #expect(model.unchangedChoices(choices, from: previous).isEmpty)
     }
 
     @Test

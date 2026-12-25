@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AppointmentRow: View {
+    @Environment(\.appClock) private var appClock
+    @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     let startDate: Date
@@ -8,16 +10,19 @@ struct AppointmentRow: View {
     var isInCompletedList = false
 
     var body: some View {
+        let date = AppointmentDateDisplay(start: startDate, now: appClock.now(),
+            savedTimeZone: summary.timeZoneIdentifier, calendar: calendar, locale: locale)
         VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            if let barnDate = date.barnDate {
+                Text(verbatim: barnDate)
+                    .font(.subheadline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
             headerLayout {
-                Text(startDate, format: .dateTime.hour().minute())
+                Text(verbatim: date.time)
                     .font(.title2.weight(.semibold))
-                    .accessibilityLabel(Text(verbatim: startDate.formatted(Date.FormatStyle(
-                        date: .omitted,
-                        time: .shortened, locale: locale, timeZone: appointmentTimeZone
-                    ))))
-                if let identifier = summary.timeZoneIdentifier, let zone = TimeZone(identifier: identifier), zone != .current {
-                    Text(verbatim: zone.abbreviation(for: startDate) ?? identifier)
+                if let zone = date.zone {
+                    Text(verbatim: zone)
                         .font(.footnote).foregroundStyle(ColorTokens.textSecondary)
                 }
                 if summary.state != .scheduled && !hidesStatus {
@@ -54,11 +59,6 @@ struct AppointmentRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(hidesStatus ? Text(summary.state.title) : Text(""))
         .accessibilityIdentifier("appointment-row-\(summary.barnName)")
-        .environment(\.timeZone, appointmentTimeZone)
-    }
-
-    private var appointmentTimeZone: TimeZone {
-        summary.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
     }
 
     private var hidesStatus: Bool {
