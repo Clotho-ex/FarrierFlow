@@ -2,13 +2,18 @@ import SwiftData
 import SwiftUI
 
 struct BarnDetailView: View {
+    private enum EditTarget: Hashable, Identifiable {
+        case location, address
+        var id: Self { self }
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-     @Environment(\.modelContext) private var context
+    @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.backupSync) private var backupSync
     @State private var model = BarnDetailModel()
-    @State private var showsEditor = false
+    @State private var editTarget: EditTarget?
     @State private var showsHorseEditor = false
     @State private var showsExistingHorsePicker = false
     @State private var showsDeleteConfirmation = false
@@ -20,6 +25,10 @@ struct BarnDetailView: View {
         Group {
             if let barn = model.barn {
                 List {
+                    if barn.address == nil, subscription.allowsMutations {
+                        BarnAddressSuggestion(barn: barn) { editTarget = .address }
+                    }
+
                     if barn.address != nil || barn.contactNotes != nil {
                         Section {
                             if let address = barn.address {
@@ -70,7 +79,7 @@ struct BarnDetailView: View {
                 .toolbar {
                     if subscription.allowsMutations {
                         ToolbarItemGroup(placement: .topBarTrailing) {
-                            Button("Edit", systemImage: "pencil") { showsEditor = true }
+                            Button("Edit", systemImage: "pencil") { editTarget = .location }
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction()
                                 .accessibilityIdentifier("barn-edit-action")
@@ -81,8 +90,8 @@ struct BarnDetailView: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showsEditor, onDismiss: reload) {
-                    BarnEditorDestination(barnID: barn.id)
+                .sheet(item: $editTarget, onDismiss: reload) { target in
+                    BarnEditorDestination(barnID: barn.id, focusesAddress: target == .address)
                 }
                 .sheet(isPresented: $showsHorseEditor, onDismiss: reload) {
                     HorseEditorView(preselectedBarnID: barnID)
@@ -142,14 +151,67 @@ struct BarnDetailView: View {
     }
 }
 
+private struct BarnAddressSuggestion: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage private var dismissed: Bool
+    let addAddress: () -> Void
+
+    init(barn: BarnDetailSnapshot, addAddress: @escaping () -> Void) {
+        let key = barn.syncID?.uuidString ?? String(describing: barn.id)
+        _dismissed = AppStorage(wrappedValue: false, "serviceLocation.addressSuggestion.dismissed.\(key)")
+        self.addAddress = addAddress
+    }
+
+    var body: some View {
+        if !dismissed {
+            Section {
+                VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                    HStack(alignment: .top, spacing: SpacingTokens.compact) {
+                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                            Text("Add a street address")
+                                .font(Typography.recordTitle)
+                            Text("Open directions to this location from a scheduled stop.")
+                                .font(Typography.recordMetadata)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) {
+                                dismissed = true
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(ColorTokens.textSecondary)
+                                .frame(width: SpacingTokens.minimumTouchTarget, height: SpacingTokens.minimumTouchTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss address suggestion")
+                        .accessibilityIdentifier("barn-address-suggestion-dismiss")
+                    }
+                    Button(action: addAddress) {
+                        Text("Add Address").farrierFlowStandardPrimaryActionLabel()
+                    }
+                    .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                    .accessibilityIdentifier("barn-address-suggestion-add")
+                }
+            }
+            .listRowBackground(StatusTone.information.background)
+        }
+    }
+}
+
 private struct BarnEditorDestination: View {
     @Environment(\.modelContext) private var context
 
     let barnID: PersistentIdentifier
+    let focusesAddress: Bool
 
     var body: some View {
         if let record = try? context.existingModel(Barn.self, for: barnID) {
-            BarnEditorView(barn: record)
+            BarnEditorView(barn: record, focusesAddress: focusesAddress)
         } else {
             ContentUnavailableView(
                 "Service Location Unavailable",

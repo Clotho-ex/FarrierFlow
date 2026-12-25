@@ -93,6 +93,35 @@ struct InvoiceCreationView: View {
         .task(id: clientID, reload)
     }
 
+    private var selectAllVisitsRow: some View {
+        let allSelected = model.areAllVisitsSelected
+        let hasSelection = model.draft?.selectedVisitIDs.isEmpty == false
+        let symbol = allSelected ? "checkmark.circle.fill" : hasSelection ? "minus.circle.fill" : "circle"
+        let status: LocalizedStringKey = allSelected ? "Selected" : hasSelection ? "Some selected" : "Not selected"
+
+        return Toggle(isOn: Binding(
+            get: { model.areAllVisitsSelected },
+            set: { model.setAllVisitsSelected($0) }
+        )) {
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
+                Image(systemName: symbol)
+                    .font(Typography.recordTitle)
+                    .foregroundStyle(hasSelection ? ColorTokens.brandActionText : ColorTokens.textSecondary)
+                    .accessibilityHidden(true)
+                Text("Select All")
+                    .foregroundStyle(ColorTokens.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(status))
+        .accessibilityIdentifier("invoice-select-all-action")
+    }
+
     private var form: some View {
         Form {
             RecordSection(Text("Client")) {
@@ -114,17 +143,7 @@ struct InvoiceCreationView: View {
             .listRowBackground(ColorTokens.surface)
             Section {
                 if model.visitChoices.count > 1 {
-                    Toggle(isOn: Binding(
-                        get: { model.areAllVisitsSelected },
-                        set: { model.setAllVisitsSelected($0) }
-                    )) {
-                        Label("Select All", systemImage: model.areAllVisitsSelected
-                              ? "checkmark.circle.fill" : "circle")
-                    }
-                    .toggleStyle(.button)
-                    .buttonStyle(.bordered)
-                    .accessibilityValue(model.areAllVisitsSelected ? Text("Selected") : Text("Not selected"))
-                    .accessibilityIdentifier("invoice-select-all-action")
+                    selectAllVisitsRow
                 }
                 ForEach(Array(model.visitChoices.enumerated()), id: \.element.id) { index, choice in
                     InvoiceVisitSelectionRow(
@@ -142,7 +161,9 @@ struct InvoiceCreationView: View {
             } header: {
                 Text("Completed Visits").recordSectionHeading()
             } footer: {
-                Text("Selecting a visit includes all eligible recorded work for this client.")
+                if !model.visitChoices.isEmpty {
+                    Text("Each subtotal covers this client’s uninvoiced work on that visit.")
+                }
             }
             .listRowBackground(ColorTokens.surface)
             RecordSection(Text("Selection Summary")) {

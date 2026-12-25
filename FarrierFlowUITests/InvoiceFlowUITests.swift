@@ -243,13 +243,14 @@ final class InvoiceFlowUITests: XCTestCase {
         add(cleared)
 
         first.tap()
-        XCTAssertEqual(all.value as? String, "Not selected")
+        XCTAssertEqual(all.value as? String, "Some selected")
         XCTAssertEqual(first.value as? String, "Selected")
         XCTAssertEqual(second.value as? String, "Not selected")
         all.tap()
         XCTAssertEqual(second.value as? String, "Selected")
         second.tap()
         XCTAssertEqual(second.value as? String, "Not selected")
+        XCTAssertEqual(all.value as? String, "Some selected")
         all.tap()
         XCTAssertEqual(second.value as? String, "Selected")
         all.tap()
@@ -265,7 +266,15 @@ final class InvoiceFlowUITests: XCTestCase {
         let create = app.buttons["today-create-invoice-action"]
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         create.tap()
-        XCTAssertTrue(app.buttons["invoice-visit-choice-0"].waitForExistence(timeout: 5))
+        let visit = app.buttons["invoice-visit-choice-0"]
+        XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        XCTAssertTrue(visit.label.hasPrefix("Invoice Service Location, visit date "))
+        XCTAssertTrue(visit.label.contains("visit subtotal "))
+        XCTAssertTrue(visit.label.contains("50.00"))
+        let visitScreenshot = XCTAttachment(screenshot: app.screenshot())
+        visitScreenshot.name = "Create Invoice completed visit date and subtotal"
+        visitScreenshot.lifetime = .keepAlways
+        add(visitScreenshot)
 
         let invoiceDate = app.datePickers["invoice-date-picker"]
         let dueDate = app.datePickers["invoice-due-date-picker"]
@@ -346,6 +355,8 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(all.waitForExistence(timeout: 5))
         for _ in 0..<4 where !all.isHittable { app.swipeUp() }
         XCTAssertTrue(all.isHittable)
+        XCTAssertGreaterThanOrEqual(all.frame.height, 44)
+        XCTAssertEqual(all.value as? String, "Some selected")
         all.tap()
         XCTAssertEqual(all.value as? String, "Selected")
         XCTAssertTrue(app.buttons["invoice-generate-action"].isEnabled)
@@ -591,8 +602,21 @@ final class InvoiceFlowUITests: XCTestCase {
         XCTAssertTrue(firstVisit.waitForExistence(timeout: 5))
         for _ in 0..<4 where !firstVisit.isHittable { app.swipeUp() }
         XCTAssertTrue(firstVisit.isHittable)
-        XCTAssertTrue(firstVisit.label.hasPrefix("Invoice Service Location,"))
+        XCTAssertTrue(firstVisit.label.hasPrefix("Invoice Service Location, visit date "))
+        XCTAssertTrue(firstVisit.label.contains("visit subtotal "))
         XCTAssertTrue(accessibilityText(of: firstVisit).contains("50"))
+        let top = app.navigationBars["Create Invoice"].frame.maxY
+        let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : app.frame.maxY
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: app.frame.width * 0.025, dy: bottom - 30))
+        let end = origin.withOffset(CGVector(dx: app.frame.width * 0.025, dy: top + 100))
+        if firstVisit.frame.maxY > bottom {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        let visitScreenshot = XCTAttachment(screenshot: app.screenshot())
+        visitScreenshot.name = "Create Invoice completed visit date and subtotal at largest text"
+        visitScreenshot.lifetime = .keepAlways
+        add(visitScreenshot)
         if !accessibilityText(of: firstVisit).contains("Selected") {
             firstVisit.tap()
         }

@@ -211,7 +211,11 @@ struct VisitDetailView: View {
                             identifier: "visit-result-photographs-\(horse.horseName)",
                             hidesEmptyWhenReadOnly: true,
                             showsEmpty: detail.horses.count == 1
-                        )
+                        ) {
+                            addPhotosHorse = VisitPhotoHorseChoice(
+                                id: horse.id, name: horse.horseName, clientName: horse.clientName
+                            )
+                        }
                         if let notes = horse.workNotes {
                             RecordNoteView(
                                 title: horse.outcome == .notServiced ? "Reason" : "Work Notes",

@@ -112,9 +112,14 @@ final class UserControlledDeletionUITests: XCTestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
         let deletePhoto = app.buttons["photograph-delete-1"]
         XCTAssertEqual(deletePhoto.label, "Delete photo 1 of 1 for Milo")
-        deletePhoto.tap()
+        XCTAssertGreaterThanOrEqual(deletePhoto.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(deletePhoto.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(deletePhoto.frame.minY, photo.frame.maxY - 1)
+        capture(app, "Photo thumbnail and delete target light")
+        deletePhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
         let alert = app.alerts["Delete Photo?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Milo · 1 of 1"].exists)
         XCTAssertTrue(alert.staticTexts["You can’t recover this photo after deleting it."].exists)
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(cancel.isHittable)
@@ -140,6 +145,24 @@ final class UserControlledDeletionUITests: XCTestCase {
         openMiloPhotos(in: app, usingAddPhotos: true)
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         XCTAssertFalse(photo.exists)
+    }
+
+    @MainActor
+    func testPhotoDeleteTargetWorksAtItsEdgeInDarkMode() {
+        let app = launch(appearance: "dark")
+        defer { app.terminate() }
+        openMiloPhotos(in: app)
+        let deletePhoto = app.buttons["photograph-delete-1"]
+        XCTAssertTrue(deletePhoto.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(deletePhoto.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(deletePhoto.frame.height, 44)
+        capture(app, "Photo thumbnail and delete target dark")
+        deletePhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
+        let alert = app.alerts["Delete Photo?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Milo · 1 of 1"].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Photo 1 of 1"].isHittable)
     }
 
     @MainActor
@@ -244,10 +267,11 @@ final class UserControlledDeletionUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(appearance: String = "light") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "UserDeletion-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "payment-pending"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance
         app.launch()
         return app
     }

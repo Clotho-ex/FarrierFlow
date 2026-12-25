@@ -68,6 +68,75 @@ final class BusinessNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testMissingAddressSuggestionCanBeDismissedAndStaysDismissed() {
+        continueAfterFailure = false
+        let app = launch(scenario: "today-ready")
+        defer { app.terminate() }
+        openAddresslessLocation(in: app)
+
+        let add = app.buttons["barn-address-suggestion-add"]
+        let dismiss = app.buttons["barn-address-suggestion-dismiss"]
+        XCTAssertTrue(add.isHittable)
+        XCTAssertGreaterThanOrEqual(dismiss.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(dismiss.frame.height, 44)
+        capture(app, "Service location missing address suggestion")
+        dismiss.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 4))
+
+        app.terminate()
+        app.launch()
+        openAddresslessLocation(in: app)
+        XCTAssertFalse(add.exists)
+        XCTAssertTrue(app.buttons["barn-edit-action"].isHittable)
+    }
+
+    @MainActor
+    func testAddingSuggestedAddressShowsDirectionsAtLargestText() {
+        continueAfterFailure = false
+        let app = launch(largestText: true, scenario: "today-ready")
+        defer { app.terminate() }
+        openAddresslessLocation(in: app)
+
+        let add = app.buttons["barn-address-suggestion-add"]
+        reveal(add, in: app)
+        XCTAssertTrue(add.isHittable)
+        capture(app, "Service location missing address suggestion at largest text")
+        add.tap()
+
+        XCTAssertTrue(app.navigationBars["Edit Service Location"].waitForExistence(timeout: 5))
+        let address = app.descendants(matching: .any)["barn-address-field"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        address.typeText("125 Field Road")
+        XCTAssertEqual(address.value as? String, "125 Field Road")
+        let done = app.buttons["barn-keyboard-done"]
+        if done.exists {
+            done.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        app.navigationBars["Edit Service Location"].buttons["Save"].tap()
+
+        XCTAssertTrue(app.navigationBars["North Field"].waitForExistence(timeout: 5))
+        let directions = app.descendants(matching: .any)["service-location-directions"].firstMatch
+        XCTAssertTrue(directions.waitForExistence(timeout: 5))
+        XCTAssertTrue(directions.label.contains("125 Field Road"))
+        XCTAssertFalse(add.exists)
+    }
+
+    @MainActor
+    private func openAddresslessLocation(in app: XCUIApplication) {
+        app.openBusinessRoot()
+        let locations = app.buttons["Service Locations"]
+        reveal(locations, in: app)
+        locations.tap()
+        let barn = app.buttons["barn-row-North Field"]
+        XCTAssertTrue(barn.waitForExistence(timeout: 5))
+        reveal(barn, in: app)
+        barn.tap()
+        XCTAssertTrue(app.navigationBars["North Field"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func verifyDestinations(in app: XCUIApplication) {
         app.openBusinessRoot()
         capture(app, "Business grouped native list")
@@ -93,10 +162,14 @@ final class BusinessNavigationUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false, readOnly: Bool = false) -> XCUIApplication {
+    private func launch(
+        largestText: Bool = false,
+        readOnly: Bool = false,
+        scenario: String = "app-store-showcase"
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "BusinessNavigation-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "app-store-showcase"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = readOnly ? "read-only" : "full"
         if largestText {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"

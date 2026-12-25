@@ -12,14 +12,17 @@ struct BarnEditorView: View {
     @State private var dismissalBaseline: BarnDraft?
     @FocusState private var focusedField: Field?
     private let createdBarnID: Binding<PersistentIdentifier?>?
+    private let focusesAddress: Bool
 
     init(
         barn: Barn? = nil,
-        createdBarnID: Binding<PersistentIdentifier?>? = nil
+        createdBarnID: Binding<PersistentIdentifier?>? = nil,
+        focusesAddress: Bool = false
     ) {
         _model = State(initialValue: BarnEditorModel(barn: barn))
         _showsMoreDetails = State(initialValue: barn != nil)
         self.createdBarnID = createdBarnID
+        self.focusesAddress = focusesAddress
     }
 
     var body: some View {
@@ -74,6 +77,11 @@ struct BarnEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneAccessory(isFocused: focusedField != nil, identifier: "barn-keyboard-done") { focusedField = nil }
             .keepFocusedInputVisible(focusedField)
+            .task {
+                guard focusesAddress else { return }
+                await Task.yield()
+                focusedField = .address
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

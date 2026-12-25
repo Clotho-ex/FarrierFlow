@@ -106,6 +106,41 @@ final class NativeEditingRefinementUITests: XCTestCase {
     }
 
     @MainActor
+    func testCompletedVisitAddPhotosIsReachableInBothAppearances() {
+        for dark in [false, true] {
+            let app = launch(scenario: "today-complete", dark: dark)
+            defer { app.terminate() }
+            let appointment = app.navigationBars["Appointment"]
+            let stop = app.buttons["today-stop-row"].firstMatch
+            for _ in 0..<2 where !appointment.exists {
+                reveal(stop, in: app)
+                stop.press(forDuration: 0.1)
+                if appointment.waitForExistence(timeout: 4) { break }
+            }
+            XCTAssertTrue(appointment.exists, app.debugDescription)
+            let visit = app.buttons["visit-view-action"]
+            reveal(visit, in: app)
+            visit.press(forDuration: 0.1)
+            XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+
+            let addPhotos = app.buttons["visit-result-photographs-Milo"].firstMatch
+            reveal(addPhotos, in: app)
+            capture("Visit Add Photos \(dark ? "dark" : "light")", in: app)
+            XCTAssertEqual(addPhotos.label, "Add Photos")
+            XCTAssertGreaterThanOrEqual(addPhotos.frame.height, 44)
+            let control = app.staticTexts["visit-photographs-label-Milo"].firstMatch
+            XCTAssertTrue(control.exists)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+            XCTAssertLessThan(control.frame.height, 56)
+            addPhotos.tap()
+            XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["photograph-empty-add-action"].isHittable)
+            app.navigationBars["Photos"].buttons.firstMatch.tap()
+            XCTAssertTrue(addPhotos.waitForExistence(timeout: 3))
+        }
+    }
+
+    @MainActor
     private func verifyKeyboard(largestText: Bool) {
         let app = launch(scenario: "visit-workflow", dark: true, largestText: largestText)
         defer { app.terminate() }

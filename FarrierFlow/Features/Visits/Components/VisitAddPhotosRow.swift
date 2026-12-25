@@ -26,11 +26,10 @@ struct VisitAddPhotosRow: View {
                 .accessibilityIdentifier("visit-add-photos-horse-\(horse.name)")
             }
         } label: {
-            Text("Add Photos")
-                .foregroundStyle(ColorTokens.brandActionText)
-                .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
-                .contentShape(.rect)
+            Label("Add Photos", systemImage: "plus")
+                .farrierFlowStandardPrimaryActionLabel()
         }
+        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
         .accessibilityHint("Choose the horse for these photos.")
         .accessibilityIdentifier("visit-add-photos")
     }

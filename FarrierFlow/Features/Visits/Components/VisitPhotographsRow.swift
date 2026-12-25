@@ -12,6 +12,7 @@ struct VisitPhotographsRow: View {
     let identifier: String
     let hidesEmptyWhenReadOnly: Bool
     let showsEmpty: Bool
+    let onAdd: () -> Void
 
     init(
         visitHorseID: PersistentIdentifier,
@@ -19,34 +20,39 @@ struct VisitPhotographsRow: View {
         library: PhotographLibrary,
         identifier: String,
         hidesEmptyWhenReadOnly: Bool = false,
-        showsEmpty: Bool = true
+        showsEmpty: Bool = true,
+        onAdd: @escaping () -> Void
     ) {
         self.horseName = horseName
         self.library = library
         self.identifier = identifier
         self.hidesEmptyWhenReadOnly = hidesEmptyWhenReadOnly
         self.showsEmpty = showsEmpty
+        self.onAdd = onAdd
         _model = State(initialValue: PhotographPreviewModel(visitHorseID: visitHorseID, library: library))
     }
 
     var body: some View {
         Group {
             if showsAddAction {
-                RecordNavigationLink { destination } label: {
-                    Text("Add Photos")
-                        .foregroundStyle(ColorTokens.brandActionText)
-                        .frame(maxWidth: .infinity, minHeight: SpacingTokens.minimumTouchTarget)
-                        .contentShape(.rect)
-                        .accessibilityIdentifier("visit-photographs-label-\(horseName)")
+                VStack {
+                    Button(action: onAdd) {
+                        Label("Add Photos", systemImage: "plus")
+                            .farrierFlowStandardPrimaryActionLabel()
+                            .accessibilityIdentifier("visit-photographs-label-\(horseName)")
+                    }
+                    .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                    .accessibilityHint("View or add photos for this horse")
+                    .accessibilityIdentifier(identifier)
                 }
             } else if model.state != .loaded([]) || (showsEmpty && !hidesEmptyWhenReadOnly) {
                 NavigationLink { destination } label: { photoLabel }
                     .navigationLinkIndicatorVisibility(.visible)
                     .accessibilityLabel(photosAccessibilityLabel)
+                    .accessibilityHint(Text("View or add photos for this horse"), isEnabled: subscription.allowsMutations)
+                    .accessibilityIdentifier(identifier)
             }
         }
-        .accessibilityHint(Text("View or add photos for this horse"), isEnabled: subscription.allowsMutations)
-        .accessibilityIdentifier(identifier)
         .task { model.load() }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in model.load() }
         .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in model.load() }

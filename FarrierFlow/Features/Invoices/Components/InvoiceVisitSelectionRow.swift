@@ -10,23 +10,19 @@ struct InvoiceVisitSelectionRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(alignment: .top, spacing: SpacingTokens.rowContent) {
+            HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.compact) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? ColorTokens.brandPrimary : ColorTokens.textSecondary)
-                    .imageScale(.large)
+                    .font(Typography.recordTitle)
+                    .foregroundStyle(isSelected ? ColorTokens.brandActionText : ColorTokens.textSecondary)
                     .accessibilityHidden(true)
                 if dynamicTypeSize.isAccessibilitySize {
                     stackedDetails
                 } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
-                            location.fixedSize(horizontal: true, vertical: false)
+                            visitDetails.fixedSize(horizontal: true, vertical: false)
                             Spacer(minLength: 0)
-                            VStack(alignment: .trailing, spacing: SpacingTokens.tight) {
-                                dateText
-                                subtotalText
-                            }
-                            .fixedSize()
+                            subtotalDetails(alignment: .trailing).fixedSize()
                         }
                         stackedDetails
                     }
@@ -42,35 +38,40 @@ struct InvoiceVisitSelectionRow: View {
     }
 
     private var stackedDetails: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
-            location
-            dateText
-            subtotalText
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            visitDetails
+            subtotalDetails(alignment: .leading)
         }
     }
 
-    private var location: some View {
-        Text(choice.serviceLocationName)
-            .font(Typography.recordTitle)
-            .fixedSize(horizontal: false, vertical: true)
+    private var visitDetails: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+            Text(choice.serviceLocationName)
+                .font(Typography.recordTitle)
+            Text("Visit date: \(date)")
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var dateText: some View {
-        Text(verbatim: recordDates.date(choice.visitDate))
-            .font(Typography.recordMetadata)
-            .foregroundStyle(ColorTokens.textSecondary)
+    private func subtotalDetails(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: SpacingTokens.rowContent) {
+            Text("Visit subtotal")
+                .font(Typography.recordMetadata)
+                .foregroundStyle(ColorTokens.textSecondary)
+            Text(verbatim: subtotal)
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(ColorTokens.textPrimary)
+        }
     }
 
-    private var subtotalText: some View {
-        Text(subtotal)
-            .font(Typography.recordMetadata)
-            .foregroundStyle(ColorTokens.textSecondary)
-    }
+    private var date: String { recordDates.dateTime(choice.visitDate) }
 
     private var accessibilityLabel: String {
-        let date = recordDates.date(choice.visitDate)
-        return String(
-            localized: "\(choice.serviceLocationName), visit on \(date), \(subtotal)",
+        String(
+            localized: "\(choice.serviceLocationName), visit date \(date), visit subtotal \(subtotal)",
             locale: locale
         )
     }

@@ -89,6 +89,9 @@
     "%@, then %@/%@. Cancel anytime." : {
       "comment" : "Trial renewal disclosure. The arguments are the localized trial callout, localized price, and billing period supplied by the App Store."
     },
+    "%@, visit date %@, visit subtotal %@" : {
+      "comment": "Accessibility label for an invoice visit selection. Arguments are the service location, visit date, and subtotal."
+    },
     "%@, visit on %@, %@" : {
       "comment" : "Accessibility label for an invoice visit selection. The arguments are the service location, visit date, and subtotal."
     },
@@ -549,8 +552,14 @@
     "Add a recorded Service for every serviced horse." : {
       "comment" : "Inline Visit guidance when a serviced horse has no recorded WorkItem."
     },
+    "Add a street address" : {
+      "comment": "Title of the optional address suggestion on a service location without an address."
+    },
     "Add address" : {
 
+    },
+    "Add Address" : {
+      "comment": "Opens the service location editor at its address field."
     },
     "Add business name" : {
 
@@ -3625,6 +3634,9 @@
     "Discard Unsaved Changes?" : {
       "comment" : "Confirmation title before abandoning unsaved Visit editor changes."
     },
+    "Dismiss address suggestion" : {
+      "comment": "Accessibility name for closing the optional service location address suggestion."
+    },
     "Dismiss next appointment reminder" : {
       "comment" : "Accessibility label for the close button on the Today follow-up notification."
     },
@@ -3665,6 +3677,9 @@
     },
     "Duration unavailable" : {
       "comment" : "Safe fallback when an expected appointment duration cannot be formatted."
+    },
+    "Each subtotal covers this client’s uninvoiced work on that visit." : {
+      "comment": "Completed Visits selection guidance in Create Invoice."
     },
     "Earlier Visits" : {
       "comment" : "Shows the next page of older visits in a shared horse’s history."
@@ -5271,6 +5286,9 @@
     "Open Clients" : {
       "comment" : "Opens the Clients tab."
     },
+    "Open directions to this location from a scheduled stop." : {
+      "comment": "Reason for adding a street address to a service location."
+    },
     "Open Horses" : {
       "comment" : "Opens the Horses tab, where the Horse Owner can sign in."
     },
@@ -6829,6 +6847,9 @@
         }
       }
     },
+    "Some selected" : {
+      "comment": "Accessibility state when some, but not all, visits are selected for an invoice."
+    },
     "Some services may not be current. Try loading again." : {
       "comment" : "Stale-content warning after a Service catalog refresh failure."
     },
@@ -7721,6 +7742,9 @@
     "Visit date" : {
 
     },
+    "Visit date: %@" : {
+      "comment": "Labels the date when the completed visit took place in invoice creation."
+    },
     "Visit in progress, %@" : {
       "localizations" : {
         "en" : {
@@ -7733,6 +7757,9 @@
     },
     "Visit outcome unavailable" : {
       "comment" : "Next-Appointment reason when a source Horse has no valid Visit outcome."
+    },
+    "Visit subtotal" : {
+      "comment": "Labels the subtotal of this client’s uninvoiced work from one completed visit."
     },
     "Visit Summary" : {
       "comment" : "Client-facing visit summary preparation, PDF preview or sharing.",

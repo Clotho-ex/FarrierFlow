@@ -385,7 +385,12 @@ struct VisitEditorView: View {
             library: photographLibrary,
             identifier: "visit-photographs-\(horse.horseName)",
             showsEmpty: showsEmptyPhotos
-        )
+        ) {
+            dismissWorkNotes()
+            addPhotosHorse = VisitPhotoHorseChoice(
+                id: horse.id, name: horse.horseName, clientName: model.horseContext[horse.id]?.clientName
+            )
+        }
         VisitHorseNotesRow(
             isExpanded: Binding(
                 get: { expandedWorkNotesID == horse.id },

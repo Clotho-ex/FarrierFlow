@@ -46,6 +46,7 @@ struct ClientDetailSnapshot: Equatable, Identifiable {
 
 struct BarnDetailSnapshot: Equatable, Identifiable {
     let id: PersistentIdentifier
+    let syncID: UUID?
     let name: String
     let address: String?
     let contactNotes: String?
@@ -53,8 +54,9 @@ struct BarnDetailSnapshot: Equatable, Identifiable {
 
     init(barn: Barn) {
         id = barn.persistentModelID
+        syncID = barn.syncID
         name = barn.name
-        address = barn.address
+        address = barn.address.flatMap(TextNormalization.optional)
         contactNotes = barn.contactNotes
         horses = barn.horses.map(HorseDetailSnapshot.init)
     }

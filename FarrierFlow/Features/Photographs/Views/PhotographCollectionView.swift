@@ -10,6 +10,7 @@ struct PhotographCollectionView: View {
     @State private var model: PhotographCollectionModel
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsPhotoPicker = false
+    @State private var showsPhotoSources = false
     @State private var showsCamera = false
     @State private var selectedPhotograph: PhotographItem?
     @State private var pendingDeletion: PhotographItem?
@@ -181,11 +182,15 @@ struct PhotographCollectionView: View {
         return List {
             RecordEmptyStateRow("No Photos", description: description) {
                 if cameraAvailable {
-                    addPhotoMenu(identifier: "photograph-empty-add-action") {
+                    Button { showsPhotoSources = true } label: {
                         Label("Add Photo", systemImage: "plus")
                             .farrierFlowStandardPrimaryActionLabel()
                     }
                     .farrierFlowStandardPrimaryAction()
+                    .accessibilityIdentifier("photograph-empty-add-action")
+                    .confirmationDialog("Add Photo", isPresented: $showsPhotoSources) {
+                        addPhotoOptions
+                    }
                 } else if canAdd {
                     Button { showsPhotoPicker = true } label: {
                         Label("Photo Library", systemImage: "photo.on.rectangle")
@@ -239,28 +244,29 @@ struct PhotographCollectionView: View {
     }
 
     private var addMenu: some View {
-        addPhotoMenu(identifier: "photograph-add-menu") {
+        Menu {
+            addPhotoOptions
+        } label: {
             Label("Add Photo", systemImage: "plus")
         }
+        .disabled(!model.canAdd)
+        .accessibilityIdentifier("photograph-add-menu")
+        .accessibilityValue(addMenuAccessibilityValue)
     }
 
-    private func addPhotoMenu<MenuLabel: View>(identifier: String, @ViewBuilder label: () -> MenuLabel) -> some View {
-        Menu {
-            Button {
-                requestCamera()
-            } label: {
-                Label("Camera", systemImage: "camera")
-            }
+    @ViewBuilder
+    private var addPhotoOptions: some View {
+        Button {
+            requestCamera()
+        } label: {
+            Label("Camera", systemImage: "camera")
+        }
 
-            Button {
-                showsPhotoPicker = true
-            } label: {
-                Label("Photo Library", systemImage: "photo.on.rectangle")
-            }
-        } label: { label() }
-        .disabled(!model.canAdd)
-        .accessibilityIdentifier(identifier)
-        .accessibilityValue(addMenuAccessibilityValue)
+        Button {
+            showsPhotoPicker = true
+        } label: {
+            Label("Photo Library", systemImage: "photo.on.rectangle")
+        }
     }
 
     private var addMenuAccessibilityValue: String {
@@ -375,12 +381,17 @@ private struct PhotographGridItemView: View {
                     .foregroundStyle(ColorTokens.textSecondary)
                 Spacer()
                 if let onDelete {
-                    Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                        .foregroundStyle(ColorTokens.destructive)
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityLabel("Delete photo \(position) of \(total) for \(horseName)")
-                        .accessibilityIdentifier("photograph-delete-\(position)")
+                    Button(role: .destructive, action: onDelete) {
+                        Image(systemName: "trash")
+                            .foregroundStyle(ColorTokens.destructive)
+                            .frame(minWidth: SpacingTokens.minimumTouchTarget,
+                                   minHeight: SpacingTokens.minimumTouchTarget)
+                            .background(ColorTokens.destructiveTint, in: .circle)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Delete photo \(position) of \(total) for \(horseName)")
+                    .accessibilityIdentifier("photograph-delete-\(position)")
                 }
             }
         }
