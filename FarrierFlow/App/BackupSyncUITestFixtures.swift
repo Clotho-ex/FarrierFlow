@@ -21,12 +21,23 @@ enum BackupSyncUITestFixtures {
             return model
         }
         guard scenario == "app-store-showcase", let state,
-              ["connected", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
+              ["connected", "foreground-resume", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
                "appointment-conflict"].contains(state) else { return nil }
         let account = UUID(), workspace = UUID()
         let store = SyncJournalStore(container: container)
         let device = UUID()
         try store.bind(accountID: account, workspaceID: workspace, deviceID: device)
+        if state == "foreground-resume" {
+            let baseline = try seedSyncedBaseline(store: store, workspace: workspace)
+            let records = baseline.mutations.compactMap(\.record)
+            let runtime = BackupSyncRuntime(container: container,
+                transport: RecoveryUITestTransport(workspace: workspace, records: records),
+                photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
+                    fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Foreground-\(account)"))), deviceID: device)
+            let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account, restoreDelay: .seconds(3)),
+                preferences: preferences, connected: { try runtime.connect(accountID: $0) }, stopped: { runtime.stop() })
+            return BackupSyncModel(session: session, runtime: runtime, preferences: preferences)
+        }
         if state == "conflicts" || state == "appointment-conflict" {
             if state == "appointment-conflict" {
                 try seedAppointmentConflict(in: container.mainContext, store: store, workspace: workspace)
@@ -180,7 +191,11 @@ private actor OfflineUITestTransport: SyncTransport {
 
 nonisolated private struct DeletionUITestAuthentication: CloudAccountAuthentication {
     let account: UUID
-    func currentAccountID() async throws -> UUID { account }
+    var restoreDelay: Duration? = nil
+    func currentAccountID() async throws -> UUID {
+        if let restoreDelay { try await Task.sleep(for: restoreDelay) }
+        return account
+    }
     func signIn(identityToken: Data, challenge: AppleSignInChallenge) async throws -> UUID {
         throw CloudDeletionError.unavailable
     }

@@ -51,6 +51,23 @@ final class BadgeAlignmentUITests: XCTestCase {
     }
 
     @MainActor
+    func testCompletedAppointmentHeaderFitsStatusAtAccessibilityXXXL() {
+        let app = launch(accessibilitySize: true, colorScheme: "dark")
+        defer { app.terminate() }
+        openTab("Schedule", in: app)
+        let row = app.buttons["appointment-row-Invoice Service Location"].firstMatch
+        for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
+        let summary = app.descendants(matching: .any)["appointment-summary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.contains("Invoice Service Location"))
+        XCTAssertEqual(summary.value as? String, "Completed")
+        XCTAssertLessThan(summary.frame.height, app.frame.height)
+        capture(app, named: "Completed Appointment stacked status at largest text")
+    }
+
+    @MainActor
     func testRecordRowTrailingEdgeStillNavigates() {
         let app = launch(accessibilitySize: false)
         defer { app.terminate() }

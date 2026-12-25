@@ -153,6 +153,7 @@ struct PhotographCollectionView: View {
                     PhotographGrid(
                         items: model.items,
                         library: library,
+                        horseName: model.horseName,
                         onOpen: { selectedPhotograph = $0 },
                         onDelete: subscription.allowsMutations ? { pendingDeletion = $0 } : nil
                     )
@@ -324,6 +325,7 @@ struct PhotographCollectionView: View {
 struct PhotographGrid: View {
     let items: [PhotographItem]
     let library: PhotographLibrary
+    let horseName: String
     let onOpen: (PhotographItem) -> Void
     var onDelete: ((PhotographItem) -> Void)? = nil
 
@@ -333,6 +335,7 @@ struct PhotographGrid: View {
                 PhotographGridItemView(
                     item: item,
                     url: library.canonicalURL(for: item.id),
+                    horseName: horseName,
                     position: index + 1,
                     total: items.count,
                     onOpen: { onOpen(item) },
@@ -347,6 +350,7 @@ struct PhotographGrid: View {
 private struct PhotographGridItemView: View {
     let item: PhotographItem
     let url: URL
+    let horseName: String
     let position: Int
     let total: Int
     let onOpen: () -> Void
@@ -374,6 +378,8 @@ private struct PhotographGridItemView: View {
                         .foregroundStyle(ColorTokens.destructive)
                         .labelStyle(.iconOnly)
                         .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Delete photo \(position) of \(total) for \(horseName)")
+                        .accessibilityIdentifier("photograph-delete-\(position)")
                 }
             }
         }

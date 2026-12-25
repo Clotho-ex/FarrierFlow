@@ -253,6 +253,46 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
+    func testUnreadablePhotoCanBeRemovedButCannotBeAddedToThePDF() {
+        let app = launch()
+        defer { app.terminate() }
+        openSummary(in: app)
+        chooseRecipient("Alex Carter", in: app)
+        let stack = app.buttons["visit-summary-photo-stack-Milo"]
+        reveal(stack, in: app)
+        stack.tap()
+        openPhoto(1, in: app)
+        let include = app.switches["visit-summary-gallery-include"]
+        XCTAssertTrue(app.images["visit-photo-zoom-image"].waitForExistence(timeout: 5))
+        setToggle(include, in: app, scrollIntoView: false)
+        closePhotoGallery(in: app)
+        saveChoices(in: app)
+
+        app.terminate()
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_UNREADABLE_SUMMARY_PHOTOS"] = "1"
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        app.selectFarrierFlowTab("Schedule")
+        openSummary(in: app)
+        reveal(stack, in: app)
+        stack.tap()
+        openPhoto(1, in: app)
+        XCTAssertTrue(app.staticTexts["This photo couldn’t be opened."].waitForExistence(timeout: 5))
+        XCTAssertEqual(include.value as? String, "1")
+        XCTAssertTrue(include.isEnabled)
+        setToggle(include, in: app, scrollIntoView: false, included: false)
+        XCTAssertFalse(include.isEnabled)
+        capture("Unreadable photo remains excluded")
+        app.buttons["Done"].tap()
+        openPhoto(2, in: app)
+        XCTAssertTrue(app.staticTexts["This photo couldn’t be opened."].waitForExistence(timeout: 5))
+        XCTAssertEqual(include.value as? String, "0")
+        XCTAssertFalse(include.isEnabled)
+        closePhotoGallery(in: app)
+        preview(in: app)
+    }
+
+    @MainActor
     func testSavedNotesRemainReadOnlyAndKeepApprovalThroughPreview() {
         let app = launch()
         defer { app.terminate() }
@@ -443,6 +483,35 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
+    func testPreviewDisclosureShowsScrollableSharingDetailsAtLargestText() {
+        let app = launch(largestText: true, singleClient: true)
+        defer { app.terminate() }
+        openSummary(in: app)
+        preview(in: app)
+        let details = app.buttons["summary-sharing-details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertTrue(details.isHittable)
+        XCTAssertEqual(details.label, "Publishing unavailable")
+        let pdf = app.descendants(matching: .any)["visit-summary-pdf"].firstMatch
+        XCTAssertGreaterThan(pdf.frame.height, app.frame.height / 2)
+        capture("Largest-text PDF shows publishing status with disclosure")
+
+        details.tap()
+        XCTAssertTrue(app.navigationBars["Review Sharing"].waitForExistence(timeout: 5))
+        let notice = app.descendants(matching: .any)["summary-sharing-status"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.label.contains("Publishing unavailable"))
+        capture("Largest-text sharing notice spans its full width")
+        if app.buttons["Close"].exists {
+            app.buttons["Close"].tap()
+        } else {
+            back(in: app, title: "Review Sharing").tap()
+        }
+        XCTAssertTrue(app.navigationBars["Preview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["visit-summary-share"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+    }
+
+    @MainActor
     func testManualHorseSelectionAtLargestTextInDarkMode() {
         let app = launch(largestText: true)
         defer { app.terminate() }
@@ -475,7 +544,24 @@ final class VisitSummaryUITests: XCTestCase {
         XCTAssertTrue(app.buttons["visit-summary-save"].isEnabled)
         capture("Largest text approved notes and photo selection")
         preview(in: app)
+        let sharingDetails = app.buttons["summary-sharing-details"]
+        XCTAssertTrue(sharingDetails.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["summary-sharing-status"].firstMatch.exists)
+        let pdf = app.descendants(matching: .any)["visit-summary-pdf"].firstMatch
+        XCTAssertGreaterThan(pdf.frame.height, app.frame.height / 2)
         capture("Dark largest text client summary PDF preview")
+        sharingDetails.tap()
+        XCTAssertTrue(app.navigationBars["Review Sharing"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["summary-sharing-status"].firstMatch.waitForExistence(timeout: 5))
+        capture("Largest text sharing explanation in the scrollable review")
+        if app.buttons["Close"].exists {
+            app.buttons["Close"].tap()
+        } else {
+            app.navigationBars["Review Sharing"].buttons.firstMatch.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Preview"].waitForExistence(timeout: 5))
+        let shareReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: app.buttons["visit-summary-share"])
+        XCTAssertEqual(XCTWaiter.wait(for: [shareReady], timeout: 10), .completed)
         app.buttons["visit-summary-share"].tap()
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5))
@@ -559,16 +645,20 @@ final class VisitSummaryUITests: XCTestCase {
     }
 
     @MainActor
-    private func setToggle(_ toggle: XCUIElement, in app: XCUIApplication, scrollIntoView: Bool = true) {
+    private func setToggle(
+        _ toggle: XCUIElement, in app: XCUIApplication, scrollIntoView: Bool = true, included: Bool = true
+    ) {
         if scrollIntoView {
             reveal(toggle, in: app)
         } else {
             XCTAssertTrue(toggle.isHittable, app.debugDescription)
         }
-        if toggle.value as? String != "1" {
+        let value = included ? "1" : "0"
+        if toggle.value as? String != value {
+            XCTAssertTrue(toggle.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
         }
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
     }
 

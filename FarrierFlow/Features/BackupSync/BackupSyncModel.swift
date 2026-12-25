@@ -13,6 +13,7 @@ final class BackupSyncModel {
     private(set) var deletion: CloudDeletionController?
     let deletionAvailable: Bool
     private(set) var businessActive = true
+    private(set) var isForegroundSyncAllowed = true
     private(set) var authenticationObservationID = UUID()
     @ObservationIgnored var deletionPeerCleanup: (@MainActor (UUID) async -> Bool)?
     @ObservationIgnored var recoverPeerDeletion: (@MainActor () async -> Void)?
@@ -23,6 +24,7 @@ final class BackupSyncModel {
     @ObservationIgnored private var challenge: AppleSignInChallenge?
     @ObservationIgnored private var deletionPrompt = false
     @ObservationIgnored private var deletionPreparationID: UUID?
+    @ObservationIgnored private var foregroundGeneration = UUID()
     private(set) var isRequestingApple = false
     private(set) var hasCheckedStoredSession = false
     var alert: FeatureAlert?
@@ -195,14 +197,29 @@ final class BackupSyncModel {
         if !active { session?.suspendActivation(); runtime?.stop() }
     }
 
-    func restore() async {
-        guard businessActive else { return }
+    func suspendForBackground() {
+        isForegroundSyncAllowed = false
+        foregroundGeneration = UUID()
+        runtime?.suspendForBackground()
+        session?.suspendRestoration()
+    }
+
+    func resumeFromBackground() async {
+        let generation = foregroundGeneration
+        await restore(keepingConnection: !isForegroundSyncAllowed)
+        guard businessActive, !Task.isCancelled, foregroundGeneration == generation else { return }
+        isForegroundSyncAllowed = true
+        if deletion?.isFenced != true { runtime?.resumeFromBackground() }
+    }
+
+    func restore(keepingConnection: Bool = false) async {
+        guard businessActive, !Task.isCancelled else { return }
         defer { hasCheckedStoredSession = true }
         guard !isRequestingApple else { return }
         await recoverPeerDeletion?()
         await deletion?.resume()
         await completeDeletionSessionCleanup()
-        guard businessActive, deletion?.isFenced != true else { return }
+        guard businessActive, !Task.isCancelled, deletion?.isFenced != true else { return }
         if let preferences, CloudAccountSession.prefersLocalOnly(in: preferences) { return }
         if let journalStore {
             do {
@@ -218,7 +235,7 @@ final class BackupSyncModel {
             }
         }
         guard ensureComponents() else { return }
-        await session?.restore()
+        await session?.restore(keepingConnection: keepingConnection)
     }
 
     func prepareAppleSignIn() -> AppleSignInChallenge? {
@@ -283,6 +300,7 @@ final class BackupSyncModel {
 
     #if DEBUG
     @ObservationIgnored var sharingFixture: FarrierSharingAccess?
+    @ObservationIgnored var sharingFixtureAllowsWrites = true
     #endif
     var sharingScope: SharingScope {
         SharingScope(state: accountState, accountID: session?.accountID, workspaceID: runtime?.workspaceID,
@@ -300,16 +318,19 @@ final class BackupSyncModel {
 
     var canCreateSharedRecords: Bool {
         #if DEBUG
-        if sharingFixture != nil { return true }
+        if sharingFixture != nil { return sharingFixtureAllowsWrites }
         #endif
-        return accountState == .connected && !sharingScope.isFenced && protectionStatus?.isActiveDataProtected == true
+        return isForegroundSyncAllowed && accountState == .connected && !sharingScope.isFenced && protectionStatus?.isActiveDataProtected == true
     }
 
     func sharingAccess(requireProtected: Bool = true) throws -> FarrierSharingAccess {
         #if DEBUG
-        if let sharingFixture { return sharingFixture }
+        if let sharingFixture {
+            guard !requireProtected || sharingFixtureAllowsWrites else { throw ClientSharingError.syncRequired }
+            return sharingFixture
+        }
         #endif
-        guard businessActive, accountState == .connected, deletion?.isFenced != true, let runtime, let client,
+        guard businessActive, isForegroundSyncAllowed, accountState == .connected, deletion?.isFenced != true, let runtime, let client,
               session?.accountID == runtime.accountID else { throw ClientSharingError.syncRequired }
         let journal = try runtime.sharingJournal(requireProtected: requireProtected)
         let configuration = try SupabaseConfiguration(infoDictionary: Bundle.main.infoDictionary ?? [:])
@@ -357,7 +378,7 @@ final class BackupSyncModel {
     }
 
     func connectionBecameAvailable() async {
-        guard !isRequestingApple else { return }
+        guard isForegroundSyncAllowed, !isRequestingApple else { return }
         if deletion?.isFenced == true { await refreshCloudDeletion(); return }
         if accountState == .connected { runtime?.requestSync() }
         else if accountState == .waitingForConnection { await restore() }
@@ -404,7 +425,7 @@ final class BackupSyncModel {
     }
 
     func observeWorkspace() async {
-        guard deletion?.isFenced != true, let client, let runtime, accountState == .connected,
+        guard isForegroundSyncAllowed, deletion?.isFenced != true, let client, let runtime, accountState == .connected,
               let account = session?.accountID, let workspace = runtime.workspaceID else { return }
         let channel = client.channel("ff-workspace:" + workspace.uuidString.lowercased()) { $0.isPrivate = true }
         let events = channel.broadcastStream(event: "changed")
@@ -420,10 +441,11 @@ final class BackupSyncModel {
         }
         do {
             try await channel.subscribeWithError()
-            for await _ in events {
+            for await event in events {
                 try Task.checkCancellation()
-                guard session?.accountID == account, runtime.workspaceID == workspace else { break }
-                runtime.scheduleSync()
+                guard isForegroundSyncAllowed, session?.accountID == account, runtime.workspaceID == workspace else { break }
+                let revision = event["payload"]?.objectValue?["revision"]?.intValue.map(Int64.init)
+                runtime.scheduleSync(afterRevision: revision)
             }
         } catch {
             // Realtime is a hint, not durability. Foreground/reconnect/retry

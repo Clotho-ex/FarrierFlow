@@ -114,6 +114,7 @@ struct SyncPhotographTransferTests {
         try fixture.store.acknowledge(operationID: deletion.operationID, revision: 2)
         _ = try await fixture.transfer.sync(accountID: fixture.account, checking: {})
         #expect(await fixture.transport.object(fixture.payload.id) == nil)
+        #expect(await fixture.transport.manifestCount == 0)
         #expect(try fixture.store.journal()?.pendingPhotoDeletionIDs.isEmpty == true)
     }
 

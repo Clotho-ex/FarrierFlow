@@ -205,11 +205,12 @@ enum UITestFixtures {
             try seedOwnerIdentity(in: container)
         case .todayReady, .todayFuture, .todayComplete:
             try seedTodayEmptyState(scenario, in: container, now: now, calendar: calendar)
-        case .invoiceReady:
+        case .invoiceReady, .invoiceMatchingNames, .invoiceMatchingAtDifferentLocations:
             try seedInvoiceReady(
                 in: container,
                 currencyCode: currencyCode,
-                photographRootURL: photographRootURL
+                photographRootURL: photographRootURL,
+                scenario: scenario
             )
         case .paymentPending:
             try seedPaymentPending(
@@ -380,7 +381,8 @@ enum UITestFixtures {
     private static func seedInvoiceReady(
         in container: ModelContainer,
         currencyCode: String,
-        photographRootURL: URL
+        photographRootURL: URL,
+        scenario: UITestScenario = .invoiceReady
     ) throws {
         let context = container.mainContext
         let existingClients = try context.fetch(FetchDescriptor<Client>())
@@ -400,11 +402,15 @@ enum UITestFixtures {
             phone: "555-0100",
             email: "client@example.com"
         )
-        let mixedClient = Client(name: "Mixed Client")
+        let differentLocations = scenario == .invoiceMatchingAtDifferentLocations
+        let mixedClient = scenario != .invoiceReady
+            ? Client(name: invoiceClientName, phone: "555-0100", email: "client@example.com")
+            : Client(name: "Mixed Client")
         let barn = Barn(
             name: "Invoice Service Location",
             address: "100 Main Street"
         )
+        let secondBarn = differentLocations ? Barn(name: "South Field") : barn
         let service = Service(
             name: "Trim",
             defaultAmountMinorUnits: 5_000,
@@ -417,19 +423,21 @@ enum UITestFixtures {
             defaultService: service
         )
         let mixedHorse = Horse(
-            name: "Scout",
+            name: differentLocations ? "Milo" : "Scout",
             client: mixedClient,
-            currentBarn: barn,
+            currentBarn: secondBarn,
             defaultService: service
         )
 
         [invoiceClient, mixedClient].forEach(context.insert)
         context.insert(barn)
+        if secondBarn !== barn { context.insert(secondBarn) }
         context.insert(service)
         [invoiceHorse, mixedHorse].forEach(context.insert)
         invoiceClient.horses.append(invoiceHorse)
         mixedClient.horses.append(mixedHorse)
-        barn.horses.append(contentsOf: [invoiceHorse, mixedHorse])
+        barn.horses.append(invoiceHorse)
+        secondBarn.horses.append(mixedHorse)
         service.horsesUsingAsDefault.append(contentsOf: [invoiceHorse, mixedHorse])
 
         let calendar = Calendar(identifier: .gregorian)
@@ -445,9 +453,12 @@ enum UITestFixtures {
         let mixedAppointment = makeAppointment(
             startDate: secondStart,
             barn: barn,
-            horses: [invoiceHorse, mixedHorse],
+            horses: differentLocations ? [invoiceHorse] : [invoiceHorse, mixedHorse],
             in: context
         )
+        let separateAppointment = differentLocations ? makeAppointment(
+            startDate: secondStart.addingTimeInterval(3_600), barn: secondBarn, horses: [mixedHorse], in: context
+        ) : nil
         try DomainGraphValidator.save(context)
 
         _ = try completeVisit(
@@ -460,6 +471,10 @@ enum UITestFixtures {
             startedAt: secondStart,
             in: container
         )
+        if let separateAppointment {
+            _ = try completeVisit(for: separateAppointment.persistentModelID,
+                                  startedAt: separateAppointment.startDate, in: container)
+        }
         try seedPhotograph(
             visitID: latestVisitID,
             horseName: invoiceHorse.name,

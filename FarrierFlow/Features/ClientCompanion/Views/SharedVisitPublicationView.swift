@@ -197,12 +197,13 @@ struct SharingAvailabilityNotice: View {
     let availability: SharedVisitPublicationModel.Availability
 
     var body: some View {
-        let (title, message, tone) = content
+        let (title, message, tone) = Self.content(for: availability)
         StatusNotice(title: Text(title), message: Text(message), tone: tone)
             .accessibilityIdentifier("summary-sharing-status")
     }
 
-    private var content: (LocalizedStringResource, LocalizedStringResource, StatusTone) {
+    static func content(for availability: SharedVisitPublicationModel.Availability)
+        -> (title: LocalizedStringResource, message: LocalizedStringResource, tone: StatusTone) {
         switch availability {
         case .backupUnavailable:
             ("Publishing unavailable", "Backup & Sync is unavailable. Your records remain on this iPhone.", .warning)

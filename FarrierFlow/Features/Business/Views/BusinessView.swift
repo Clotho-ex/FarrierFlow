@@ -7,7 +7,6 @@ struct BusinessView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @Environment(\.scenePhase) private var scenePhase
     @State private var path = NavigationPath()
     @State private var overview = BusinessOverviewModel()
 
@@ -38,7 +37,7 @@ struct BusinessView: View {
         }
         .onChange(of: calendar) { _, _ in reload() }
         .onChange(of: locale) { _, _ in reload() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+        .onReturnFromBackground(reload)
         .onReceive(
             ModelSaveChanges.publisher(in: context.container, entities: [
                 "BusinessProfile", "Invoice", "InvoiceVisit", "InvoiceLineItem", "Payment",

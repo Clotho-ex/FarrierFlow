@@ -32,6 +32,7 @@ struct RootView: View {
     @State private var onboarding: OnboardingExperienceModel
     @State private var showsBackupInvitation = false
     @State private var hasPresentedInitialContent = false
+    @State private var hasForegroundAccess = false
     private let onboardingDefaults: UserDefaults
 
     init(onboardingDefaults: UserDefaults = .standard) {
@@ -107,6 +108,12 @@ struct RootView: View {
             backupSync?.setBusinessActive(role == .farrier)
             resolveInitialSetup()
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if let access = ForegroundSyncAccess.change(for: phase, protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable) {
+                if access { hasForegroundAccess = true }
+                else { suspendForegroundSync() }
+            }
+        }
         .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in
             resolveInitialSetup()
         }
@@ -116,15 +123,18 @@ struct RootView: View {
             onboarding.cloudBusinessDidRestore(hasValidBusinessProfile: setupModel.hasValidIdentity)
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)
+        ) { _ in
+            suspendForegroundSync()
+        }
+        .onReceive(
             NotificationCenter.default.publisher(
                 for: UIApplication.protectedDataDidBecomeAvailableNotification
             )
         ) { _ in
+            if scenePhase == .active { hasForegroundAccess = true }
             guard hasPresentedInitialContent, experience?.role != .horseOwner else { return }
-            Task {
-                await reconcilePhotographs()
-                await backupSync?.retry()
-            }
+            Task { await reconcilePhotographs() }
         }
     }
 
@@ -136,21 +146,22 @@ struct RootView: View {
                 subscription.start()
                 await reconcilePhotographs()
             }
-            .task(id: scenePhase) {
-                if scenePhase == .active { await backupSync?.restore() }
-                else if scenePhase == .background { backupSync?.runtime?.stop() }
+            .task(id: hasForegroundAccess) {
+                if hasForegroundAccess { await backupSync?.resumeFromBackground() }
             }
             .task(id: backupSync?.authenticationObservationID) {
                 await backupSync?.observeAuthentication()
             }
             .task {
+                var previousConnection: Bool?
                 for await connected in SyncConnectivity.changes() {
                     guard !Task.isCancelled else { return }
-                    if connected, scenePhase == .active { await backupSync?.connectionBecameAvailable() }
+                    if connected, previousConnection == false { await backupSync?.connectionBecameAvailable() }
+                    previousConnection = connected
                 }
             }
             .task(id: cloudObservationScope) {
-                if scenePhase == .active { await backupSync?.observeWorkspace() }
+                if cloudObservationScope.active { await backupSync?.observeWorkspace() }
             }
             .task(id: backupInvitationReady) {
                 if backupInvitationReady, backupSync?.consumeInvitation() == true {
@@ -161,7 +172,12 @@ struct RootView: View {
 
     private var cloudObservationScope: CloudObservationScope {
         .init(account: backupSync?.session?.accountID, workspace: backupSync?.runtime?.workspaceID,
-              active: scenePhase == .active)
+              active: hasForegroundAccess && backupSync?.isForegroundSyncAllowed == true)
+    }
+
+    private func suspendForegroundSync() {
+        hasForegroundAccess = false
+        backupSync?.suspendForBackground()
     }
 
     private var backupInvitationReady: Bool {
@@ -229,6 +245,41 @@ struct RootView: View {
             Self.logger.error(
                 "Photograph reconciliation deferred: \(error, privacy: .public)"
             )
+        }
+    }
+}
+
+enum ForegroundSyncAccess {
+    static func change(for phase: ScenePhase, protectedDataAvailable: Bool) -> Bool? {
+        switch phase {
+        case .active: protectedDataAvailable
+        case .background: false
+        // The app switcher and system sheets can become inactive without leaving the app.
+        case .inactive: nil
+        @unknown default: nil
+        }
+    }
+}
+
+extension View {
+    func onReturnFromBackground(_ action: @escaping () -> Void) -> some View {
+        modifier(ReturnFromBackground(action: action))
+    }
+}
+
+private struct ReturnFromBackground: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    @State private var wasBackgrounded = false
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: phase, initial: true) { _, phase in
+            if phase == .background {
+                wasBackgrounded = true
+            } else if phase == .active, wasBackgrounded {
+                wasBackgrounded = false
+                action()
+            }
         }
     }
 }

@@ -7,6 +7,22 @@ import Testing
 @MainActor
 struct TodayEmptyStateTests {
     @Test
+    func completedDayGreetingUsesTheLocalHourAndSchedulesOnlyTheNextBoundary() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let morning = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 11, minute: 59)))
+        let afternoon = morning.addingTimeInterval(60)
+        let evening = afternoon.addingTimeInterval(5 * 3600)
+
+        #expect(TodayGreeting(at: morning, calendar: calendar) == .morning)
+        #expect(TodayGreeting(at: morning, calendar: calendar).nextChange(after: morning, calendar: calendar) == afternoon)
+        #expect(TodayGreeting(at: afternoon, calendar: calendar) == .afternoon)
+        #expect(TodayGreeting(at: afternoon, calendar: calendar).nextChange(after: afternoon, calendar: calendar) == evening)
+        #expect(TodayGreeting(at: evening, calendar: calendar) == .evening)
+        #expect(TodayGreeting(at: evening, calendar: calendar).nextChange(after: evening, calendar: calendar) == nil)
+    }
+
+    @Test
     func readinessAdvancesAfterSavingEachRecord() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
@@ -59,12 +75,22 @@ struct TodayEmptyStateTests {
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
         let tomorrow = CalendarRules.dayInterval(containing: now, calendar: calendar).end
         for start in [tomorrow.addingTimeInterval(86_400), tomorrow] {
-            _ = ModelFixtures.makeAppointment(startDate: start, barn: graph.barn, horses: [graph.horse], in: graph.container.mainContext)
+            let appointment = ModelFixtures.makeAppointment(
+                startDate: start, barn: graph.barn, horses: [graph.horse], in: graph.container.mainContext)
+            appointment.timeZoneIdentifier = "America/Los_Angeles"
         }
         try DomainGraphValidator.save(graph.container.mainContext)
         let model = TodayModel()
         model.load(in: graph.container.mainContext, now: now, calendar: calendar)
-        #expect(model.emptyState == .noStops(nextAppointment: tomorrow))
+        #expect(model.emptyState == .noStops(nextAppointment: .init(
+            startDate: tomorrow, timeZoneIdentifier: "America/Los_Angeles")))
+        let date = AppointmentDateDisplay(start: tomorrow, now: now, savedTimeZone: "America/Los_Angeles",
+            calendar: calendar, locale: Locale(identifier: "en_US"))
+        #expect(date.dateTimeWithZone.contains("Nov 1"))
+        #expect(date.dateTimeWithZone.contains("9:00"))
+        let barnZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let zoneLabel = barnZone.abbreviation(for: tomorrow) ?? barnZone.identifier
+        #expect(date.dateTimeWithZone.hasSuffix(zoneLabel))
         #expect(!model.dayIsComplete)
         #expect(model.remainingStops.isEmpty)
 
@@ -116,6 +142,9 @@ struct TodayEmptyStateTests {
         let graph = try makeGraph()
         let context = graph.container.mainContext
         let now = Date.now
+        let duplicate = Client(name: "Alex")
+        context.insert(duplicate)
+        context.insert(Horse(name: "Scout", client: duplicate, currentBarn: graph.barn))
         let appointment = ModelFixtures.makeAppointment(startDate: now, barn: graph.barn, horses: [graph.horse], in: context)
         let visit = ModelFixtures.makeVisit(startedAt: now, completedAt: now, appointment: appointment, in: context)
         visit.visitHorses[0].outcomeRawValue = VisitOutcome.serviced.rawValue
@@ -125,10 +154,12 @@ struct TodayEmptyStateTests {
         model.load(in: context, now: now, calendar: .current)
         #expect(model.dayIsComplete)
         #expect(model.emptyState == nil)
-        guard case .createInvoice = model.primaryAction else {
+        guard case .createInvoice(let candidate) = model.primaryAction else {
             Issue.record("Completed work must retain its invoice action")
             return
         }
+        #expect(candidate.recipient.detail == "Milo")
+        #expect(!candidate.recipient.isAmbiguous)
     }
 
     private func makeGraph() throws -> (container: ModelContainer, barn: Barn, horse: Horse) {

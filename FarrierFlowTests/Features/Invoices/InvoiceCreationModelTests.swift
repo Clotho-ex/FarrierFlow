@@ -7,6 +7,41 @@ import Testing
 @MainActor
 struct InvoiceCreationModelTests {
     @Test
+    func newlyAmbiguousRecipientCannotGenerateUntilItsIdentityIsClear() throws {
+        let graph = try makeCreationGraph(hasBusinessProfile: true)
+        let context = graph.context
+        let client = try #require(try context.existingModel(Client.self, for: graph.clientID))
+        let barn = try #require(client.horses.first?.currentBarn)
+        let composer = InvoiceCreationModel(clientID: graph.clientID, initiallySelectedVisitID: graph.firstVisitID)
+        composer.load(in: context)
+        #expect(composer.canGenerate)
+
+        let duplicate = Client(name: "Alex Carter")
+        context.insert(duplicate)
+        for name in client.horses.map(\.name) {
+            context.insert(Horse(name: name, client: duplicate, currentBarn: barn))
+        }
+        try DomainGraphValidator.save(context)
+
+        #expect(composer.generate(in: context) == nil)
+        #expect(composer.recipient?.isAmbiguous == true)
+        #expect(composer.draft?.selectedVisitIDs == [graph.firstVisitID])
+        #expect(!composer.canGenerate)
+        #expect(try context.fetchCount(FetchDescriptor<Invoice>()) == 0)
+
+        let directComposer = InvoiceCreationModel(
+            clientID: graph.clientID, initiallySelectedVisitID: graph.firstVisitID, usesVisitRecipientContext: true)
+        directComposer.load(in: context)
+        #expect(directComposer.canGenerate)
+
+        client.email = "alex@example.test"
+        try DomainGraphValidator.save(context)
+        composer.load(in: context)
+        #expect(composer.recipient?.detail == "alex@example.test")
+        #expect(composer.canGenerate)
+    }
+
+    @Test
     func selectAllStateTracksIndividualChoicesAndClearsOnlySelection() throws {
         let graph = try makeCreationGraph(hasBusinessProfile: true)
         let model = InvoiceCreationModel(clientID: graph.clientID)

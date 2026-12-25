@@ -10,6 +10,9 @@ struct ClientSharingView: View {
     @State private var revokes = false
     @State private var showsBackupSync = false
     @State private var removing: SharedPublicationListing?
+    private var hasInvitationActions: Bool { model.available && model.current == nil }
+    private var canCreateInvitation: Bool { backup?.canCreateSharedRecords == true }
+
     var body: some View {
         @Bindable var model = model
         Form {
@@ -67,7 +70,7 @@ struct ClientSharingView: View {
         }
         .farrierFlowRefreshable { await reload() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.available, model.current == nil { invitationAction }
+            if hasInvitationActions { invitationAction }
         }
         .sheet(item: $model.invitation, onDismiss: { Task { await reload() } }) { invitation in
             ClientInvitationShareSheet(invitation: invitation)
@@ -76,20 +79,20 @@ struct ClientSharingView: View {
     }
 
     private var invitationAction: some View {
-        VStack(spacing: SpacingTokens.compact) {
-            Button { Task { await model.invite(backup: backup) } } label: {
-                primaryLabel(Text(model.operation == .inviting ? "Creating Invitation…" : "Create Private Invitation"))
-            }
-            .farrierFlowStandardPrimaryAction()
-            .disabled(model.selection.isEmpty || model.busy || backup?.canCreateSharedRecords != true)
-            .accessibilityIdentifier("sharing-create-invitation")
-            if backup?.canCreateSharedRecords != true {
-                Text("Invitations are available when Backup & Sync is up to date.")
-                    .font(.footnote)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .multilineTextAlignment(.center)
-                Button("Open Backup & Sync") { showsBackupSync = true }
+        Group {
+            if canCreateInvitation {
+                Button { Task { await model.invite(backup: backup) } } label: {
+                    primaryLabel(Text(model.operation == .inviting ? "Creating Invitation…" : "Create Private Invitation"))
+                }
+                .farrierFlowStandardPrimaryAction()
+                .disabled(model.selection.isEmpty || model.busy)
+                .accessibilityIdentifier("sharing-create-invitation")
+            } else {
+                Button { showsBackupSync = true } label: {
+                    primaryLabel(Text("Open Backup & Sync"))
+                }
                     .farrierFlowBorderedAction()
+                .accessibilityIdentifier("client-sharing-invitation-open-backup")
             }
         }
         .padding(.horizontal, SpacingTokens.standard)
@@ -113,6 +116,13 @@ struct ClientSharingView: View {
                         .font(.subheadline)
                         .foregroundStyle(ColorTokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if hasInvitationActions, !canCreateInvitation {
+                    Text("Invitations are available when Backup & Sync is up to date.")
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("client-sharing-invitation-sync-note")
                 }
                 recoveryAction
             }

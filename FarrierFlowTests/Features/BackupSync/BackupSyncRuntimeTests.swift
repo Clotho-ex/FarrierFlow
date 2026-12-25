@@ -48,6 +48,7 @@ struct BackupSyncRuntimeTests {
     @Test
     func connectionAutomaticallyProtectsCommittedRecordsWithoutPurchaseDependency() async throws {
         let fixture = try makeFixture()
+        let photoVersion = fixture.runtime.photographsVersion
         try fixture.runtime.connect(accountID: UUID())
         #expect(fixture.runtime.state != .upToDate)
         await fixture.runtime.waitUntilIdle()
@@ -55,7 +56,131 @@ struct BackupSyncRuntimeTests {
         #expect(fixture.runtime.status?.protectedRecordCount == 1)
         #expect(fixture.runtime.status?.isFullyProtected == true)
         #expect(await fixture.transport.batches.count == 1)
-        #expect(await fixture.photos.manifestCount == 1)
+        #expect(await fixture.photos.manifestCount == 0)
+        #expect(fixture.runtime.photographsVersion == photoVersion)
+    }
+
+    @Test
+    func unchangedManualSyncChecksRecordsWithoutRewritingUnchangedCheckpoints() async throws {
+        let fixture = try makeFixture()
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.runtime.waitUntilIdle()
+        let version = fixture.runtime.recordsVersion
+        var saves = 0
+        let observation = NotificationCenter.default.publisher(for: ModelContext.didSave)
+            .filter { fixture.runtime.acceptsSaveNotification($0) }
+            .sink { _ in saves += 1 }
+        defer { observation.cancel() }
+
+        fixture.runtime.requestSync()
+        await fixture.runtime.waitUntilIdle()
+
+        #expect(await fixture.transport.bootstrapCount == 2)
+        #expect(await fixture.transport.batches.count == 1)
+        #expect(await fixture.photos.manifestCount == 0)
+        #expect(saves == 1)
+        #expect(fixture.runtime.recordsVersion == version)
+        #expect(fixture.runtime.state == .upToDate)
+    }
+
+    @Test
+    func backgroundKeepsAccountAndProtectionUntilOneForegroundCatchUp() async throws {
+        let fixture = try makeFixture()
+        let account = UUID()
+        try fixture.runtime.connect(accountID: account)
+        await fixture.runtime.waitUntilIdle()
+        let status = fixture.runtime.status
+        let workspace = fixture.runtime.workspaceID
+
+        fixture.runtime.scheduleSync()
+        fixture.runtime.suspendForBackground()
+        fixture.client.name = "Saved during suspension"
+        let context = fixture.container.mainContext
+        try context.save()
+        fixture.runtime.didSave(Notification(name: ModelContext.didSave, object: context, userInfo: [
+            ModelContext.NotificationKey.updatedIdentifiers.rawValue: [fixture.client.persistentModelID]
+        ]))
+        try fixture.runtime.connect(accountID: account)
+        fixture.runtime.requestSync()
+        fixture.runtime.scheduleSync()
+        await fixture.runtime.waitUntilIdle()
+
+        #expect(fixture.runtime.accountID == account && fixture.runtime.workspaceID == workspace)
+        #expect(fixture.runtime.status == status && fixture.runtime.state == .upToDate)
+        #expect(await fixture.transport.bootstrapCount == 1)
+        #expect(throws: ClientSharingError.syncRequired) { try fixture.runtime.sharingJournal() }
+
+        fixture.runtime.resumeFromBackground()
+        fixture.runtime.resumeFromBackground()
+        await fixture.runtime.waitUntilIdle()
+
+        #expect(await fixture.transport.bootstrapCount == 2)
+        #expect(try fixture.store.journal()?.baseline.first?.fields["name"] == .string("Saved during suspension"))
+        #expect(fixture.runtime.state == .upToDate)
+    }
+
+    @Test
+    func accountReconnectCannotStartWorkUntilTheAppResumes() async throws {
+        let fixture = try makeFixture()
+        let account = UUID()
+        fixture.runtime.suspendForBackground()
+        try fixture.runtime.connect(accountID: account)
+        fixture.runtime.stop()
+        try fixture.runtime.connect(accountID: account)
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.transport.bootstrapCount == 0)
+
+        fixture.runtime.resumeFromBackground()
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.transport.bootstrapCount == 1)
+        #expect(fixture.runtime.state == .upToDate)
+    }
+
+    @Test
+    func backgroundedRunReplaysItsExactPendingBatchBeforePulling() async throws {
+        let fixture = try makeFixture()
+        await fixture.transport.pauseNextPush()
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.transport.waitForPausedPush()
+        let pending = try #require(try fixture.store.journal()?.pending)
+
+        fixture.runtime.suspendForBackground()
+        await fixture.transport.resumePush()
+        await fixture.runtime.waitUntilIdle()
+        #expect(try fixture.store.journal()?.pending == pending)
+        #expect(try fixture.store.journal()?.lastSuccessfulSync == nil)
+        #expect(await fixture.transport.bootstrapCount == 1)
+
+        fixture.runtime.resumeFromBackground()
+        await fixture.runtime.waitUntilIdle()
+
+        #expect(await fixture.transport.bootstrapCount == 2)
+        #expect(await fixture.transport.batches == [pending, pending])
+        #expect(try fixture.store.journal()?.pending == nil)
+        #expect(fixture.runtime.state == .upToDate)
+    }
+
+    @Test
+    func alreadyPulledBroadcastDoesNotTriggerAnotherSyncPass() async throws {
+        let fixture = try makeFixture()
+        await fixture.transport.pauseNextPush()
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.transport.waitForPausedPush()
+
+        // The workspace broadcast can arrive before the upload response.
+        fixture.runtime.scheduleSync(afterRevision: 1)
+        await fixture.transport.resumePush()
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.transport.bootstrapCount == 1)
+
+        fixture.runtime.scheduleSync(afterRevision: 1)
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.transport.bootstrapCount == 1)
+
+        fixture.runtime.scheduleSync(afterRevision: 2)
+        await fixture.runtime.waitUntilIdle()
+        #expect(await fixture.transport.bootstrapCount == 2)
+        #expect(try fixture.store.journal()?.cursor == 1)
     }
 
     @Test
@@ -139,7 +264,7 @@ struct BackupSyncRuntimeTests {
         let fixture = try makeFixture()
         try fixture.runtime.connect(accountID: UUID())
         await fixture.runtime.waitUntilIdle()
-        let before = await fixture.photos.manifestCount
+        let before = await fixture.transport.bootstrapCount
         let journalID = try #require(try ModelContext(fixture.container)
             .fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first?.persistentModelID)
         fixture.runtime.didSave(Notification(name: ModelContext.didSave,
@@ -147,7 +272,7 @@ struct BackupSyncRuntimeTests {
                 ModelContext.NotificationKey.updatedIdentifiers.rawValue: [journalID]
             ]))
         await fixture.runtime.waitUntilIdle()
-        #expect(await fixture.photos.manifestCount == before)
+        #expect(await fixture.transport.bootstrapCount == before)
         fixture.client.name = "Committed automatically"
         try fixture.container.mainContext.save()
         fixture.runtime.didSave(Notification(name: ModelContext.didSave,
@@ -193,7 +318,7 @@ struct BackupSyncRuntimeTests {
         let fixture = try makeFixture()
         try fixture.runtime.connect(accountID: UUID())
         await fixture.runtime.waitUntilIdle()
-        let before = await fixture.photos.manifestCount
+        let before = await fixture.transport.bootstrapCount
         let other = try ModelContainerFactory.inMemoryTest()
         let client = Client(name: "Unrelated")
         other.mainContext.insert(client)
@@ -203,7 +328,7 @@ struct BackupSyncRuntimeTests {
                 ModelContext.NotificationKey.insertedIdentifiers.rawValue: [client.persistentModelID]
             ]))
         await fixture.runtime.waitUntilIdle()
-        #expect(await fixture.photos.manifestCount == before)
+        #expect(await fixture.transport.bootstrapCount == before)
     }
 
     @Test
@@ -225,18 +350,40 @@ struct BackupSyncRuntimeTests {
     }
 
     @Test
+    func initialCloudRestoreSaveDoesNotQueueAnotherPass() async throws {
+        let fixture = try makeFixture()
+        let remote = try #require(try SyncGraphCodec.capture(in: ModelContext(fixture.container)).first)
+        fixture.container.mainContext.delete(fixture.client)
+        try fixture.container.mainContext.save()
+        await fixture.transport.seedRemote(remote)
+        let observation = NotificationCenter.default.publisher(for: ModelContext.didSave)
+            .sink { [weak runtime = fixture.runtime] notification in
+                MainActor.assumeIsolated { runtime?.didSave(notification) }
+            }
+        defer { observation.cancel() }
+
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.runtime.waitUntilIdle()
+
+        #expect(await fixture.transport.bootstrapCount == 1)
+        #expect(await fixture.transport.batches.isEmpty)
+        #expect(fixture.runtime.status?.protectedRecordCount == 1)
+        #expect(fixture.runtime.state == .upToDate)
+    }
+
+    @Test
     func burstsOfEditsAndCloudHintsShareOneAutomaticSync() async throws {
         let fixture = try makeFixture()
         try fixture.runtime.connect(accountID: UUID())
         await fixture.runtime.waitUntilIdle()
-        let before = await fixture.photos.manifestCount
+        let before = await fixture.transport.bootstrapCount
         let context = fixture.container.mainContext
         let event = Notification(name: ModelContext.didSave, object: context, userInfo: [
             ModelContext.NotificationKey.updatedIdentifiers.rawValue: [fixture.client.persistentModelID]
         ])
         fixture.runtime.didSave(event)
         await fixture.runtime.waitUntilIdle()
-        #expect(await fixture.photos.manifestCount == before)
+        #expect(await fixture.transport.bootstrapCount == before)
         for name in ["First edit", "Second edit", "Final edit"] {
             fixture.client.name = name
             try context.save()
@@ -244,7 +391,7 @@ struct BackupSyncRuntimeTests {
             fixture.runtime.scheduleSync()
         }
         await fixture.runtime.waitUntilIdle()
-        #expect(await fixture.photos.manifestCount == before + 1)
+        #expect(await fixture.transport.bootstrapCount == before + 1)
         #expect(await fixture.transport.batches.count == 2)
         #expect(fixture.runtime.status?.recordCounts[.client] == BackupRecordCount(total: 1, protected: 1))
         #expect(try fixture.store.journal()?.baseline.first?.fields["name"] == .string("Final edit"))
@@ -360,11 +507,17 @@ private actor RuntimeRecordTransport: SyncTransport {
     private(set) var bootstrapCount = 0
     private(set) var batches: [SyncBatch] = []
     private var commits: [SyncRemoteTransaction] = []
+    private var revisionByOperation: [UUID: Int64] = [:]
     private var offline = false
     private var primaryDevice: UUID?
     private var pause = false
     private var paused: CheckedContinuation<Void, Never>?
     private var startedWaiter: CheckedContinuation<Void, Never>?
+
+    func seedRemote(_ record: SyncRecord) {
+        let mutation = SyncMutation(id: record.id, kind: record.kind, expectedRevision: 0, record: record)
+        commits.append(.init(workspaceID: workspaceID, revision: Int64(commits.count + 1), mutations: [mutation]))
+    }
 
     func bootstrap(deviceID: UUID) async throws -> SyncWorkspaceInfo {
         bootstrapCount += 1
@@ -376,6 +529,9 @@ private actor RuntimeRecordTransport: SyncTransport {
     func push(_ batch: SyncBatch) async throws -> SyncPushReceipt {
         batches.append(batch)
         if offline { throw URLError(.notConnectedToInternet) }
+        if let revision = revisionByOperation[batch.operationID] {
+            return .init(operationID: batch.operationID, revision: revision)
+        }
         if pause {
             pause = false
             await withCheckedContinuation { continuation in
@@ -386,6 +542,7 @@ private actor RuntimeRecordTransport: SyncTransport {
         }
         let revision = Int64(commits.count + 1)
         commits.append(.init(workspaceID: workspaceID, revision: revision, mutations: batch.mutations))
+        revisionByOperation[batch.operationID] = revision
         return .init(operationID: batch.operationID, revision: revision)
     }
     func pull(workspaceID: UUID, cursor: Int64) async throws -> SyncPullPage {

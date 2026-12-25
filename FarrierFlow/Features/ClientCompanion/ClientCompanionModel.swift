@@ -7,12 +7,27 @@ import SwiftData
 
 @MainActor @Observable
 final class ClientCompanionModel {
+    enum SummaryLoadState: Equatable { case loading, unavailable, failed }
+    enum HistoryDirection { case current, earlier, moreRecent }
+
+    private struct HistoryCursor {
+        let before: String
+        let visitID: UUID
+    }
+
+    private struct HistoryPosition {
+        let horseID: String
+        var cursors: [HistoryCursor] = []
+    }
+
     private(set) var session: CloudAccountSession?
     private(set) var deletion: CloudDeletionController?
     private(set) var feed = SharedClientFeed.empty
     private(set) var histories: [String: SharedHistoryPage] = [:]
     private(set) var openSummaries: [String: SharedVisitSummary] = [:]
+    private(set) var summaryLoadStates: [String: SummaryLoadState] = [:]
     private(set) var photos: [String: Data] = [:]
+    private(set) var failedPhotoPaths: Set<String> = []
     private(set) var ready = false
     private(set) var isBusy = false
     private(set) var isSigningIn = false
@@ -29,6 +44,9 @@ final class ClientCompanionModel {
     @ObservationIgnored private var transport: (any ClientSharingTransport)?
     @ObservationIgnored private var configure: (@MainActor () throws -> Void)?
     @ObservationIgnored private var epoch = UUID()
+    @ObservationIgnored private var visibleRecord: ClientCompanionRoute?
+    @ObservationIgnored private var detailEpoch = UUID()
+    private var historyPosition: HistoryPosition?
     @ObservationIgnored private var challenge: AppleSignInChallenge?
     private nonisolated struct PhotoRequest: Sendable {
         let id: UUID
@@ -36,7 +54,7 @@ final class ClientCompanionModel {
         let task: Task<Data, Error>
     }
     @ObservationIgnored private var photoRequests: [String: PhotoRequest] = [:]
-    @ObservationIgnored private var historyRequests = Set<String>()
+    private var historyRequests = Set<String>()
     @ObservationIgnored private var refreshRequested = false
     private let preferences: UserDefaults
     var isConnected: Bool { session?.state == .connected && session?.accountID != nil && deletion?.isFenced != true }
@@ -154,6 +172,8 @@ final class ClientCompanionModel {
     func suspend() { active = false; clear() }
     func clear() {
         isRecoveringSharedRecords = false
+        visibleRecord = nil
+        historyPosition = nil
         clearSharedRecords()
         navigationResetID = UUID()
     }
@@ -164,13 +184,44 @@ final class ClientCompanionModel {
         hasLoadedFeed = false
         histories = [:]
         openSummaries = [:]
-        photos = [:]
-        for request in photoRequests.values { request.task.cancel() }
-        photoRequests = [:]
+        summaryLoadStates = [:]
+        clearPhotos()
         historyRequests = []
         refreshRequested = false
         isRefreshing = false
         refreshID = UUID()
+    }
+
+    func showRecord(_ route: ClientCompanionRoute?) async {
+        guard !Task.isCancelled else { return }
+        let record: ClientCompanionRoute? = switch route {
+        case .photo(let identity): .visit(identity.summary)
+        default: route
+        }
+        if visibleRecord != record {
+            if case .horse(let identity) = record, historyPosition?.horseID != identity.key {
+                historyPosition = HistoryPosition(horseID: identity.key)
+            }
+            visibleRecord = record
+            detailEpoch = UUID()
+            histories = [:]
+            openSummaries = [:]
+            summaryLoadStates = [:]
+            clearPhotos()
+            historyRequests = []
+            if isRefreshing { refreshRequested = true }
+        }
+        if refreshRequested, !isRefreshing, historyRequests.isEmpty {
+            await refresh()
+        }
+        guard !Task.isCancelled, visibleRecord == record else { return }
+        switch record {
+        case .horse(let identity):
+            if let horse = feed.horses.first(where: { $0.id == identity.key }) { await loadHistory(horse) }
+        case .visit(let identity):
+            await loadSummary(identity)
+        default: break
+        }
     }
     func refresh() async {
         guard active, isConnected, !Task.isCancelled, let transport else { return }
@@ -189,48 +240,66 @@ final class ClientCompanionModel {
 
     private func refreshFeed(using transport: any ClientSharingTransport, generation: UUID) async {
         let account = session?.accountID
-        let previousHistories = histories, previousSummaries = openSummaries
-        let previousPhotos = photoManifests(feed: feed, histories: histories, summaries: openSummaries)
         do {
             let result = try await transport.feed()
             try result.validate()
+            let detail = detailEpoch
+            let previousPhotos = photoManifests(feed: feed, histories: histories, summaries: openSummaries)
             var refreshedHistories: [String: SharedHistoryPage] = [:]
-            for horse in result.horses where previousHistories[horse.id] != nil {
-                let count = previousHistories[horse.id]?.summaries.count ?? 0
-                var page = try await transport.history(horse, before: nil, visit: nil)
-                var summaries = page.summaries
-                while summaries.count < count && page.hasMore {
-                    try Task.checkCancellation()
-                    guard !page.summaries.isEmpty else { throw ClientSharingError.invalidResponse }
-                    page = try await transport.history(horse, before: page.nextBefore, visit: page.nextBeforeVisitID)
-                    summaries += page.summaries
-                    guard Set(summaries.map(\.id)).count == summaries.count else { throw ClientSharingError.invalidResponse }
-                }
-                for summary in summaries { try summary.validate() }
-                refreshedHistories[horse.id] = .init(summaries: summaries, hasMore: page.hasMore,
-                    nextBefore: page.nextBefore, nextBeforeVisitID: page.nextBeforeVisitID)
-            }
             var refreshedSummaries: [String: SharedVisitSummary] = [:]
-            for previous in previousSummaries.values where result.connections.contains(where: { $0.id == previous.connectionID }) {
-                let identity = SharedVisitIdentity(connectionID: previous.connectionID, visitID: previous.visitID)
-                if let summary = try await transport.summary(identity) {
-                    try summary.validate()
-                    guard summary.id == identity.key else { throw ClientSharingError.invalidResponse }
-                    refreshedSummaries[identity.key] = summary
+            var refreshedStates: [String: SummaryLoadState] = [:]
+            var detailMessage: String?
+            switch visibleRecord {
+            case .horse(let identity):
+                if let horse = result.horses.first(where: { $0.id == identity.key }) {
+                    do {
+                        let cursor = historyPosition(for: horse).cursors.last
+                        refreshedHistories[horse.id] = try await readHistory(horse, using: transport, after: cursor)
+                    } catch {
+                        detailMessage = String(localized: "Couldn’t load shared history. Try again.")
+                    }
                 }
+            case .visit(let identity):
+                if result.connections.contains(where: { $0.id == identity.connectionID }) {
+                    do {
+                        let summary = try await readSummary(identity, using: transport)
+                        refreshedSummaries[identity.key] = summary
+                        if summary == nil { refreshedStates[identity.key] = .unavailable }
+                    } catch {
+                        refreshedStates[identity.key] = .failed
+                    }
+                } else {
+                    refreshedStates[identity.key] = .unavailable
+                }
+            default: break
             }
             try Task.checkCancellation()
             guard epoch == generation, active, isConnected, account == session?.accountID else { return }
-            let authorized = photoManifests(feed: result, histories: refreshedHistories, summaries: refreshedSummaries)
+            // A refresh that finishes after navigation can update the feed, but cannot
+            // restore private records from the previously visible screen.
+            if detail != detailEpoch {
+                refreshedHistories = [:]
+                refreshedSummaries = [:]
+                refreshedStates = [:]
+                detailMessage = nil
+            }
+            let authorized: [String: SharedPhoto]
+            if case .visit = visibleRecord {
+                authorized = photoManifests(feed: .empty, histories: [:], summaries: refreshedSummaries)
+            } else {
+                authorized = photoManifests(feed: result, histories: refreshedHistories, summaries: refreshedSummaries)
+            }
             photos = photos.filter { authorized[$0.key] != nil && authorized[$0.key] == previousPhotos[$0.key] }
+            failedPhotoPaths = failedPhotoPaths.filter { authorized[$0] != nil && authorized[$0] == previousPhotos[$0] }
             for (path, request) in photoRequests where authorized[path] != request.photo {
                 request.task.cancel(); photoRequests[path] = nil
             }
             feed = result; histories = refreshedHistories; openSummaries = refreshedSummaries
+            summaryLoadStates = refreshedStates
             hasLoadedFeed = true
             isRecoveringSharedRecords = false
             refreshID = UUID()
-            message = nil
+            message = detailMessage
         } catch {
             guard epoch == generation, active, isConnected, account == session?.accountID, !Task.isCancelled else { return }
             if Self.isTransientConnectionFailure(error) {
@@ -287,16 +356,34 @@ final class ClientCompanionModel {
         do { try await transport.leave(connection); await refresh() }
         catch { message = String(localized: "Couldn’t remove this connection. Try again.") }
     }
-    func loadHistory(_ horse: SharedHorse, more: Bool = false) async {
+    func hasMoreRecentHistory(for horse: SharedHorse) -> Bool {
+        !historyPosition(for: horse).cursors.isEmpty
+    }
+
+    func isLoadingHistory(for horse: SharedHorse) -> Bool {
+        historyRequests.contains(horse.id)
+    }
+
+    func loadHistory(_ horse: SharedHorse, direction: HistoryDirection = .current) async {
+        let identity = SharedHorseIdentity(connectionID: horse.connectionID, horseID: horse.horseID)
         guard active, isConnected, !isRefreshing, let transport, feed.horses.contains(where: { $0.id == horse.id }),
+              visibleRecord == nil || visibleRecord == .horse(identity),
               !historyRequests.contains(horse.id) else { return }
-        if !more, histories[horse.id] != nil { return }
-        let old = more ? histories[horse.id] : nil
-        if more, old?.hasMore != true { return }
-        let generation = epoch, refresh = refreshID
+        var position = historyPosition(for: horse)
+        switch direction {
+        case .current:
+            guard histories[horse.id] == nil else { return }
+        case .earlier:
+            guard let page = histories[horse.id], page.hasMore, let before = page.nextBefore,
+                  let visitID = page.nextBeforeVisitID else { return }
+            position.cursors.append(HistoryCursor(before: before, visitID: visitID))
+        case .moreRecent:
+            guard position.cursors.popLast() != nil else { return }
+        }
+        let generation = epoch, refresh = refreshID, detail = detailEpoch
         historyRequests.insert(horse.id)
         defer {
-            if epoch == generation, refreshID == refresh {
+            if epoch == generation, refreshID == refresh, detail == detailEpoch {
                 historyRequests.remove(horse.id)
                 if refreshRequested, historyRequests.isEmpty {
                     Task {
@@ -307,67 +394,118 @@ final class ClientCompanionModel {
             }
         }
         do {
-            let page = try await transport.history(horse, before: old?.nextBefore, visit: old?.nextBeforeVisitID)
+            let page = try await readHistory(horse, using: transport, after: position.cursors.last)
             try Task.checkCancellation()
-            guard epoch == generation, refreshID == refresh, active else { return }
-            guard page.summaries.count <= 20, !page.hasMore || (page.nextBefore != nil && page.nextBeforeVisitID != nil) else {
-                throw ClientSharingError.invalidResponse
-            }
-            for summary in page.summaries {
-                try summary.validate()
-                guard summary.connectionID == horse.connectionID, summary.horses.contains(where: { $0.horseID == horse.horseID }) else { throw ClientSharingError.invalidResponse }
-            }
-            let combined = (old?.summaries ?? []) + page.summaries
-            guard Set(combined.map(\.id)).count == combined.count else { throw ClientSharingError.invalidResponse }
-            histories[horse.id] = SharedHistoryPage(summaries: combined, hasMore: page.hasMore,
-                nextBefore: page.nextBefore, nextBeforeVisitID: page.nextBeforeVisitID)
+            guard epoch == generation, refreshID == refresh, detail == detailEpoch, active else { return }
+            historyPosition = position
+            histories[horse.id] = page
+            message = nil
         } catch {
-            guard epoch == generation, refreshID == refresh, !Task.isCancelled else { return }
+            guard epoch == generation, refreshID == refresh, detail == detailEpoch, !Task.isCancelled else { return }
             message = String(localized: "Couldn’t load shared history. Try again.")
         }
     }
+
+    private func historyPosition(for horse: SharedHorse) -> HistoryPosition {
+        if let historyPosition, historyPosition.horseID == horse.id { return historyPosition }
+        return HistoryPosition(horseID: horse.id)
+    }
+
+    private func readHistory(_ horse: SharedHorse, using transport: any ClientSharingTransport,
+                             after cursor: HistoryCursor?) async throws -> SharedHistoryPage {
+        try Task.checkCancellation()
+        let page = try await transport.history(horse, before: cursor?.before, visit: cursor?.visitID)
+        guard page.summaries.count <= 20,
+              !page.hasMore || (!page.summaries.isEmpty && page.nextBefore != nil && page.nextBeforeVisitID != nil) else {
+            throw ClientSharingError.invalidResponse
+        }
+        var seen = Set<String>()
+        for summary in page.summaries {
+            try summary.validate()
+            guard summary.connectionID == horse.connectionID,
+                  summary.horses.contains(where: { $0.horseID == horse.horseID }),
+                  seen.insert(summary.id).inserted else { throw ClientSharingError.invalidResponse }
+        }
+        return page
+    }
+
     func loadSummary(_ identity: SharedVisitIdentity, force: Bool = false) async {
-        guard active, isConnected, hasLoadedFeed, !isRefreshing,
-              feed.connections.contains(where: { $0.id == identity.connectionID }),
-              let transport else { return }
-        if !force, openSummaries[identity.key] != nil { return }
-        let generation = epoch, refresh = refreshID
+        guard active, isConnected, hasLoadedFeed, !isRefreshing, let transport,
+              visibleRecord == nil || visibleRecord == .visit(identity) else { return }
+        guard feed.connections.contains(where: { $0.id == identity.connectionID }) else {
+            summaryLoadStates[identity.key] = .unavailable
+            return
+        }
+        let key = identity.key
+        guard summaryLoadStates[key] != .loading,
+              force || (openSummaries[key] == nil && summaryLoadStates[key] == nil) else { return }
+        let generation = epoch, refresh = refreshID, detail = detailEpoch
+        summaryLoadStates[key] = .loading
         do {
-            let result = try await transport.summary(identity)
+            let result = try await readSummary(identity, using: transport)
             try Task.checkCancellation()
-            guard epoch == generation, refreshID == refresh, active else { return }
-            if let result {
-                try result.validate()
-                guard result.id == identity.key else { throw ClientSharingError.invalidResponse }
-            }
-            openSummaries[identity.key] = result
+            guard epoch == generation, refreshID == refresh, detail == detailEpoch, active else { return }
+            if visibleRecord == .visit(identity), openSummaries[key] != result { clearPhotos() }
+            openSummaries[key] = result
+            summaryLoadStates[key] = result == nil ? .unavailable : nil
         } catch {
-            guard epoch == generation, refreshID == refresh else { return }
-            openSummaries[identity.key] = nil
-            message = String(localized: "Couldn’t refresh this summary. Try again.")
+            guard epoch == generation, refreshID == refresh, detail == detailEpoch else { return }
+            if Task.isCancelled {
+                summaryLoadStates[key] = nil
+                return
+            }
+            if visibleRecord == .visit(identity) { clearPhotos() }
+            openSummaries[key] = nil
+            summaryLoadStates[key] = .failed
         }
     }
-    func loadPhoto(_ photo: SharedPhoto) async {
-        guard active, isConnected, hasLoadedFeed, photos[photo.path] == nil, photoRequests[photo.path] == nil,
+
+    private func readSummary(_ identity: SharedVisitIdentity, using transport: any ClientSharingTransport) async throws -> SharedVisitSummary? {
+        guard let result = try await transport.summary(identity) else { return nil }
+        try result.validate()
+        guard result.id == identity.key else { throw ClientSharingError.invalidResponse }
+        return result
+    }
+    func loadPhoto(_ photo: SharedPhoto, retry: Bool = false) async {
+        guard active, isConnected, hasLoadedFeed, !Task.isCancelled, photoRequests[photo.path] == nil,
               hasPhoto(photo), let transport else { return }
-        let generation = epoch, requestID = UUID()
+        if retry {
+            failedPhotoPaths.remove(photo.path)
+            photos[photo.path] = nil
+        } else {
+            guard photos[photo.path] == nil, !failedPhotoPaths.contains(photo.path) else { return }
+        }
+        let generation = epoch, detail = detailEpoch, requestID = UUID()
+        // The visit owns the request so a thumbnail can hand it off to the full photo.
         let work = Task { try await transport.photo(photo) }
         photoRequests[photo.path] = .init(id: requestID, photo: photo, task: work)
         defer { if photoRequests[photo.path]?.id == requestID { photoRequests[photo.path] = nil } }
         do {
-            let data = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            let data = try await work.value
             try photo.validate(data)
-            try Task.checkCancellation()
-            guard epoch == generation, active, isConnected, hasPhoto(photo) else { return }
+            guard epoch == generation, detail == detailEpoch, photoRequests[photo.path]?.id == requestID,
+                  active, isConnected, hasPhoto(photo) else { return }
             if photos.values.reduce(0, { $0 + $1.count }) + data.count > 32_000_000 { photos = [:] }
             photos[photo.path] = data
         } catch {
-            guard epoch == generation, active, hasPhoto(photo), !Task.isCancelled else { return }
-            message = String(localized: "Photo unavailable. Refresh to check access.")
+            guard epoch == generation, detail == detailEpoch, photoRequests[photo.path]?.id == requestID,
+                  active, isConnected, hasPhoto(photo) else { return }
+            failedPhotoPaths.insert(photo.path)
         }
     }
+    private func clearPhotos() {
+        photos = [:]
+        failedPhotoPaths = []
+        for request in photoRequests.values { request.task.cancel() }
+        photoRequests = [:]
+    }
+
     private func hasPhoto(_ photo: SharedPhoto) -> Bool {
-        (feed.summaries + histories.values.flatMap(\.summaries) + Array(openSummaries.values)).contains { $0.horses.contains { $0.photos.contains(photo) } }
+        if case .visit(let identity) = visibleRecord {
+            return openSummaries[identity.key]?.horses.contains { $0.photos.contains(photo) } == true
+        }
+        return (feed.summaries + histories.values.flatMap(\.summaries) + Array(openSummaries.values))
+            .contains { $0.horses.contains { $0.photos.contains(photo) } }
     }
     func cancelPreparedDeletion() async {
         do {

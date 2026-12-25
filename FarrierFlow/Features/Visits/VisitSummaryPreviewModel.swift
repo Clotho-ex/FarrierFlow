@@ -95,8 +95,8 @@ final class VisitSummaryPreviewModel {
         catch { failure = .unavailable }
     }
 
-    func prepareShare(_ request: VisitSummaryRequest, in container: ModelContainer, library: PhotographLibrary,
-                      now: Date, locale: Locale) -> VisitSummaryDocument? {
+    func checkedDocument(_ request: VisitSummaryRequest, in container: ModelContainer, library: PhotographLibrary,
+                         now: Date, locale: Locale) -> VisitSummaryDocument? {
         do {
             try request.checkCurrent(in: container, library: library, now: now, locale: locale)
             guard let document, FileManager.default.fileExists(atPath: document.url.path) else {

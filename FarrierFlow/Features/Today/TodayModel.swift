@@ -100,10 +100,11 @@ nonisolated struct TodayVisitSummary: Hashable {
 }
 
 nonisolated struct TodayInvoiceCandidate: Hashable {
-    let clientID: PersistentIdentifier
+    let recipient: InvoiceRecipient
     let visitID: PersistentIdentifier
-    let clientName: String
     let workDate: Date
+
+    var clientID: PersistentIdentifier { recipient.id }
 }
 
 nonisolated struct TodayUnpaidInvoiceSummary: Hashable {
@@ -127,8 +128,42 @@ nonisolated enum TodayEmptyState: Equatable {
     case addClient
     case addHorse
     case noAppointments
-    case noStops(nextAppointment: Date?)
+    case noStops(nextAppointment: UpcomingAppointment?)
     case allDone
+
+    struct UpcomingAppointment: Equatable {
+        let startDate: Date
+        let timeZoneIdentifier: String?
+    }
+}
+
+nonisolated enum TodayGreeting: Equatable {
+    case morning
+    case afternoon
+    case evening
+
+    init(at date: Date, calendar: Calendar) {
+        let hour = calendar.component(.hour, from: date)
+        self = hour < 12 ? .morning : hour < 17 ? .afternoon : .evening
+    }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .morning: "Good morning"
+        case .afternoon: "Good afternoon"
+        case .evening: "Good evening"
+        }
+    }
+
+    func nextChange(after date: Date, calendar: Calendar) -> Date? {
+        let hour: Int
+        switch self {
+        case .morning: hour = 12
+        case .afternoon: hour = 17
+        case .evening: return nil
+        }
+        return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)
+    }
 }
 
 @MainActor
@@ -145,7 +180,7 @@ final class TodayModel {
     private(set) var hasCompletedWork = false
     var alert: FeatureAlert?
 
-    func load(in context: ModelContext, now: Date, calendar: Calendar) {
+    func load(in context: ModelContext, now: Date, calendar: Calendar, locale: Locale = .current) {
         loadState = .loading
         alert = nil
         do {
@@ -176,7 +211,7 @@ final class TodayModel {
             } else if try context.fetchCount(FetchDescriptor<Client>()) == 0 {
                 primaryAction = .addClient
                 remainingAppointments = appointments
-            } else if let invoiceCandidate = try invoiceCandidates(in: context).first {
+            } else if let invoiceCandidate = try invoiceCandidates(in: context, locale: locale).first {
                 primaryAction = .createInvoice(invoiceCandidate)
                 remainingAppointments = appointments
             } else if let invoice = try unpaidInvoiceSummaries(in: context).first {
@@ -236,7 +271,7 @@ final class TodayModel {
         )
         future.fetchLimit = 1
         if let next = try context.fetch(future).first {
-            return .noStops(nextAppointment: next.startDate)
+            return .noStops(nextAppointment: .init(startDate: next.startDate, timeZoneIdentifier: next.timeZoneIdentifier))
         }
         return try context.fetchCount(FetchDescriptor<Appointment>()) == 0
             ? .noAppointments : .noStops(nextAppointment: nil)
@@ -339,25 +374,29 @@ final class TodayModel {
     }
 
     private func invoiceCandidates(
-        in context: ModelContext
+        in context: ModelContext, locale: Locale
     ) throws -> [TodayInvoiceCandidate] {
         let clients = try context.fetch(
             FetchDescriptor<Client>(
                 sortBy: [SortDescriptor(\.name, comparator: .localizedStandard)]
             )
         )
-        let choices = try InvoiceEligibilityRules.firstChoicesByClient(in: context)
+        let choices = try InvoiceEligibilityRules.pendingChoicesByClient(in: context)
+        guard !choices.isEmpty else { return [] }
+        let recipients = InvoiceRecipient.resolve(among: clients, choices: choices, locale: locale)
         return clients.compactMap { client in
-            guard let firstChoice = choices[client.persistentModelID] else {
+            guard let pending = choices[client.persistentModelID],
+                  let firstChoice = InvoiceEligibilityRules.firstChoice(in: pending),
+                  let recipient = recipients[client.persistentModelID] else {
                 return nil
             }
             return TodayInvoiceCandidate(
-                clientID: client.persistentModelID,
+                recipient: recipient,
                 visitID: firstChoice.id,
-                clientName: client.name,
                 workDate: firstChoice.visitDate
             )
         }.sorted { left, right in
+            if left.recipient.isAmbiguous != right.recipient.isAmbiguous { return !left.recipient.isAmbiguous }
             if left.workDate != right.workDate { return left.workDate < right.workDate }
             return String(describing: left.clientID)
                 < String(describing: right.clientID)

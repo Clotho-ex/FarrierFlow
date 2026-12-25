@@ -6,6 +6,7 @@ struct VisitDetailView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appWorkflowActions) private var workflowActions
+    @Environment(\.selectedAppTab) private var selectedAppTab
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(PhotographLibrary.self) private var photographLibrary
@@ -21,7 +22,8 @@ struct VisitDetailView: View {
     @State private var didDelete = false
     @State private var showsVisitSummary = false
     @State private var showsInvoiceClientPicker = false
-    @State private var invoiceClient: VisitInvoiceClient?
+    @State private var showsMatchingInvoiceClients = false
+    @State private var invoiceClient: InvoiceRecipient?
     @State private var issuedInvoiceID: PersistentIdentifier?
     @State private var presentedInvoiceID: PersistentIdentifier?
     private let showsDismissAction: Bool
@@ -145,7 +147,8 @@ struct VisitDetailView: View {
         }
         .sheet(item: $invoiceClient, onDismiss: finishInvoicePresentation) { client in
             NavigationStack {
-                InvoiceCreationView(clientID: client.id, initiallySelectedVisitID: model.visitID, showsCancelAction: true) { invoiceID in
+                InvoiceCreationView(clientID: client.id, initiallySelectedVisitID: model.visitID,
+                    usesVisitRecipientContext: true, showsCancelAction: true) { invoiceID in
                     issuedInvoiceID = invoiceID
                     invoiceClient = nil
                 }
@@ -153,6 +156,17 @@ struct VisitDetailView: View {
         }
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
+        }
+        .alert("Matching Client Names", isPresented: $showsMatchingInvoiceClients) {
+            if let selectedAppTab {
+                Button("Open Clients") {
+                    if showsDismissAction { dismiss() }
+                    selectedAppTab.wrappedValue = .clients
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Add a distinct phone number or email to tell these clients apart before invoicing.")
         }
     }
 
@@ -284,7 +298,7 @@ struct VisitDetailView: View {
         .visitCardRowInsets()
     }
 
-    private func visitActions(_ invoiceClients: [VisitInvoiceClient]) -> some View {
+    private func visitActions(_ invoiceClients: [InvoiceRecipient]) -> some View {
         Section {
             VStack(spacing: SpacingTokens.related) {
                 if !invoiceClients.isEmpty {
@@ -300,9 +314,12 @@ struct VisitDetailView: View {
         .listRowBackground(Color.clear)
     }
 
-    private func createInvoiceAction(_ clients: [VisitInvoiceClient]) -> some View {
-        Button {
-            if clients.count == 1 {
+    private func createInvoiceAction(_ clients: [InvoiceRecipient]) -> some View {
+        let selectableClients = clients.filter { !$0.isAmbiguous }
+        return Button {
+            if selectableClients.isEmpty {
+                showsMatchingInvoiceClients = true
+            } else if clients.count == 1 {
                 invoiceClient = clients.first
             } else {
                 showsInvoiceClientPicker = true
@@ -316,8 +333,11 @@ struct VisitDetailView: View {
         .farrierFlowStandardPrimaryAction()
         .accessibilityIdentifier("visit-create-invoice")
         .confirmationDialog("Select Client", isPresented: $showsInvoiceClientPicker, titleVisibility: .visible) {
-            ForEach(clients) { client in
-                Button { invoiceClient = client } label: { Text(verbatim: client.label) }
+            ForEach(selectableClients) { client in
+                Button { invoiceClient = client } label: { Text(verbatim: client.label(locale: locale)) }
+            }
+            if selectableClients.count != clients.count {
+                Button("Resolve Matching Clients") { showsMatchingInvoiceClients = true }
             }
         }
     }

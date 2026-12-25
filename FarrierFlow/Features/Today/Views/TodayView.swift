@@ -8,8 +8,8 @@ struct TodayView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appWorkflowActions) private var workflowActions
+    @Environment(\.selectedAppTab) private var selectedAppTab
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var path = NavigationPath()
     @State private var model = TodayModel()
@@ -34,7 +34,7 @@ struct TodayView: View {
                     }
                 }
             }
-            .navigationTitle("Today")
+            .navigationTitle(Text(todayTitle))
             .toolbarTitleDisplayMode(
                 dynamicTypeSize.isAccessibilitySize ? .inline : .inlineLarge
             )
@@ -99,13 +99,16 @@ struct TodayView: View {
             ) {
                 reload()
             }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { reload() }
-            }
+            .onReturnFromBackground(reload)
             .alert(item: $model.alert) {
                 Alert(title: Text($0.title), message: Text($0.message))
             }
         }
+    }
+
+    private var todayTitle: LocalizedStringResource {
+        guard model.emptyState == .allDone else { return "Today" }
+        return TodayGreeting(at: scheduleNow ?? appClock.now(), calendar: calendar).title
     }
 
     private var showsProInvitation: Bool {
@@ -288,7 +291,9 @@ struct TodayView: View {
             }
         case .noStops(let nextAppointment):
             if let nextAppointment {
-                Text("Your day is clear. Your next appointment is \(dateFormatter.dateTime(nextAppointment)).")
+                let date = AppointmentDateDisplay(start: nextAppointment.startDate, now: appClock.now(),
+                    savedTimeZone: nextAppointment.timeZoneIdentifier, calendar: calendar, locale: locale)
+                Text("Your day is clear. Your next appointment is \(date.dateTimeWithZone).")
             } else {
                 Text("Your day is clear.")
             }
@@ -330,13 +335,18 @@ struct TodayView: View {
     }
 
     private var scheduledStartDates: [Date] {
+        let now = appClock.now()
         var dates = model.remainingStops
             .filter { $0.id.state != .completed }
             .map(\.id.startDate)
         if case .openAppointment(let appointment) = model.primaryAction {
             dates.append(appointment.startDate)
         }
-        dates.append(CalendarRules.dayInterval(containing: appClock.now(), calendar: .autoupdatingCurrent).end)
+        if model.emptyState == .allDone,
+           let nextGreeting = TodayGreeting(at: now, calendar: calendar).nextChange(after: now, calendar: calendar) {
+            dates.append(nextGreeting)
+        }
+        dates.append(CalendarRules.dayInterval(containing: now, calendar: .autoupdatingCurrent).end)
         return Set(dates).sorted()
     }
 
@@ -439,25 +449,17 @@ struct TodayView: View {
             }
         case .createInvoice(let candidate) where subscription.allowsMutations:
             RecordSection(Text("Ready to Invoice")) {
-                VStack(alignment: .leading, spacing: SpacingTokens.related) {
-                    Text(onboarding.showsInvoiceCreationHint
-                         ? "Completed work can now become a customer invoice."
-                         : "Work complete for \(candidate.clientName) on \(dateFormatter.date(candidate.workDate))")
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("today-create-invoice-context")
-                    Button {
-                        onboarding.markInvoiceCreationHintSeen()
-                        path.append(TodayRoute.createInvoice(clientID: candidate.clientID, visitID: candidate.visitID))
-                    } label: {
-                        Label("Create Invoice", systemImage: "doc.text")
-                            .farrierFlowStandardPrimaryActionLabel()
+                if candidate.recipient.isAmbiguous {
+                    StatusNotice(title: Text("Matching Client Names"),
+                        message: Text("Add a distinct phone number or email to tell these clients apart before invoicing."),
+                        tone: .warning)
+                    if let selectedAppTab {
+                        Button("Open Clients") { selectedAppTab.wrappedValue = .clients }
                     }
-                    .farrierFlowStandardPrimaryAction()
-                    .accessibilityIdentifier("today-create-invoice-action")
+                } else {
+                    todayInvoiceAction(candidate)
+                        .listRowBackground(ColorTokens.surface)
                 }
-                .listRowBackground(ColorTokens.surface)
             }
         case .reviewInvoice(let invoice):
             RecordSection(Text("Payment Status")) {
@@ -474,6 +476,28 @@ struct TodayView: View {
             }
         default:
             EmptyView()
+        }
+    }
+
+    private func todayInvoiceAction(_ candidate: TodayInvoiceCandidate) -> some View {
+        let recipient = candidate.recipient.label(locale: locale)
+        return VStack(alignment: .leading, spacing: SpacingTokens.related) {
+            Text(onboarding.showsInvoiceCreationHint && candidate.recipient.detail == nil
+                 ? "Completed work can now become a customer invoice."
+                 : "Work complete for \(recipient) on \(dateFormatter.date(candidate.workDate))")
+                .font(.subheadline)
+                .foregroundStyle(ColorTokens.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("today-create-invoice-context")
+            Button {
+                onboarding.markInvoiceCreationHintSeen()
+                path.append(TodayRoute.createInvoice(clientID: candidate.clientID, visitID: candidate.visitID))
+            } label: {
+                Label("Create Invoice", systemImage: "doc.text")
+                    .farrierFlowStandardPrimaryActionLabel()
+            }
+            .farrierFlowStandardPrimaryAction()
+            .accessibilityIdentifier("today-create-invoice-action")
         }
     }
 
@@ -516,7 +540,7 @@ struct TodayView: View {
     private func reload() {
         let now = appClock.now()
         scheduleNow = now
-        model.load(in: context, now: now, calendar: .autoupdatingCurrent)
+        model.load(in: context, now: now, calendar: .autoupdatingCurrent, locale: locale)
         reloadFollowUp()
     }
 

@@ -4,6 +4,10 @@ import UIKit
 
 struct ClientCompanionView: View {
     private enum TabSelection: Hashable { case appointments, horses, account }
+    private struct VisibleRecordRequest: Equatable {
+        let route: ClientCompanionRoute?
+        let refreshID: UUID?
+    }
 
     @Environment(\.clientCompanion) private var companion
     @Environment(\.scenePhase) private var phase
@@ -12,6 +16,11 @@ struct ClientCompanionView: View {
     @State private var joins = false
     @State private var horsePath: [ClientCompanionRoute] = []
     @State private var accountPath: [ClientAccountRoute] = []
+    @State private var hasForegroundAccess = false
+
+    private var visibleRecordRequest: VisibleRecordRequest {
+        VisibleRecordRequest(route: selectedTab == .horses ? horsePath.last : nil, refreshID: companion?.refreshID)
+    }
 
     var body: some View {
         // The authorization sheet can temporarily deactivate the scene.
@@ -42,32 +51,40 @@ struct ClientCompanionView: View {
         .overlay {
             if phase != .active { ColorTokens.background.ignoresSafeArea() }
         }
-        .task(id: phase) {
-            guard !Task.isCancelled else { return }
-            // A native authorization prompt may temporarily make the scene inactive.
-            // Preserve its navigation/nonce until completion; background and lock still clear records.
-            if phase == .inactive { return }
-            guard phase == .active, UIApplication.shared.isProtectedDataAvailable, let model = companion else { companion?.suspend(); return }
+        .task(id: hasForegroundAccess) {
+            guard !Task.isCancelled, hasForegroundAccess, let model = companion else { return }
             model.activate()
             await model.foreground()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
-                await model.refresh()
+                if UIApplication.shared.applicationState == .active { await model.refresh() }
             }
         }
+        .task(id: visibleRecordRequest) {
+            await companion?.showRecord(visibleRecordRequest.route)
+        }
         .task(id: companion?.client != nil) { await companion?.observeAuthentication() }
-        .onChange(of: phase) { _, value in if value == .background { companion?.suspend() } }
-        .onDisappear { companion?.suspend() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in companion?.suspend() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-            if phase == .active {
-                companion?.activate()
-                Task { await companion?.foreground() }
+        .onChange(of: phase, initial: true) { _, phase in
+            if let access = ForegroundSyncAccess.change(for: phase, protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable) {
+                if access { hasForegroundAccess = true }
+                else { suspendSharedRecords() }
             }
+        }
+        .onDisappear { suspendSharedRecords() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+            suspendSharedRecords()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            if phase == .active { hasForegroundAccess = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
             Task { await companion?.revalidateAppleCredential() }
         }
+    }
+
+    private func suspendSharedRecords() {
+        hasForegroundAccess = false
+        companion?.suspend()
     }
 
     private func ownerTabs(_ model: ClientCompanionModel) -> some View {

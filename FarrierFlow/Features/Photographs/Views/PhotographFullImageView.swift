@@ -34,7 +34,7 @@ struct PhotographFullImageView: View {
                     ContentUnavailableView(
                         "Photo Unavailable",
                         systemImage: "photo.badge.exclamationmark",
-                        description: Text("The stored photo file is missing.")
+                        description: Text("This photo couldn’t be opened.")
                     )
                     .foregroundStyle(.white)
                 } else {
@@ -47,7 +47,8 @@ struct PhotographFullImageView: View {
                     VStack {
                         Toggle("Include in Summary", isOn: includesInSummary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .disabled(item.availability != .available || !protectedDataIsAvailable)
+                            .disabled(!protectedDataIsAvailable ||
+                                (!includesInSummary.wrappedValue && (image == nil || item.availability != .available)))
                             .accessibilityIdentifier("visit-summary-gallery-include")
                     }
                     .padding()
@@ -86,7 +87,11 @@ struct PhotographFullImageView: View {
             loadFinished = false
             reloadToken += 1
         }
-        .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in reloadToken += 1 }
+        .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in
+            image = nil
+            loadFinished = false
+            reloadToken += 1
+        }
         .onReceive(
             NotificationCenter.default.publisher(
                 for: UIApplication.protectedDataWillBecomeUnavailableNotification

@@ -22,18 +22,23 @@ final class InvoiceListModel {
         category: "InvoiceList"
     )
 
-    struct ReadyClient: Identifiable {
-        let id: PersistentIdentifier
-        let name: String
-        let contact: String?
-        let serviceLocationName: String
-    }
-    private(set) var readyClients: [ReadyClient] = []
+    private(set) var readyClients: [InvoiceRecipient] = []
+    private(set) var creationCheckFailed = false
     private(set) var summaries: [InvoiceSummary] = []
     private(set) var loadState: InvoiceListLoadState = .loading
     var alert: FeatureAlert?
 
     func load(in context: ModelContext, locale: Locale = .current, filter: InvoiceListFilter = .all) {
+        loadHistory(in: context, locale: locale, filter: filter)
+        if filter == .all {
+            loadEligibleClients(in: context, locale: locale)
+        } else {
+            readyClients = []
+            creationCheckFailed = false
+        }
+    }
+
+    func loadHistory(in context: ModelContext, locale: Locale, filter: InvoiceListFilter) {
         loadState = .loading
         do {
             let invoices = try context.fetch(FetchDescriptor<Invoice>())
@@ -42,22 +47,11 @@ final class InvoiceListModel {
             }.filter {
                 filter == .all || $0.status == .unpaid
             }
-            readyClients = []
-            if filter == .all {
-                do {
-                    readyClients = try eligibleClients(in: ModelContext(context.container))
-                } catch {
-                    // Existing invoice history can still be read even when work eligibility cannot be checked.
-                    if summaries.isEmpty { throw error }
-                    Self.logger.error("Failed to load invoice creation choices: \(error, privacy: .public)")
-                }
-            }
             alert = nil
             loadState = .loaded
         } catch {
             Self.logger.error("Failed to load invoices: \(error, privacy: .public)")
             summaries = []
-            readyClients = []
             loadState = .failed
             alert = FeatureAlert(
                 title: "Invoices Unavailable",
@@ -66,14 +60,25 @@ final class InvoiceListModel {
         }
     }
 
-    private func eligibleClients(in context: ModelContext) throws -> [ReadyClient] {
-        let eligible = try InvoiceEligibilityRules.firstChoicesByClient(in: context)
-        guard !eligible.isEmpty else { return [] }
-        return try context.fetch(FetchDescriptor<Client>(sortBy: [SortDescriptor(\.name)])).compactMap { client in
-            guard let first = eligible[client.persistentModelID] else { return nil }
-            return ReadyClient(id: client.persistentModelID, name: client.name,
-                contact: client.phone.flatMap(TextNormalization.optional) ?? client.email.flatMap(TextNormalization.optional),
-                serviceLocationName: first.serviceLocationName)
+    func loadEligibleClients(in context: ModelContext, locale: Locale) {
+        do {
+            let readContext = ModelContext(context.container)
+            let eligible = try InvoiceEligibilityRules.pendingChoicesByClient(in: readContext)
+            if eligible.isEmpty {
+                readyClients = []
+            } else {
+                let clients = try readContext.fetch(FetchDescriptor<Client>(
+                    sortBy: [SortDescriptor(\.name, comparator: .localizedStandard)]))
+                let recipients = InvoiceRecipient.resolve(among: clients, choices: eligible, locale: locale)
+                readyClients = clients.compactMap {
+                    eligible[$0.persistentModelID] == nil ? nil : recipients[$0.persistentModelID]
+                }
+            }
+            creationCheckFailed = false
+        } catch {
+            readyClients = []
+            creationCheckFailed = true
+            Self.logger.error("Failed to load invoice creation choices: \(error, privacy: .public)")
         }
     }
 }

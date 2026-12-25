@@ -50,6 +50,66 @@ final class InvoiceFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testMatchingClientNamesShowEligibleHorsesThroughInvoiceCreation() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceMatchingNames-\(UUID())", scenario: "invoice-matching-names")
+        defer { app.terminate() }
+        openInvoices(in: app)
+
+        let milo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invoice Client · Milo")).firstMatch
+        let scout = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invoice Client · Scout")).firstMatch
+        XCTAssertTrue(milo.waitForExistence(timeout: 5))
+        XCTAssertTrue(scout.exists)
+        milo.tap()
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Milo"].exists)
+        generateInvoiceForFirstVisit(in: app, number: "0001")
+
+        let add = app.navigationBars["Invoices"].buttons["invoice-list-create"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.press(forDuration: 0.1)
+        let scoutOption = app.buttons["Invoice Client · Scout"]
+        XCTAssertTrue(scoutOption.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Invoice Client · Milo"].exists)
+        scoutOption.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Scout"].exists)
+        generateInvoiceForFirstVisit(in: app, number: "0002")
+    }
+
+    @MainActor
+    func testMatchingClientsAtDifferentLocationsKeepTheirLocationThroughInvoiceCreation() {
+        continueAfterFailure = false
+        let app = launch(storeName: "InvoiceMatchingLocations-\(UUID())", scenario: "invoice-matching-locations")
+        defer { app.terminate() }
+        openInvoices(in: app)
+
+        let firstSite = "Invoice Service Location"
+        let secondSite = "South Field"
+        let firstClient = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@", "Invoice Client · \(firstSite)")).firstMatch
+        let secondClient = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@", "Invoice Client · \(secondSite)")).firstMatch
+        XCTAssertTrue(firstClient.waitForExistence(timeout: 5))
+        XCTAssertTrue(secondClient.exists)
+        firstClient.tap()
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["invoice-recipient-detail"].label, firstSite)
+        generateInvoiceForFirstVisit(in: app, number: "0001")
+
+        let add = app.navigationBars["Invoices"].buttons["invoice-list-create"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.press(forDuration: 0.1)
+        let choice = app.buttons["Invoice Client · \(secondSite)"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Invoice Client · \(firstSite)"].exists)
+        choice.press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Create Invoice"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["invoice-recipient-detail"].label, secondSite)
+        generateInvoiceForFirstVisit(in: app, number: "0002")
+    }
+
+    @MainActor
     private func generateInvoiceForFirstVisit(in app: XCUIApplication, number: String) {
         let visit = app.buttons["invoice-visit-choice-0"]
         XCTAssertTrue(visit.waitForExistence(timeout: 5))
@@ -273,15 +333,18 @@ final class InvoiceFlowUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(
             storeName: "InvoiceSelectAllLarge-\(UUID().uuidString)",
-            preferredContentSizeCategory: "UICTContentSizeCategoryAccessibilityXXXL",
+            largestText: true,
             colorScheme: "dark"
         )
         defer { app.terminate() }
         let create = app.buttons["today-create-invoice-action"]
         XCTAssertTrue(create.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !create.isHittable { app.swipeUp() }
+        XCTAssertTrue(create.isHittable)
         create.tap()
         let all = app.switches["invoice-select-all-action"]
         XCTAssertTrue(all.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !all.isHittable { app.swipeUp() }
         XCTAssertTrue(all.isHittable)
         all.tap()
         XCTAssertEqual(all.value as? String, "Selected")
@@ -462,6 +525,18 @@ final class InvoiceFlowUITests: XCTestCase {
             app.descendants(matching: .any)["invoice-detail-0148"]
                 .waitForExistence(timeout: 5)
         )
+        XCTAssertTrue(app.navigationBars["Invoice 0148"].exists)
+        let content = app.descendants(matching: .any)["invoice-native-detail-content"]
+        XCTAssertFalse(content.staticTexts["Invoice 0148"].exists)
+        let business = app.staticTexts["invoice-detail-business-name"]
+        let status = app.staticTexts["Status, Unpaid"]
+        XCTAssertTrue(business.exists && status.exists)
+        XCTAssertGreaterThan(status.frame.minX, business.frame.minX)
+        XCTAssertLessThan(abs(status.frame.midY - business.frame.minY), 42)
+        let headerCapture = XCTAttachment(screenshot: app.screenshot())
+        headerCapture.name = "Invoice identity and trailing payment status"
+        headerCapture.lifetime = .keepAlways
+        add(headerCapture)
         let markPaid = app.buttons["invoice-mark-paid-action"]
         let share = app.buttons["invoice-share-pdf-action"]
         XCTAssertTrue(markPaid.waitForExistence(timeout: 3))
@@ -477,13 +552,13 @@ final class InvoiceFlowUITests: XCTestCase {
     func testInvoiceEntryRemainsUsableAtLargeDynamicType() {
         let app = launch(
             storeName: "InvoiceLargeType-\(UUID().uuidString)",
-            preferredContentSizeCategory:
-                "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"
+            largestText: true
         )
         defer { app.terminate() }
 
         let createInvoice = app.buttons["today-create-invoice-action"]
         XCTAssertTrue(createInvoice.waitForExistence(timeout: 3))
+        for _ in 0..<4 where !createInvoice.isHittable { app.swipeUp() }
         XCTAssertTrue(createInvoice.isHittable)
         XCTAssertTrue(accessibilityText(of: createInvoice).contains("Create Invoice"))
         createInvoice.tap()
@@ -493,6 +568,7 @@ final class InvoiceFlowUITests: XCTestCase {
             createInvoice.tap()
         }
         XCTAssertTrue(firstVisit.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !firstVisit.isHittable { app.swipeUp() }
         XCTAssertTrue(firstVisit.isHittable)
         XCTAssertTrue(firstVisit.label.hasPrefix("Invoice Service Location,"))
         XCTAssertTrue(accessibilityText(of: firstVisit).contains("50"))
@@ -508,6 +584,19 @@ final class InvoiceFlowUITests: XCTestCase {
 
         let detail = app.descendants(matching: .any)["invoice-detail-0001"]
         XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        let business = app.staticTexts["invoice-detail-business-name"]
+        let status = app.staticTexts["Status, Unpaid"]
+        XCTAssertTrue(business.exists && status.exists)
+        XCTAssertTrue(app.navigationBars["Invoice"].exists)
+        let number = app.staticTexts["invoice-detail-number"]
+        XCTAssertTrue(number.exists && number.isHittable)
+        XCTAssertEqual(number.label, "Invoice 0001")
+        XCTAssertGreaterThanOrEqual(status.frame.minY, business.frame.maxY - 1)
+        XCTAssertEqual(status.frame.minX, business.frame.minX, accuracy: 2)
+        let headerCapture = XCTAttachment(screenshot: app.screenshot())
+        headerCapture.name = "Invoice identity and stacked payment status at largest text"
+        headerCapture.lifetime = .keepAlways
+        add(headerCapture)
         XCTAssertTrue(
             app.descendants(matching: .any)["invoice-native-detail-content"]
                 .waitForExistence(timeout: 3)
@@ -516,15 +605,11 @@ final class InvoiceFlowUITests: XCTestCase {
             app.descendants(matching: .any)["invoice-detail-amount-due"]
                 .waitForExistence(timeout: 3)
         )
-        XCTAssertTrue(app.staticTexts["Milo"].exists)
-        XCTAssertTrue(app.staticTexts["Trim"].exists)
-        XCTAssertTrue(app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "50")
-        ).firstMatch.exists)
         let lineItem = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Milo, Trim")
         ).firstMatch
-        XCTAssertTrue(lineItem.waitForExistence(timeout: 3))
+        for _ in 0..<6 where !lineItem.isHittable { detail.swipeUp() }
+        XCTAssertTrue(lineItem.isHittable)
         XCTAssertFalse(lineItem.label.contains("50"))
         XCTAssertTrue((lineItem.value as? String)?.contains("50") == true)
     }
@@ -813,7 +898,7 @@ final class InvoiceFlowUITests: XCTestCase {
     @MainActor
     private func launch(
         storeName: String,
-        preferredContentSizeCategory: String? = nil,
+        largestText: Bool = false,
         currencyCode: String = "USD",
         localeIdentifier: String = "en_US",
         colorScheme: String? = nil,
@@ -830,10 +915,11 @@ final class InvoiceFlowUITests: XCTestCase {
             "-AppleLanguages", "(en)",
             "-AppleLocale", localeIdentifier,
         ]
-        if let preferredContentSizeCategory {
+        if largestText {
+            app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
             app.launchArguments += [
                 "-UIPreferredContentSizeCategoryName",
-                preferredContentSizeCategory,
+                "UICTContentSizeCategoryAccessibilityXXXL",
             ]
         }
         app.launch()

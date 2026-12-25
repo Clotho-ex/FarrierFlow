@@ -215,6 +215,7 @@ private struct AppDependencies {
         }
         #if DEBUG
         if !cloudEnabled {
+            backupSyncModel.sharingFixtureAllowsWrites = ClientCompanionUITestFixtures.farrierAllowsSharingWrites
             do { backupSyncModel.sharingFixture = try ClientCompanionUITestFixtures.farrierAccess(container: container) }
             catch { assertionFailure("Could not prepare isolated farrier sharing fixture") }
         }

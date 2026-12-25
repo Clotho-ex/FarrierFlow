@@ -36,6 +36,7 @@ final class SyncJournalStore {
         if let data = state.journalData {
             var journal = try JSONDecoder().decode(SyncJournal.self, from: data)
             try journal.verifyBinding(accountID: accountID, workspaceID: workspaceID)
+            guard journal.deviceID != deviceID || state.deviceID != deviceID else { return }
             journal.rebindDevice(to: deviceID)
             state.journalData = try JSONEncoder().encode(journal)
         } else {
@@ -52,7 +53,7 @@ final class SyncJournalStore {
         let context = ModelContext(container)
         var journal = try Self.read(in: context)
         let committed = try SyncGraphCodec.capture(in: context)
-        let batch = try journal.stage(committed)
+        guard let batch = try journal.stage(committed) else { return nil }
         try Self.write(journal, in: context)
         try context.save()
         return batch
@@ -69,7 +70,9 @@ final class SyncJournalStore {
     func update(_ change: (inout SyncJournal) throws -> Void) throws {
         let context = ModelContext(container)
         var journal = try Self.read(in: context)
+        let previous = journal
         try change(&journal)
+        guard journal != previous else { return }
         try Self.write(journal, in: context)
         try context.save()
     }

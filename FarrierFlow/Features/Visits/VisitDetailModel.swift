@@ -29,14 +29,6 @@ nonisolated struct VisitHorseResult: Equatable, Identifiable {
     let subtotal: MoneyAvailability
 }
 
-nonisolated struct VisitInvoiceClient: Equatable, Identifiable {
-    let id: PersistentIdentifier
-    let name: String
-    let contact: String?
-
-    var label: String { [name, contact].compactMap { $0 }.joined(separator: " · ") }
-}
-
 nonisolated struct VisitDetail: Equatable {
     let visitID: PersistentIdentifier
     let startedAt: Date
@@ -49,7 +41,7 @@ nonisolated struct VisitDetail: Equatable {
     let horses: [VisitHorseResult]
     let total: MoneyAvailability
     let invoices: [InvoiceSummary]
-    let invoiceClients: [VisitInvoiceClient]
+    let invoiceClients: [InvoiceRecipient]
     let isCorrectionLocked: Bool
 }
 
@@ -217,21 +209,9 @@ final class VisitDetailModel {
         )
     }
 
-    private static func invoiceClients(for visit: Visit, locale: Locale) -> [VisitInvoiceClient] {
+    private static func invoiceClients(for visit: Visit, locale: Locale) -> [InvoiceRecipient] {
         do {
-            let eligible = try InvoiceEligibilityRules.eligibleClientIDs(in: visit)
-            var clients: [PersistentIdentifier: VisitInvoiceClient] = [:]
-            for member in visit.visitHorses {
-                guard let client = member.horse?.client,
-                      eligible.contains(client.persistentModelID) else { continue }
-                let id = client.persistentModelID
-                let contact = TextNormalization.optional(client.email ?? "") ?? TextNormalization.optional(client.phone ?? "")
-                clients[id] = VisitInvoiceClient(id: id, name: client.name, contact: contact)
-            }
-            return clients.values.sorted {
-                let order = $0.label.compare($1.label, options: [.caseInsensitive, .numeric], locale: locale)
-                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
-            }
+            return try InvoiceRecipient.eligible(in: visit, locale: locale)
         } catch {
             logger.error("Could not check invoice eligibility for visit: \(error, privacy: .private)")
             return []

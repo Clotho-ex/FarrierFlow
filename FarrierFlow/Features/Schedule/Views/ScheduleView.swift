@@ -8,7 +8,6 @@ struct ScheduleView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appWorkflowActions) private var workflowActions
     @Binding var opensCompletedSchedule: Bool
     let scheduleReselection: Bool
@@ -108,7 +107,7 @@ struct ScheduleView: View {
                 }
             }
             .onAppear(perform: reload)
-            .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+            .onReturnFromBackground(reload)
             .onChange(of: calendar) { _, _ in reload() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
                 reload()

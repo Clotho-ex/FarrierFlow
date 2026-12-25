@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import FarrierFlow
 
@@ -45,6 +46,63 @@ struct CloudAccountSessionTests {
         #expect(model.accountID == nil)
         #expect(events.stopped > stoppedBefore)
         #expect(model.state == .waitingForConnection)
+    }
+
+    @Test
+    func foregroundRevalidationKeepsConnectedUIAndFencesAStaleRestore() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.defaults.removePersistentDomain(forName: fixture.name) }
+        let events = SessionEvents()
+        let session = CloudAccountSession(authentication: fixture.auth, preferences: fixture.defaults,
+            connected: { events.connected.append($0) }, stopped: { events.didStop() })
+        let model = BackupSyncModel(session: session, preferences: fixture.defaults)
+        await model.resumeFromBackground()
+        let priorStops = events.stopped
+
+        model.suspendForBackground()
+        await fixture.auth.pauseRestore()
+        let oldResume = Task { await model.resumeFromBackground() }
+        await fixture.auth.waitForRestore()
+        #expect(model.accountState == .connected)
+        #expect(session.accountID == fixture.auth.id)
+        #expect(!model.isForegroundSyncAllowed)
+        #expect(events.stopped == priorStops)
+
+        model.suspendForBackground()
+        await model.resumeFromBackground()
+        await fixture.auth.resumeRestore()
+        await oldResume.value
+        #expect(model.isForegroundSyncAllowed)
+        #expect(events.connected == [fixture.auth.id, fixture.auth.id])
+        #expect(await fixture.auth.restoreCount == 3)
+        #expect(events.stopped == priorStops)
+    }
+
+    @Test
+    func failedForegroundCredentialCheckStillStopsSync() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.defaults.removePersistentDomain(forName: fixture.name) }
+        let events = SessionEvents()
+        let session = CloudAccountSession(authentication: fixture.auth, preferences: fixture.defaults,
+            connected: { events.connected.append($0) }, stopped: { events.didStop() })
+        let model = BackupSyncModel(session: session, preferences: fixture.defaults)
+        await model.resumeFromBackground()
+        let priorStops = events.stopped
+        model.suspendForBackground()
+        await fixture.auth.removeSavedSession()
+        await model.resumeFromBackground()
+        #expect(model.accountState == .localOnly)
+        #expect(session.accountID == nil)
+        #expect(events.connected == [fixture.auth.id])
+        #expect(events.stopped == priorStops + 1)
+    }
+
+    @Test
+    func appSwitcherKeepsForegroundPermissionWhileHomeOrLockRevokesIt() {
+        #expect(ForegroundSyncAccess.change(for: .inactive, protectedDataAvailable: true) == nil)
+        #expect(ForegroundSyncAccess.change(for: .active, protectedDataAvailable: true) == true)
+        #expect(ForegroundSyncAccess.change(for: .background, protectedDataAvailable: true) == false)
+        #expect(ForegroundSyncAccess.change(for: .active, protectedDataAvailable: false) == false)
     }
 
     @Test

@@ -217,7 +217,7 @@ struct ClientVisitSummaryTests {
 
         try InvoicePaymentUseCase.recordPayment(invoiceID: invoiceID, method: .cash, receivedAt: graph.now,
             note: "PRIVATE PAYMENT NOTE", in: ModelContext(graph.container))
-        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
+        #expect(preview.checkedDocument(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
         #expect(preview.failure == .billingChanged)
         #expect(!FileManager.default.fileExists(atPath: document.url.path))
         try request.withoutBilling.checkCurrent(in: graph.container, library: graph.library, now: graph.now, locale: graph.locale)
@@ -694,12 +694,12 @@ struct ClientVisitSummaryTests {
         #expect(metadata.url == document.url)
         #expect(metadata.imageProvider != nil)
         #expect(shareItem.activityViewController(controller, itemForActivityType: nil) as? URL == document.url)
-        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) != nil)
+        #expect(preview.checkedDocument(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) != nil)
         let other = ModelContext(graph.container)
         let visit = try #require(try other.existingModel(Visit.self, for: graph.visitID))
         visit.serviceLocationNameSnapshot = "Corrected location"
         try DomainGraphValidator.save(other)
-        #expect(preview.prepareShare(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
+        #expect(preview.checkedDocument(request, in: graph.container, library: graph.library, now: graph.now, locale: graph.locale) == nil)
         #expect(!FileManager.default.fileExists(atPath: document.url.path))
         #expect(preview.failure == .changed)
         #expect(FileManager.default.fileExists(atPath: graph.fileStore.canonicalURL(for: graph.photoID).path))

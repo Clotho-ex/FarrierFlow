@@ -137,16 +137,13 @@ struct UITestLaunchConfiguration {
     func prepare(_ container: ModelContainer) throws {
         guard let storeURL else { return }
         if let scenario {
+            let photographRootURL = storeURL.deletingPathExtension()
+                .appending(path: PhotographConstants.rootDirectoryName, directoryHint: .isDirectory)
             try UITestFixtures.seed(
                 scenario,
                 in: container,
                 currencyCode: businessCurrencyCode,
-                photographRootURL: storeURL
-                    .deletingPathExtension()
-                    .appending(
-                        path: PhotographConstants.rootDirectoryName,
-                        directoryHint: .isDirectory
-                    ),
+                photographRootURL: photographRootURL,
                 showcasePhotoSourceURL: isScreenshotMode
                     ? storeURL.deletingLastPathComponent().appending(
                         path: "ShowcaseHoofPhotos",
@@ -156,6 +153,13 @@ struct UITestLaunchConfiguration {
                 now: referenceDate ?? .now,
                 screenshotStage: screenshotStage
             )
+            if scenario == .visitSummary, launchMode == .isolated,
+               ProcessInfo.processInfo.environment["FARRIERFLOW_UI_TEST_UNREADABLE_SUMMARY_PHOTOS"] == "1" {
+                let fileStore = PhotographFileStore(rootURL: photographRootURL)
+                for photograph in try container.mainContext.fetch(FetchDescriptor<Photograph>()) {
+                    try Data("Unreadable UI test photo".utf8).write(to: fileStore.canonicalURL(for: photograph.id))
+                }
+            }
             if scenario == .nextAppointment,
                ProcessInfo.processInfo.environment["FARRIERFLOW_UI_TEST_NEXT_APPOINTMENT_CARD"] == "1",
                let onboardingDefaults {
@@ -193,6 +197,8 @@ enum UITestScenario: String {
     case todayFuture = "today-future"
     case todayComplete = "today-complete"
     case invoiceReady = "invoice-ready"
+    case invoiceMatchingNames = "invoice-matching-names"
+    case invoiceMatchingAtDifferentLocations = "invoice-matching-locations"
     case paymentPending = "payment-pending"
     case deletionReferences = "deletion-references"
     case nextAppointment = "next-appointment"

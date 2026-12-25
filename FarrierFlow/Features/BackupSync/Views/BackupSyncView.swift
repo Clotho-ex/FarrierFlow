@@ -11,6 +11,8 @@ private enum BackupSyncLayout {
     static let cardRadius: CGFloat = 20
     static let symbolSide: CGFloat = 24
     static let symbolFont: Font = .system(size: 19, weight: .semibold)
+    static let backupRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: SpacingTokens.standard,
+                                           bottom: SpacingTokens.tight, trailing: SpacingTokens.standard)
 }
 
 enum BackupSyncRoute: Hashable { case account }
@@ -420,18 +422,14 @@ struct BackupSyncView: View {
                 locale: locale
             )
             .accessibilityIdentifier("backup-sync-status")
+            .listRowInsets(BackupSyncLayout.backupRowInsets)
             if let status {
                 if status.pendingBillingHoldCount > 0 {
-                    LabeledContent {
-                        BackupStatusPill(title: BackupSyncCopy.needsReview, tone: .warning)
-                    } label: {
-                        Text(BackupSyncCopy.pendingBillingHold)
-                        Text(status.pendingBillingHoldCount, format: .number)
-                            .rollingStateText(value: status.pendingBillingHoldCount)
-                            .foregroundStyle(ColorTokens.textSecondary)
-                    }
+                    billingSafeguardRow(count: status.pendingBillingHoldCount, showsStatus: state != .needsReview)
+                        .listRowInsets(BackupSyncLayout.backupRowInsets)
                 }
                 BackupProtectionDetails(status: status)
+                    .listRowInsets(BackupSyncLayout.backupRowInsets)
             }
             if needsReview {
                 reviewChangesAction
@@ -442,6 +440,7 @@ struct BackupSyncView: View {
                 .farrierFlowBorderedAction()
                 .disabled(model.runtime?.state == .syncingRecords || model.runtime?.state == .syncingPhotos)
                 .accessibilityIdentifier("backup-sync-retry")
+                .listRowInsets(BackupSyncLayout.backupRowInsets)
             }
         } header: {
             zoneHeading(BackupSyncCopy.backupZone, identifier: "backup-sync-backup-heading")
@@ -450,6 +449,27 @@ struct BackupSyncView: View {
                 .accessibilityIdentifier("backup-sync-protection-explanation")
         }
         .listRowBackground(ColorTokens.surface)
+    }
+
+    private func billingSafeguardRow(count: Int, showsStatus: Bool) -> some View {
+        LabeledContent {
+            if showsStatus {
+                BackupStatusPill(title: BackupSyncCopy.needsReview, tone: .warning)
+            } else {
+                billingSafeguardCount(count)
+            }
+        } label: {
+            Text(BackupSyncCopy.pendingBillingHold)
+            if showsStatus {
+                billingSafeguardCount(count)
+            }
+        }
+    }
+
+    private func billingSafeguardCount(_ count: Int) -> some View {
+        Text(count, format: .number)
+            .rollingStateText(value: count)
+            .foregroundStyle(ColorTokens.textSecondary)
     }
 
     private var reviewChangesAction: some View {
@@ -620,7 +640,7 @@ private struct BackupSummaryStatusRow: View {
     let locale: Locale
 
     var body: some View {
-        HStack(alignment: .top, spacing: BackupSyncLayout.contentGap) {
+        HStack(alignment: .top, spacing: BackupSyncLayout.rowGap) {
             Image(systemName: systemImage)
                 .font(BackupSyncLayout.symbolFont)
                 .symbolRenderingMode(.hierarchical)
@@ -708,7 +728,7 @@ private struct BackupProtectionDetails: View {
 
     var body: some View {
         DisclosureGroup {
-            VStack(alignment: .leading, spacing: BackupSyncLayout.contentGap) {
+            VStack(alignment: .leading, spacing: BackupSyncLayout.rowGap) {
                 ForEach(Self.categories, id: \.kind) { category in
                     if let count = status.recordCounts[category.kind], count.total > 0 {
                         countRow(category.title, protected: count.protected, total: count.total)
@@ -730,7 +750,7 @@ private struct BackupProtectionDetails: View {
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
             }
-            .padding(.vertical, SpacingTokens.compact)
+            .padding(.vertical, SpacingTokens.tight)
         } label: {
             Label("What’s Backed Up", systemImage: "tray.full")
                 .foregroundStyle(ColorTokens.textPrimary)

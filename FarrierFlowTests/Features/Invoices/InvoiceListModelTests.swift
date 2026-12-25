@@ -7,6 +7,48 @@ import Testing
 @MainActor
 struct InvoiceListModelTests {
     @Test
+    func matchingContactAndHorseUseEligibleLocationInListAndComposer() throws {
+        let graph = try makeMatchingClients(horseNames: ("Milo", "Milo"), phoneNumbers: ("5550100", "555-0100"),
+            barnNames: ("North Field", "South Field"))
+
+        let list = InvoiceListModel()
+        list.load(in: graph.container.mainContext, locale: graph.locale)
+        let north = try #require(list.readyClients.first { $0.id == graph.firstClientID })
+        let south = try #require(list.readyClients.first { $0.id == graph.secondClientID })
+        #expect(north.label(locale: graph.locale) == "Alex Carter · North Field")
+        #expect(south.label(locale: graph.locale) == "Alex Carter · South Field")
+        #expect(!north.isAmbiguous && !south.isAmbiguous)
+
+        let composer = InvoiceCreationModel(clientID: south.id)
+        composer.load(in: graph.container.mainContext, locale: graph.locale)
+        #expect(composer.recipient == south)
+        #expect(composer.visitChoices.map(\.serviceLocationName) == ["South Field"])
+        composer.selectAll()
+        #expect(composer.canGenerate)
+    }
+
+    @Test
+    func identicalRenderedPhoneAndHorseAreQualifiedInListAndComposer() throws {
+        let graph = try makeMatchingClients(horseNames: ("Scout", "5550100"), phoneNumbers: ("5550100", nil),
+            barnNames: ("North Field", "North Field"))
+        let list = InvoiceListModel()
+        list.load(in: graph.container.mainContext, locale: graph.locale)
+
+        let phone = try #require(list.readyClients.first { $0.id == graph.firstClientID })
+        let horse = try #require(list.readyClients.first { $0.id == graph.secondClientID })
+        #expect(phone.label(locale: graph.locale) == "Alex Carter · Phone · 5550100")
+        #expect(horse.label(locale: graph.locale) == "Alex Carter · Horses · 5550100")
+        #expect(!phone.isAmbiguous && !horse.isAmbiguous)
+        for client in [phone, horse] {
+            let composer = InvoiceCreationModel(clientID: client.id)
+            composer.load(in: graph.container.mainContext, locale: graph.locale)
+            #expect(composer.recipient == client)
+            composer.selectAll()
+            #expect(composer.canGenerate)
+        }
+    }
+
+    @Test
     func emptyListOffersClientsWithEligibleCompletedWorkOnly() throws {
         let container = try ModelContainerFactory.inMemoryTest()
         let context = container.mainContext
@@ -115,6 +157,31 @@ struct InvoiceListModelTests {
         visitHorse.outcomeRawValue = VisitOutcome.serviced.rawValue
         _ = ModelFixtures.makeWorkItem(service: service, visitHorse: visitHorse, in: context)
         return visit
+    }
+
+    private func makeMatchingClients(horseNames: (String, String), phoneNumbers: (String?, String?),
+                                     barnNames: (String, String)) throws
+        -> (container: ModelContainer, firstClientID: PersistentIdentifier, secondClientID: PersistentIdentifier, locale: Locale) {
+        let container = try ModelContainerFactory.inMemoryTest()
+        let context = container.mainContext
+        let firstClient = Client(name: "Alex Carter", phone: phoneNumbers.0)
+        let secondClient = Client(name: "Alex Carter", phone: phoneNumbers.1)
+        let firstBarn = Barn(name: barnNames.0)
+        let secondBarn = barnNames.0 == barnNames.1 ? firstBarn : Barn(name: barnNames.1)
+        context.insert(firstClient)
+        context.insert(secondClient)
+        context.insert(firstBarn)
+        if secondBarn !== firstBarn { context.insert(secondBarn) }
+        let firstHorse = Horse(name: horseNames.0, client: firstClient, currentBarn: firstBarn)
+        let secondHorse = Horse(name: horseNames.1, client: secondClient, currentBarn: secondBarn)
+        context.insert(firstHorse)
+        context.insert(secondHorse)
+        _ = ModelFixtures.makeBusinessProfile(in: context)
+        let service = ModelFixtures.makeService(in: context)
+        _ = try completedVisit(horse: firstHorse, barn: firstBarn, service: service, startedAt: 100, in: context)
+        _ = try completedVisit(horse: secondHorse, barn: secondBarn, service: service, startedAt: 200, in: context)
+        try DomainGraphValidator.save(context)
+        return (container, firstClient.persistentModelID, secondClient.persistentModelID, Locale(identifier: "en_US"))
     }
 
     private func workItem(in visit: Visit) throws -> WorkItem {

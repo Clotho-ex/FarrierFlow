@@ -8,7 +8,6 @@ struct AppointmentMessageView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var model: AppointmentMessageModel
     @State private var didLoad = false
@@ -125,7 +124,7 @@ struct AppointmentMessageView: View {
             if !didLoad { didLoad = true; load() }
             else { model.checkForChanges(in: context) }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { model.checkForChanges(in: context) } }
+        .onReturnFromBackground { model.checkForChanges(in: context) }
         .onReceive(ModelSaveChanges.publisher(in: context.container, entities: [
             "Appointment", "AppointmentHorse", "Barn", "Horse", "Client", "Visit", "BusinessProfile"
         ])) { model.checkForChanges(in: context) }

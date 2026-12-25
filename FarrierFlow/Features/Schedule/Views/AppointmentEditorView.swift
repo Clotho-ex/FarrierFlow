@@ -25,6 +25,7 @@ struct AppointmentEditorView: View {
     @State private var showsAdditionalDetails: Bool
     @State private var dismissalBaseline: AppointmentDraft?
     private let onSaved: ((PersistentIdentifier) -> Void)?
+    private var editorTitle: LocalizedStringKey { model.appointmentID == nil ? "New Appointment" : "Edit Appointment" }
 
     init(
         appointment: Appointment? = nil,
@@ -251,11 +252,23 @@ struct AppointmentEditorView: View {
             .farrierFlowScrollBackground()
             .scrollDismissesKeyboard(.interactively)
             .disabled(!subscription.allowsMutations || model.hasVisit)
-            .navigationTitle(model.appointmentID == nil ? "New Appointment" : "Edit Appointment")
+            .navigationTitle(editorTitle)
             .toolbarTitleDisplayMode(.inline)
             .keyboardDoneAccessory(isFocused: focusedField != nil, identifier: "appointment-keyboard-done") { focusedField = nil }
             .keepFocusedInputVisible(focusedField)
             .toolbar {
+                if dynamicTypeSize.isAccessibilitySize {
+                    ToolbarItem(placement: .principal) {
+                        Text(editorTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("appointment-editor-title")
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .tint(ColorTokens.textSecondary)

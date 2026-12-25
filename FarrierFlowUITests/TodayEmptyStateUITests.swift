@@ -140,12 +140,14 @@ final class TodayEmptyStateUITests: XCTestCase {
 
     @MainActor
     func testCompletedDayRetainsItsStopAndAppointment() {
-        let app = launch(scenario: "today-complete")
+        let app = launch(scenario: "today-complete", referenceHour: 13)
         defer { app.terminate() }
+        XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
         XCTAssertTrue(app.staticTexts["All done for today"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["No appointments scheduled"].exists)
         XCTAssertFalse(app.buttons["View Schedule"].exists)
-        assertNoTodayToolbarAction(in: app)
+        XCTAssertFalse(app.navigationBars["Good afternoon"].buttons["Schedule Appointment"].exists)
         capture(app, "Today completed day light")
         let stop = app.buttons["today-stop-row"]
         XCTAssertTrue(stop.exists)
@@ -197,13 +199,18 @@ final class TodayEmptyStateUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(scenario: String, largestText: Bool = false, readOnly: Bool = false) -> XCUIApplication {
+    private func launch(scenario: String, largestText: Bool = false, readOnly: Bool = false,
+                        referenceHour: Int? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "TodayEmpty-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SUBSCRIPTION_ACCESS"] = readOnly ? "read-only" : "full"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = largestText ? "dark" : "light"
         if largestText { app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5" }
+        if let referenceHour,
+           let date = Calendar.autoupdatingCurrent.date(bySettingHour: referenceHour, minute: 0, second: 0, of: .now) {
+            app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = ISO8601DateFormatter().string(from: date)
+        }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         return app

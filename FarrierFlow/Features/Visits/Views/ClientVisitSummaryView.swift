@@ -8,7 +8,6 @@ struct ClientVisitSummaryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PhotographLibrary.self) private var library
     @State private var model: ClientVisitSummaryModel
@@ -124,7 +123,7 @@ struct ClientVisitSummaryView: View {
             VisitSummaryPreviewView(request: request)
         }
         .onAppear(perform: load)
-        .onChange(of: scenePhase) { _, phase in if phase == .active { load() } }
+        .onReturnFromBackground(load)
     }
 
     @ViewBuilder

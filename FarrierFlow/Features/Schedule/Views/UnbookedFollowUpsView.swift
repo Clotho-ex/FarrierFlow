@@ -6,7 +6,6 @@ struct UnbookedFollowUpsView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var context
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -61,7 +60,7 @@ struct UnbookedFollowUpsView: View {
         .onChange(of: workflowActions?.dismissedUnbookedFollowUps) {
             withAnimation(reduceMotion ? nil : .default) { reload() }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+        .onReturnFromBackground(reload)
         .onChange(of: calendar) { _, _ in reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
         .onReceive(ModelSaveChanges.publisher(in: context.container, entities: [

@@ -110,7 +110,9 @@ final class UserControlledDeletionUITests: XCTestCase {
         openMiloPhotos(in: app)
         let photo = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
-        app.buttons["Delete"].tap()
+        let deletePhoto = app.buttons["photograph-delete-1"]
+        XCTAssertEqual(deletePhoto.label, "Delete photo 1 of 1 for Milo")
+        deletePhoto.tap()
         let alert = app.alerts["Delete Photo?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts["You can’t recover this photo after deleting it."].exists)
@@ -127,7 +129,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         app.launch()
         openMiloPhotos(in: app)
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
-        app.buttons["Delete"].tap()
+        deletePhoto.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         alert.buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))

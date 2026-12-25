@@ -9,6 +9,7 @@ struct InvoiceCreationView: View {
     @Environment(\.modelContext) private var context
     @Environment(SubscriptionAccessModel.self) private var subscription
     @State private var model: InvoiceCreationModel
+    @State private var editingClient: Client?
     @FocusState private var isNoteFocused: Bool
 
     let clientID: PersistentIdentifier
@@ -18,6 +19,7 @@ struct InvoiceCreationView: View {
     init(
         clientID: PersistentIdentifier,
         initiallySelectedVisitID: PersistentIdentifier? = nil,
+        usesVisitRecipientContext: Bool = false,
         showsCancelAction: Bool = false,
         onGenerated: @escaping (PersistentIdentifier) -> Void
     ) {
@@ -27,7 +29,8 @@ struct InvoiceCreationView: View {
         _model = State(
             initialValue: InvoiceCreationModel(
                 clientID: clientID,
-                initiallySelectedVisitID: initiallySelectedVisitID
+                initiallySelectedVisitID: initiallySelectedVisitID,
+                usesVisitRecipientContext: usesVisitRecipientContext
             )
         )
     }
@@ -84,6 +87,9 @@ struct InvoiceCreationView: View {
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
         }
+        .sheet(item: $editingClient, onDismiss: reload) { client in
+            ClientEditorView(client: client)
+        }
         .task(id: clientID, reload)
     }
 
@@ -91,6 +97,19 @@ struct InvoiceCreationView: View {
         Form {
             RecordSection(Text("Client")) {
                 Text(model.clientName ?? "")
+                    .fontWeight(model.recipient?.detail == nil ? .regular : .semibold)
+                if let detail = model.recipient?.detail {
+                    Text(verbatim: detail).foregroundStyle(ColorTokens.textSecondary)
+                        .accessibilityIdentifier("invoice-recipient-detail")
+                }
+                if model.recipient?.isAmbiguous == true {
+                    StatusNotice(title: Text("Matching Client Names"),
+                        message: Text("Add a distinct phone number or email to tell these clients apart before invoicing."),
+                        tone: .warning)
+                    Button("Edit Client") {
+                        editingClient = try? context.existingModel(Client.self, for: clientID)
+                    }
+                }
             }
             .listRowBackground(ColorTokens.surface)
             Section {
@@ -235,6 +254,7 @@ struct InvoiceCreationView: View {
         guard subscription.allowsMutations else { return }
         guard let invoiceID = model.generate(
             in: context,
+            locale: locale,
             analyticsClient: analyticsClient
         ) else { return }
         onGenerated(invoiceID)
@@ -253,6 +273,6 @@ struct InvoiceCreationView: View {
     }
 
     private func reload() {
-        model.load(in: context)
+        model.load(in: context, locale: locale)
     }
 }

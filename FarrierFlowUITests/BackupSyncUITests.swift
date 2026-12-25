@@ -2,6 +2,31 @@ import XCTest
 
 final class BackupSyncUITests: XCTestCase {
     @MainActor
+    func testReturningKeepsExpandedBackupDetailsInPlace() {
+        continueAfterFailure = false
+        let app = openCloudFixture(state: "foreground-resume")
+        defer { app.terminate() }
+        let disclosure = app.descendants(matching: .any)["backup-sync-protection-progress"].firstMatch
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<5 where !disclosure.isHittable { app.swipeUp() }
+        XCTAssertTrue(disclosure.isHittable)
+        disclosure.press(forDuration: 0.1)
+        let detail = app.descendants(matching: .any)["backup-detail-client"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !detail.isHittable { app.swipeUp() }
+        XCTAssertTrue(detail.isHittable)
+        let before = detail.frame.midY
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+
+        XCTAssertTrue(app.navigationBars["Backup & Sync"].exists)
+        XCTAssertTrue(detail.exists && detail.isHittable, app.debugDescription)
+        XCTAssertEqual(detail.frame.midY, before, accuracy: 12)
+        attachHistoryScreenshot(app, name: "Expanded Backup details after returning")
+    }
+
+    @MainActor
     func testPhoneOnlyConflictsIdentifyTheCustomerBeforeAnyChoice() {
         for largeText in [false, true] {
             let app = openCloudFixture(state: "conflicts", dark: largeText, accessibility: largeText)
@@ -132,6 +157,10 @@ final class BackupSyncUITests: XCTestCase {
         let disclosure = app.buttons["backup-sync-protection-progress"]
         let appointment = app.descendants(matching: .any)["backup-detail-appointment"].firstMatch
         XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        let status = app.descendants(matching: .any)["backup-sync-status"].firstMatch
+        XCTAssertTrue(status.exists)
+        XCTAssertGreaterThanOrEqual(disclosure.frame.height, 44 - 0.001)
+        XCTAssertLessThan(disclosure.frame.minY - status.frame.maxY, 20)
         XCTAssertFalse(appointment.exists)
         disclosure.tap()
 

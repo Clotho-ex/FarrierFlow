@@ -8,6 +8,7 @@ private enum InvoiceActionConfirmation {
 struct InvoiceDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(\.analyticsClient) private var analyticsClient
     @Environment(SubscriptionAccessModel.self) private var subscription
@@ -46,7 +47,7 @@ struct InvoiceDetailView: View {
                 }
             }
         }
-        .navigationTitle(model.detail.map { "Invoice \($0.number)" } ?? "Invoice")
+        .navigationTitle(Text(navigationTitle))
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if shareModel.isPreparing {
@@ -163,13 +164,18 @@ struct InvoiceDetailView: View {
         .onDisappear(perform: cancelPDFPreparation)
     }
 
+    private var navigationTitle: LocalizedStringResource {
+        guard !dynamicTypeSize.isAccessibilitySize, let detail = model.detail else { return "Invoice" }
+        return "Invoice \(detail.number)"
+    }
+
     private func detailList(_ detail: InvoiceDetail) -> some View {
         let amount = formattedTotal(detail.total, currencyCode: detail.currencyCode)
 
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 36) {
                 InvoiceDetailHeader(
-                    number: detail.number,
+                    number: dynamicTypeSize.isAccessibilitySize ? detail.number : nil,
                     businessName: detail.businessName,
                     status: detail.status,
                     amount: amount
@@ -323,52 +329,50 @@ struct InvoiceDetailView: View {
 
 private struct InvoiceDetailHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let number: String
+    let number: String?
     let businessName: String
     let status: InvoiceStatus
     let amount: String
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                stacked
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 20) {
-                        identity.fixedSize()
-                        amountSummary(alignment: .trailing)
-                            .fixedSize()
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    stacked
-                }
+        let usesStackedLayout = dynamicTypeSize.isAccessibilitySize
+        let identityLayout = usesStackedLayout
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.compact))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.related))
+        VStack(alignment: .leading, spacing: SpacingTokens.standard) {
+            identityLayout {
+                identity.frame(maxWidth: .infinity, alignment: .leading)
+                statusBadge.fixedSize(horizontal: !usesStackedLayout, vertical: true)
             }
+            amountSummary(alignment: usesStackedLayout ? .leading : .trailing)
+                .frame(maxWidth: .infinity, alignment: usesStackedLayout ? .leading : .trailing)
         }
         .padding(.bottom, SpacingTokens.rowContent)
     }
 
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            identity
-            amountSummary(alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .multilineTextAlignment(.leading)
-    }
-
     private var identity: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.rowContent) {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            if let number {
+                Text("Invoice \(number)")
+                    .font(.headline)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("invoice-detail-number")
+            }
             Text(businessName)
                 .font(.title2.weight(.semibold))
-            Text("Invoice \(number)")
-                .font(.headline)
-                .foregroundStyle(ColorTokens.textSecondary)
-            StatusBadge(
-                title: statusText,
-                tone: status == .paid ? .success : .warning
-            )
-            .accessibilityLabel("Status, \(statusText)")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("invoice-detail-business-name")
         }
+    }
+
+    private var statusBadge: some View {
+        StatusBadge(
+            title: statusText,
+            tone: status == .paid ? .success : .warning
+        )
+        .accessibilityLabel("Status, \(statusText)")
     }
 
     private func amountSummary(alignment: HorizontalAlignment) -> some View {

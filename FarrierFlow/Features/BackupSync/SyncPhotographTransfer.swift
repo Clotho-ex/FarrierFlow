@@ -22,6 +22,7 @@ final class SyncPhotographTransfer {
         try check(checking)
         guard let journal = try store.journal() else { throw SyncJournalStoreError.unbound }
         try journal.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
+        let photoRecords = journal.baseline.filter { $0.kind == .photograph }
         for id in journal.pendingPhotoDeletionIDs {
             try check(checking)
             try await transport.delete(workspaceID: journal.workspaceID, photoID: id)
@@ -30,6 +31,9 @@ final class SyncPhotographTransfer {
                 try $0.verifyBinding(accountID: accountID, workspaceID: journal.workspaceID)
                 try $0.confirmPhotoDeletion(id: id)
             }
+        }
+        guard !photoRecords.isEmpty else {
+            return SyncPhotoReport(protectedIDs: [], missingIDs: [], needsReviewIDs: [])
         }
         try await library.prepareAndReconcile()
         try check(checking)
@@ -46,7 +50,7 @@ final class SyncPhotographTransfer {
         var review: [UUID] = []
         var checkpoint: [SyncPhotoManifestEntry] = []
         do {
-            for record in journal.baseline where record.kind == .photograph {
+            for record in photoRecords {
                 try check(checking)
                 do {
                     if let entry = try await syncPhoto(

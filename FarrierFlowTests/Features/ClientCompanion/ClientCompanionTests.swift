@@ -130,7 +130,7 @@ struct ClientCompanionLifecycleTests {
         model.activate()
         await model.foreground()
         let horse = try #require(model.feed.horses.first)
-        await model.loadHistory(horse)
+        await model.showRecord(.horse(.init(connectionID: horse.connectionID, horseID: horse.horseID)))
         let photo = try #require(model.histories[horse.id]?.summaries.first?.horses.first?.photos.first)
         await model.loadPhoto(photo)
         #expect(model.photos[photo.path] != nil)
@@ -152,11 +152,12 @@ struct ClientCompanionLifecycleTests {
         await model.foreground()
 
         let horse = try #require(model.feed.horses.first)
-        await model.loadHistory(horse)
+        let horseRoute = ClientCompanionRoute.horse(.init(connectionID: horse.connectionID, horseID: horse.horseID))
+        await model.showRecord(horseRoute)
         let summary = try #require(model.histories[horse.id]?.summaries.first)
         let visit = SharedVisitIdentity(connectionID: summary.connectionID, visitID: summary.visitID)
         let photo = try #require(summary.horses.first?.photos.first)
-        await model.loadSummary(visit)
+        await model.showRecord(.visit(visit))
         await model.loadPhoto(photo)
         #expect(model.openSummaries[visit.key] != nil && model.photos[photo.path] != nil)
         let originalNavigation = model.navigationResetID
@@ -175,12 +176,9 @@ struct ClientCompanionLifecycleTests {
         await model.refresh()
         #expect(model.hasLoadedFeed && model.message == nil)
         #expect(!model.isRecoveringSharedRecords)
-        let authorizedHorse = try #require(model.feed.horses.first { $0.id == horse.id })
-        await model.loadHistory(authorizedHorse)
-        await model.loadSummary(visit)
         await model.loadPhoto(photo)
         #expect(model.navigationResetID == originalNavigation)
-        #expect(model.histories[horse.id] != nil && model.openSummaries[visit.key] != nil)
+        #expect(model.histories.isEmpty && model.openSummaries[visit.key] != nil)
         #expect(model.photos[photo.path] != nil)
 
         await transport.failNextFeed(with: ClientSharingError.invalidResponse)
@@ -221,24 +219,113 @@ struct ClientCompanionLifecycleTests {
         await model.foreground()
         #expect(!model.active && model.feed.horses.isEmpty)
     }
-    @Test func successfulPollPreservesOlderPagesOpenSummaryAndVerifiedPhoto() async throws {
+    @Test func pollReauthorizesOnlyTheDisplayedHistoryPageAndKeepsItsPosition() async throws {
         let name = "ClientPaging-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
         let transport = try ClientCompanionFixtureTransport(); await transport.setHistoryCount(25)
         let model = ClientCompanionModel(preferences: defaults, transport: transport, authentication: ClientCompanionFixtureAuthentication())
         model.activate(); await model.foreground()
         let horse = try #require(model.feed.horses.first)
-        await model.loadHistory(horse); await model.loadHistory(horse, more: true); await model.loadHistory(horse, more: true)
-        let older = try #require(model.histories[horse.id]?.summaries.last)
+        let horseRoute = ClientCompanionRoute.horse(.init(connectionID: horse.connectionID, horseID: horse.horseID))
+        await model.showRecord(horseRoute)
+        let newest = try #require(model.histories[horse.id]?.summaries.first)
+        await model.loadHistory(horse, direction: .earlier)
+        let middle = try #require(model.histories[horse.id]?.summaries.map(\.id))
+        await model.loadHistory(horse, direction: .earlier)
+        let oldestPage = try #require(model.histories[horse.id])
+        let older = try #require(oldestPage.summaries.last)
+        #expect(oldestPage.summaries.count == 5 && !oldestPage.hasMore)
+        #expect(!oldestPage.summaries.contains(where: { $0.id == newest.id }))
+        #expect(model.hasMoreRecentHistory(for: horse))
         let identity = SharedVisitIdentity(connectionID: older.connectionID, visitID: older.visitID)
-        await model.loadSummary(identity)
-        let photo = try #require(older.horses.first?.photos.first); await model.loadPhoto(photo)
-        #expect(model.histories[horse.id]?.summaries.count == 25 && model.photos[photo.path] != nil)
+        let beforePoll = await transport.historyCalls
         await model.refresh()
-        #expect(model.histories[horse.id]?.summaries.count == 25)
+        #expect(await transport.historyCalls == beforePoll + 1)
+        #expect(model.histories[horse.id]?.summaries.map(\.id) == oldestPage.summaries.map(\.id))
+        await model.showRecord(.visit(identity))
+        let photo = try #require(older.horses.first?.photos.first); await model.loadPhoto(photo)
+        #expect(model.histories.isEmpty && model.photos[photo.path] != nil)
+        let beforeHistory = await transport.historyCalls
+        let beforeSummary = await transport.summaryCalls
+        await model.refresh()
+        #expect(await transport.historyCalls == beforeHistory)
+        #expect(await transport.summaryCalls == beforeSummary + 1)
         #expect(model.openSummaries[identity.key] != nil && model.photos[photo.path] != nil)
+        await model.showRecord(horseRoute)
+        #expect(await transport.historyCalls == beforeHistory + 1)
+        #expect(model.histories[horse.id]?.summaries.map(\.id) == oldestPage.summaries.map(\.id))
+        #expect(model.openSummaries.isEmpty && model.photos.isEmpty)
+        await model.loadHistory(horse, direction: .moreRecent)
+        #expect(model.histories[horse.id]?.summaries.map(\.id) == middle)
         try await transport.leave(horse.connectionID); await model.refresh()
         #expect(model.histories.isEmpty && model.openSummaries.isEmpty && model.photos.isEmpty)
+    }
+
+    @Test func photoFailureSurvivesRefreshAndOnlyExplicitRetryDownloadsItAgain() async throws {
+        let name = "ClientPhotoRetry-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let transport = try ClientCompanionFixtureTransport(firstPhotoFailureDelay: .zero)
+        let model = ClientCompanionModel(preferences: defaults, transport: transport, authentication: ClientCompanionFixtureAuthentication())
+        model.activate(); await model.foreground()
+        let summary = try #require(model.feed.summaries.first)
+        let photo = try #require(summary.horses.first?.photos.first)
+        await model.showRecord(.visit(.init(connectionID: summary.connectionID, visitID: summary.visitID)))
+        await model.loadPhoto(photo)
+        #expect(model.failedPhotoPaths.contains(photo.path) && model.photos.isEmpty)
+        await model.refresh()
+        await model.loadPhoto(photo)
+        #expect(await transport.photoCalls == 1)
+        #expect(model.failedPhotoPaths.contains(photo.path))
+        await model.loadPhoto(photo, retry: true)
+        #expect(await transport.photoCalls == 2)
+        #expect(model.failedPhotoPaths.isEmpty && model.photos[photo.path] != nil)
+    }
+
+    @Test func openingPhotoKeepsTheDownloadStartedByItsThumbnail() async throws {
+        let name = "ClientPhotoHandoff-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let transport = try ClientCompanionFixtureTransport()
+        let model = ClientCompanionModel(preferences: defaults, transport: transport, authentication: ClientCompanionFixtureAuthentication())
+        model.activate(); await model.foreground()
+        let summary = try #require(model.feed.summaries.first)
+        let photo = try #require(summary.horses.first?.photos.first)
+        let identity = SharedVisitIdentity(connectionID: summary.connectionID, visitID: summary.visitID)
+        await model.showRecord(.visit(identity))
+        await transport.setPhotoDelay(true)
+        let thumbnail = Task { await model.loadPhoto(photo) }
+        for _ in 0..<1000 { if await transport.photoDelay != nil { break }; await Task.yield() }
+        let downloadStarted = await transport.photoDelay != nil
+        thumbnail.cancel()
+        if !downloadStarted {
+            await transport.releasePhoto(); await thumbnail.value
+        }
+        try #require(downloadStarted)
+        await model.showRecord(.photo(.init(summary: identity, assetID: photo.id)))
+        await model.loadPhoto(photo)
+        await transport.releasePhoto(); await thumbnail.value
+        #expect(await transport.photoCalls == 1)
+        #expect(await !transport.photoWasCancelled)
+        #expect(model.failedPhotoPaths.isEmpty && model.photos[photo.path] != nil)
+    }
+
+    @Test func summaryFetchFailureCanBeRetriedAndRevokedSummaryRemainsUnavailable() async throws {
+        let name = "ClientSummaryRetry-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let transport = try ClientCompanionFixtureTransport(failsFirstSummary: true)
+        let model = ClientCompanionModel(preferences: defaults, transport: transport, authentication: ClientCompanionFixtureAuthentication())
+        model.activate(); await model.foreground()
+        let summary = try #require(model.feed.summaries.first)
+        let identity = SharedVisitIdentity(connectionID: summary.connectionID, visitID: summary.visitID)
+        await model.showRecord(.visit(identity))
+        #expect(model.summaryLoadStates[identity.key] == .failed)
+        #expect(model.openSummaries.isEmpty && model.photos.isEmpty)
+        await model.loadSummary(identity, force: true)
+        #expect(model.summaryLoadStates[identity.key] == nil)
+        #expect(model.openSummaries[identity.key] == summary)
+        try await transport.leave(summary.connectionID)
+        await model.refresh()
+        #expect(model.summaryLoadStates[identity.key] == .unavailable)
+        #expect(model.openSummaries.isEmpty && model.photos.isEmpty)
     }
     @Test func clearCancelsAnActualManualPhotoRequest() async throws {
         let name = "ClientPhotoCancellation-\(UUID())"

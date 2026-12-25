@@ -11,7 +11,8 @@ import UIKit
         guard let mode = ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"], mode != "chooser", !mode.hasPrefix("farrier") else { return nil }
         preferences.set(AppExperience.horseOwner.rawValue, forKey: "app.experience")
         let transport = try ClientCompanionFixtureTransport(empty: mode == "empty",
-            failsFeedAfterFirstHistory: mode == "offline-retry")
+            failsFeedAfterFirstHistory: mode == "offline-retry", failsFirstSummary: mode == "summary-retry",
+            firstPhotoFailureDelay: mode == "photo-retry" ? .seconds(8) : nil)
         let authentication = ClientCompanionFixtureAuthentication()
         let ownerAuthentication: any CloudAccountAuthentication = mode == "sign-in"
             ? ClientCompanionSignInFixture(account: authentication.id) : authentication
@@ -40,12 +41,16 @@ import UIKit
         }
         return model
     }
+    static var farrierAllowsSharingWrites: Bool {
+        ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"] != "farrier-invite-syncing"
+    }
+
     static func farrierAccess(container: ModelContainer) throws -> FarrierSharingAccess? {
         guard let mode = ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"], mode.hasPrefix("farrier") else { return nil }
         let records = try SyncGraphCodec.capture(in: ModelContext(container))
         var journal = SyncJournal(accountID: UUID(), workspaceID: UUID(), deviceID: UUID())
         while let batch = try journal.stage(records) { try journal.acknowledge(operationID: batch.operationID, revision: journal.cursor + 1) }
-        let transport = try ClientCompanionFixtureTransport(records: records, ownerConnected: mode != "farrier-invite",
+        let transport = try ClientCompanionFixtureTransport(records: records, ownerConnected: !mode.hasPrefix("farrier-invite"),
             failReviewCheck: mode == "farrier-review-retry")
         return FarrierSharingAccess(journal: journal, transport: transport)
     }
@@ -95,6 +100,11 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var feedCalls = 0
     private var nextFeedError: (any Error)?
     private var failsFeedAfterFirstHistory: Bool
+    private var failsFirstSummary: Bool
+    private(set) var historyCalls = 0
+    private(set) var summaryCalls = 0
+    private(set) var photoCalls = 0
+    private var firstPhotoFailureDelay: Duration?
     var uploadFails = false
     var verificationFails = false
     var stageConflict = false
@@ -111,10 +121,13 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var photoDelay: CheckedContinuation<Void, Never>?
     var photoWasCancelled = false
     init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true,
-         failReviewCheck: Bool = false, failsFeedAfterFirstHistory: Bool = false) throws {
+         failReviewCheck: Bool = false, failsFeedAfterFirstHistory: Bool = false,
+         failsFirstSummary: Bool = false, firstPhotoFailureDelay: Duration? = nil) throws {
         self.empty = empty; self.records = records; self.ownerConnected = ownerConnected
         self.publicationChecksUntilFailure = failReviewCheck ? 1 : nil
         self.failsFeedAfterFirstHistory = failsFeedAfterFirstHistory
+        self.failsFirstSummary = failsFirstSummary
+        self.firstPhotoFailureDelay = firstPhotoFailureDelay
         // A synthetic hoof-care image generated entirely in the isolated test process.
         bytes = try MainActor.assumeIsolated {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
@@ -178,6 +191,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     }
     func leave(_ connection: UUID) async throws { empty = true; revokeCount += 1 }
     func history(_ horse: SharedHorse, before: String?, visit: UUID?) async throws -> SharedHistoryPage {
+        historyCalls += 1
         guard !empty, horse.connectionID == connection else { return .init(summaries: [], hasMore: false, nextBefore: nil, nextBeforeVisitID: nil) }
         if failsFeedAfterFirstHistory {
             failsFeedAfterFirstHistory = false
@@ -189,10 +203,21 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
         return .init(summaries: values, hasMore: end < historyCount, nextBefore: String(end), nextBeforeVisitID: values.last?.visitID)
     }
     func summary(_ identity: SharedVisitIdentity) async throws -> SharedVisitSummary? {
+        summaryCalls += 1
+        if failsFirstSummary {
+            failsFirstSummary = false
+            throw URLError(.networkConnectionLost)
+        }
         guard !empty, identity.connectionID == connection else { return nil }
         return (0..<historyCount).map { summaryValue(index: $0) }.first { $0.visitID == identity.visitID }
     }
     func photo(_ photo: SharedPhoto) async throws -> Data {
+        photoCalls += 1
+        if let firstPhotoFailureDelay {
+            try await Task.sleep(for: firstPhotoFailureDelay)
+            self.firstPhotoFailureDelay = nil
+            throw URLError(.networkConnectionLost)
+        }
         if delaysPhoto { await withCheckedContinuation { photoDelay = $0 } }
         photoWasCancelled = Task.isCancelled
         return bytes

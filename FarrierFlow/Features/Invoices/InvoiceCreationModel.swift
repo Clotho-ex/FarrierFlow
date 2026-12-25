@@ -26,8 +26,10 @@ final class InvoiceCreationModel {
 
     let clientID: PersistentIdentifier
     private let initiallySelectedVisitID: PersistentIdentifier?
+    private let recipientVisitID: PersistentIdentifier?
     var draft: InvoiceCreationDraft?
-    private(set) var clientName: String?
+    private(set) var recipient: InvoiceRecipient?
+    var clientName: String? { recipient?.name }
     private(set) var visitChoices: [InvoiceVisitChoice] = []
     private(set) var hasValidBusinessProfile = false
     private(set) var loadState: InvoiceCreationLoadState = .loading
@@ -44,6 +46,7 @@ final class InvoiceCreationModel {
         guard
             loadState == .loaded,
             hasValidBusinessProfile,
+            recipient?.isAmbiguous == false,
             !isGenerating,
             let draft,
             InputLimits.fits(draft.note, maximum: InputLimits.notes),
@@ -82,15 +85,18 @@ final class InvoiceCreationModel {
 
     init(
         clientID: PersistentIdentifier,
-        initiallySelectedVisitID: PersistentIdentifier? = nil
+        initiallySelectedVisitID: PersistentIdentifier? = nil,
+        usesVisitRecipientContext: Bool = false
     ) {
         self.clientID = clientID
         self.initiallySelectedVisitID = initiallySelectedVisitID
+        recipientVisitID = usesVisitRecipientContext ? initiallySelectedVisitID : nil
     }
 
     func load(
         in context: ModelContext,
-        now: Date = .now
+        now: Date = .now,
+        locale: Locale = .current
     ) {
         loadState = .loading
         do {
@@ -103,7 +109,7 @@ final class InvoiceCreationModel {
             )
             let profile = try currentBusinessProfile(in: context)
             let hasValidBusinessProfile = profile.map { isValid($0) } ?? false
-            clientName = client.name
+            recipient = try InvoiceRecipient.current(for: client, in: context, locale: locale, visitID: recipientVisitID)
             visitChoices = choices
             self.hasValidBusinessProfile = hasValidBusinessProfile
 
@@ -129,7 +135,7 @@ final class InvoiceCreationModel {
             loadState = .loaded
         } catch {
             loadState = .failed
-            clientName = nil
+            recipient = nil
             visitChoices = []
             hasValidBusinessProfile = false
             alert = nil
@@ -204,10 +210,28 @@ final class InvoiceCreationModel {
     @discardableResult
     func generate(
         in context: ModelContext,
+        locale: Locale = .current,
         analyticsClient: any AnalyticsClient = NoOpAnalyticsClient(),
         deviceIDProvider: @Sendable () throws -> UUID = { try SyncDeviceIdentity.loadOrCreate() }
     ) -> PersistentIdentifier? {
         guard let draft, canGenerate else {
+            return nil
+        }
+
+        // Time can pass between reviewing the recipient and generating the invoice.
+        // Verify the current saved identity before any invoice snapshot is written.
+        let savedContext = ModelContext(context.container)
+        do {
+            guard let client = try savedContext.existingModel(Client.self, for: clientID),
+                  try InvoiceRecipient.current(for: client, in: savedContext, locale: locale, visitID: recipientVisitID) == recipient else {
+                load(in: savedContext, locale: locale)
+                alert = FeatureAlert(title: "Client Details Changed",
+                    message: "Review the client’s details before generating this invoice.")
+                return nil
+            }
+        } catch {
+            alert = FeatureAlert(title: "Couldn’t Generate Invoice",
+                message: "Your visit selection is unchanged. Try again.")
             return nil
         }
         isGenerating = true

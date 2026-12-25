@@ -9,7 +9,9 @@ struct InvoiceEligibilityRulesTests {
     @Test
     func oneHistoryPassPreservesEachClientsOldestEligibleWork() throws {
         let graph = try makeEligibilityGraph()
-        let choices = try InvoiceEligibilityRules.firstChoicesByClient(in: graph.context)
+        let choices = try InvoiceEligibilityRules.pendingChoicesByClient(in: graph.context).compactMapValues {
+            InvoiceEligibilityRules.firstChoice(in: $0)
+        }
         #expect(choices.count == 2)
         #expect(choices[graph.alexID]?.id == graph.earlyVisitID)
         #expect(choices[graph.alexID]?.subtotalMinorUnits == 4_000)
@@ -20,10 +22,32 @@ struct InvoiceEligibilityRulesTests {
         }
         try #require(work).applyBillingHold(UUID())
         try DomainGraphValidator.save(graph.context)
-        let afterHold = try InvoiceEligibilityRules.firstChoicesByClient(in: graph.context)
+        let afterHold = try InvoiceEligibilityRules.pendingChoicesByClient(in: graph.context).compactMapValues {
+            InvoiceEligibilityRules.firstChoice(in: $0)
+        }
         #expect(afterHold[graph.alexID]?.id == graph.mixedVisitID)
         #expect(afterHold[graph.alexID]?.subtotalMinorUnits == 20_000)
         #expect(afterHold[graph.blairID]?.subtotalMinorUnits == 7_000)
+    }
+
+    @Test
+    func completedVisitDistinguishesMatchingClientsAndComposerKeepsThatContext() throws {
+        let graph = try makeEligibilityGraph()
+        let alex = try #require(try graph.context.existingModel(Client.self, for: graph.alexID))
+        let blair = try #require(try graph.context.existingModel(Client.self, for: graph.blairID))
+        alex.phone = "555-0100"
+        blair.name = alex.name
+        blair.phone = "5550100"
+        try DomainGraphValidator.save(graph.context)
+
+        let locale = Locale(identifier: "en_US")
+        let detail = try VisitDetailModel.loadDetail(visitID: graph.mixedVisitID, in: graph.context, locale: locale)
+        #expect(detail.invoiceClients.map { $0.label(locale: locale) } == ["Alex Carter · Milo", "Alex Carter · Scout"])
+        let composer = InvoiceCreationModel(
+            clientID: graph.alexID, initiallySelectedVisitID: graph.mixedVisitID, usesVisitRecipientContext: true)
+        composer.load(in: graph.context, locale: locale)
+        #expect(composer.recipient?.detail == "Milo")
+        #expect(composer.draft?.selectedVisitIDs == [graph.mixedVisitID])
     }
 
     @Test

@@ -57,7 +57,7 @@ struct VisitSummaryPreviewView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Share PDF", systemImage: "square.and.arrow.up") {
-                    sharing = model.prepareShare(request, in: context.container, library: library, now: appClock.now(), locale: locale)
+                    sharing = model.checkedDocument(request, in: context.container, library: library, now: appClock.now(), locale: locale)
                 }
                 .farrierFlowToolbarAction()
                 .disabled(model.document == nil || model.isPreparing)
@@ -94,8 +94,9 @@ struct VisitSummaryPreviewView: View {
         .alert(item: $model.alert) { Alert(title: Text($0.title), message: Text($0.message)) }
         .onChange(of: publishes) { _, value in
             if !value {
-                model.clear()
-                preparationRevision += 1
+                if model.document != nil {
+                    _ = model.checkedDocument(request, in: context.container, library: library, now: appClock.now(), locale: locale)
+                }
                 sharingCheckRevision += 1
             }
         }
@@ -151,26 +152,40 @@ struct VisitSummaryPreviewView: View {
                 .controlSize(.large)
                 .disabled(publication.busy)
                 .accessibilityIdentifier("summary-publish-open")
-            case .backupUnavailable, .serviceUnavailable, .syncing:
-                SharingAvailabilityNotice(availability: availability)
             case .reviewChoices:
-                SharingAvailabilityNotice(availability: availability)
                 Button { dismiss() } label: {
-                    Text("Review Choices").frame(maxWidth: .infinity)
+                    sharingFooterLabel(Text("Review Choices"))
                 }
                 .farrierFlowBorderedAction()
             default:
-                SharingAvailabilityNotice(availability: availability)
                 Button { publishes = true } label: {
-                    Text("Sharing Details").frame(maxWidth: .infinity)
+                    HStack(spacing: SpacingTokens.compact) {
+                        Text(SharingAvailabilityNotice.content(for: availability).title)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.forward")
+                            .font(.footnote.weight(.semibold))
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .accessibilityHidden(true)
+                    }
+                    .farrierFlowStandardPrimaryActionLabel()
                 }
                 .farrierFlowBorderedAction()
+                .accessibilityHint("Opens Sharing Details")
                 .accessibilityIdentifier("summary-sharing-details")
             }
         }
         .padding(.horizontal, SpacingTokens.standard)
         .padding(.vertical, SpacingTokens.compact)
         .background(ColorTokens.background)
+    }
+
+    private func sharingFooterLabel(_ title: Text) -> some View {
+        title
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
     }
 }
 

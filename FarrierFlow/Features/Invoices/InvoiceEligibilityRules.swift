@@ -19,44 +19,53 @@ enum InvoiceEligibilityRules {
             throw InvoiceEligibilityError.clientUnavailable
         }
 
-        let visits = try context.fetch(FetchDescriptor<Visit>())
-        var serviceMemberships: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+        let visits = try pendingCompletedVisits(in: context, for: client)
         return try visits.compactMap { visit in
-            let work = try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships)[client.persistentModelID] ?? []
+            let work = try eligibleWorkItemsByClient(in: visit)[client.persistentModelID] ?? []
             return try choice(for: visit, workItems: work)
         }.sorted(by: choicePrecedes)
     }
 
-    static func firstChoicesByClient(in context: ModelContext) throws -> [PersistentIdentifier: InvoiceVisitChoice] {
-        let visits = try context.fetch(FetchDescriptor<Visit>(predicate: #Predicate { $0.completedAt != nil }))
-        var first: [PersistentIdentifier: InvoiceVisitChoice] = [:]
-        var serviceMemberships: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
-        for visit in visits {
-            for (clientID, work) in try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships) {
-                guard let candidate = try choice(for: visit, workItems: work) else { continue }
-                if let previous = first[clientID], !choicePrecedes(candidate, previous) { continue }
-                first[clientID] = candidate
+    static func firstChoice(in choices: [InvoiceVisitChoice]) -> InvoiceVisitChoice? {
+        choices.min(by: choicePrecedes)
+    }
+
+    static func pendingChoicesByClient(in context: ModelContext) throws -> [PersistentIdentifier: [InvoiceVisitChoice]] {
+        var choices: [PersistentIdentifier: [InvoiceVisitChoice]] = [:]
+        for visit in try pendingCompletedVisits(in: context) {
+            for (clientID, candidate) in try pendingChoices(in: visit) {
+                choices[clientID, default: []].append(candidate)
             }
         }
-        return first
+        return choices
+    }
+
+    private static func pendingCompletedVisits(in context: ModelContext, for client: Client? = nil) throws -> [Visit] {
+        let descriptor = FetchDescriptor<WorkItem>(predicate: #Predicate {
+            $0.invoiceLineItem == nil && $0.billingHoldID == nil
+        })
+        var visited = Set<PersistentIdentifier>()
+        return try context.fetch(descriptor).compactMap { item in
+            guard let member = item.visitHorse, let visit = member.visit, visit.completedAt != nil,
+                  client == nil || member.horse?.client === client,
+                  visited.insert(visit.persistentModelID).inserted else { return nil }
+            return visit
+        }
     }
 
     static func eligibleWorkItems(for client: Client, in visit: Visit) throws -> [WorkItem] {
-        var serviceMemberships: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
-        return orderedWorkItems(try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships)[client.persistentModelID] ?? [])
+        try orderedWorkItems(eligibleWorkItemsByClient(in: visit)[client.persistentModelID] ?? [])
     }
 
     static func eligibleClientIDs(in visit: Visit) throws -> Set<PersistentIdentifier> {
-        var serviceMemberships: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
-        let workByClient = try eligibleWorkItemsByClient(in: visit, serviceMemberships: &serviceMemberships)
-        return Set(try workByClient.compactMap { clientID, work in
-            try choice(for: visit, workItems: work) == nil ? nil : clientID
-        })
+        Set(try pendingChoices(in: visit).keys)
     }
 
-    private static func eligibleWorkItemsByClient(
-        in visit: Visit, serviceMemberships: inout [ObjectIdentifier: Set<ObjectIdentifier>]
-    ) throws -> [PersistentIdentifier: [WorkItem]] {
+    static func pendingChoices(in visit: Visit) throws -> [PersistentIdentifier: InvoiceVisitChoice] {
+        try eligibleWorkItemsByClient(in: visit).compactMapValues { try choice(for: visit, workItems: $0) }
+    }
+
+    private static func eligibleWorkItemsByClient(in visit: Visit) throws -> [PersistentIdentifier: [WorkItem]] {
         guard let completedAt = visit.completedAt else { return [:] }
         guard completedAt >= visit.startedAt,
               TextNormalization.required(visit.serviceLocationNameSnapshot) != nil else {
@@ -71,21 +80,13 @@ enum InvoiceEligibilityRules {
                 guard item.visitHorse === member else {
                     throw InvoiceEligibilityError.invalidWorkItem
                 }
-                if let service = item.service {
-                    let serviceID = ObjectIdentifier(service)
-                    if serviceMemberships[serviceID] == nil {
-                        serviceMemberships[serviceID] = Set(service.workItems.map(ObjectIdentifier.init))
-                    }
-                    guard serviceMemberships[serviceID]?.contains(ObjectIdentifier(item)) == true,
-                          item.currencyCode == service.currencyCode else {
-                        throw InvoiceEligibilityError.invalidWorkItem
-                    }
-                }
+                guard item.invoiceLineItem == nil, item.billingHoldID == nil else { continue }
+                // Generation validates inverse membership in the complete graph before saving.
                 guard TextNormalization.required(item.serviceNameSnapshot) == item.serviceNameSnapshot,
-                      item.amountMinorUnits >= 0, BusinessCurrency.isSupported(item.currencyCode) else {
+                      item.amountMinorUnits >= 0, BusinessCurrency.isSupported(item.currencyCode),
+                      item.service.map({ $0.currencyCode == item.currencyCode }) ?? true else {
                     throw InvoiceEligibilityError.invalidWorkItem
                 }
-                guard item.invoiceLineItem == nil, item.billingHoldID == nil else { continue }
                 result[client.persistentModelID, default: []].append(item)
             }
         }
@@ -104,9 +105,11 @@ enum InvoiceEligibilityRules {
         guard let location = TextNormalization.required(visit.serviceLocationNameSnapshot) else {
             throw InvoiceEligibilityError.invalidVisit
         }
+        let horseNames = Set(workItems.compactMap { $0.visitHorse?.horse?.name })
+            .sorted(using: String.StandardComparator(.localizedStandard))
         return InvoiceVisitChoice(id: visit.persistentModelID, visitDate: visit.startedAt,
             serviceLocationName: location, eligibleWorkItemCount: workItems.count,
-            subtotalMinorUnits: subtotal, currencyCode: currency)
+            subtotalMinorUnits: subtotal, currencyCode: currency, eligibleHorseNames: horseNames)
     }
 
     private static func choicePrecedes(_ left: InvoiceVisitChoice, _ right: InvoiceVisitChoice) -> Bool {

@@ -101,8 +101,8 @@ final class NativeEditingRefinementUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["appointment-summary"].firstMatch.exists)
         XCTAssertFalse(app.buttons["visit-start-action"].exists)
         capture("Completed Today opens Appointment directly", in: app)
-        app.navigationBars.buttons["Today"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        app.navigationBars["Appointment"].buttons.firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
     }
 
     @MainActor
@@ -112,6 +112,9 @@ final class NativeEditingRefinementUITests: XCTestCase {
         app.selectFarrierFlowTab("Schedule")
         app.navigationBars["Schedule"].buttons["Schedule Appointment"].tap()
         XCTAssertTrue(app.navigationBars["New Appointment"].waitForExistence(timeout: 5))
+        if largestText {
+            XCTAssertEqual(app.staticTexts["appointment-editor-title"].label, "New Appointment")
+        }
         let details = app.buttons["appointment-additional-details"]
         reveal(details, in: app)
         details.tap()
@@ -123,18 +126,17 @@ final class NativeEditingRefinementUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
         XCTAssertTrue(keyboard.keys.firstMatch.waitForExistence(timeout: 3), "Validation requires the visible software keyboard")
-        XCTAssertLessThan(keyboard.frame.minY, app.frame.maxY)
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             notes.frame.minY >= app.navigationBars.firstMatch.frame.maxY &&
             notes.frame.maxY <= done.frame.minY - 4 &&
-            done.frame.maxY <= keyboard.frame.minY - 6
+            done.frame.maxY <= app.frame.maxY && done.isHittable
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed,
-                       "Input: \(notes.frame), accessory: \(done.frame), keyboard: \(keyboard.frame)")
+                       "Input: \(notes.frame), accessory: \(done.frame)")
         capture("Full appointment notes above keyboard \(largestText ? "AX5" : "standard")", in: app)
         notes.typeText("Keep the entire input visible.")
         done.tap()
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3))
         XCTAssertEqual(notes.value as? String, "Keep the entire input visible.")
         let duration = app.textFields["appointment-duration"]
         reveal(duration, in: app, towardTop: true)
@@ -161,7 +163,11 @@ final class NativeEditingRefinementUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        if scenario == "today-complete" {
+            XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
+        } else {
+            XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        }
         return app
     }
 

@@ -55,14 +55,22 @@ nonisolated struct AppointmentDateDisplay {
     let time: String
     let zone: String?
     let barnDate: String?
+    private let start: Date
+    private let formatter: RecordDateFormatter
 
     var accessibilityTime: String {
         [barnDate, time, zone].compactMap { $0 }.joined(separator: " ")
     }
 
+    var dateTimeWithZone: String {
+        [formatter.date(start, includesWeekday: true), time, zone].compactMap { $0 }.joined(separator: " ")
+    }
+
     init(start: Date, now: Date, savedTimeZone: String?, calendar: Calendar, locale: Locale) {
         let timeZone = savedTimeZone.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
         let formatter = RecordDateFormatter(now: now, calendar: calendar, locale: locale, timeZone: timeZone)
+        self.start = start
+        self.formatter = formatter
         time = formatter.time(start)
         let day: Set<Calendar.Component> = [.era, .year, .month, .day]
         if timeZone != calendar.timeZone {

@@ -11,6 +11,7 @@ struct InvoiceListView: View {
     @State private var model = InvoiceListModel()
     @State private var hasLocalHistory = false
     @State private var showsHistory = false
+    @State private var showsMatchingClients = false
     @State private var searchText = ""
     private let filter: InvoiceListFilter
 
@@ -34,7 +35,7 @@ struct InvoiceListView: View {
         .toolbarTitleDisplayMode(.inline)
         .navigationTitle(filter == .unpaid ? Text("Unpaid Invoices") : Text("Invoices"))
         .toolbar {
-            if filter == .all, !model.summaries.isEmpty, canCreateFromCompletedWork {
+            if filter == .all, !model.summaries.isEmpty, showsCreationOptions {
                 ToolbarItem(placement: .topBarTrailing) {
                     createInvoiceAction
                 }
@@ -47,14 +48,30 @@ struct InvoiceListView: View {
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
         }
-        .onAppear(perform: reload)
+        .alert("Matching Client Names", isPresented: $showsMatchingClients) {
+            if let selectedAppTab {
+                Button("Open Clients") { selectedAppTab.wrappedValue = .clients }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Add a distinct phone number or email to tell these clients apart before invoicing.")
+        }
+        .onAppear {
+            if model.loadState == .loading { reload() }
+        }
         .onReceive(
             ModelSaveChanges.publisher(in: context.container, entities: [
-                "Invoice", "InvoiceVisit", "InvoiceLineItem", "Payment",
-                "Visit", "VisitHorse", "WorkItem", "Horse", "Client"
+                "Invoice", "InvoiceVisit", "InvoiceLineItem", "Payment"
             ])
         ) {
-            reload()
+            reloadHistory()
+        }
+        .onReceive(
+            ModelSaveChanges.publisher(in: context.container, entities: [
+                "InvoiceLineItem", "Visit", "VisitHorse", "WorkItem", "Horse", "Client"
+            ])
+        ) {
+            reloadEligibility()
         }
     }
 
@@ -67,7 +84,7 @@ struct InvoiceListView: View {
             ContentUnavailableView("No Unpaid Invoices", systemImage: "doc.text")
         } else {
             List {
-                if model.summaries.isEmpty && (!hasLocalHistory || canCreateFromCompletedWork) {
+                if model.summaries.isEmpty && (!hasLocalHistory || showsCreationOptions) {
                     firstInvoiceSections
                 }
                 if hasLocalHistory {
@@ -90,26 +107,46 @@ struct InvoiceListView: View {
                 }
             }
             .farrierFlowScrollBackground()
+            .farrierFlowRefreshable { reload() }
         }
     }
 
-    private var canCreateFromCompletedWork: Bool {
-        subscription.allowsMutations && !model.readyClients.isEmpty
+    private var showsCreationOptions: Bool {
+        subscription.allowsMutations && (!model.readyClients.isEmpty || model.creationCheckFailed)
+    }
+
+    private var selectableClients: [InvoiceRecipient] {
+        model.readyClients.filter { !$0.isAmbiguous }
+    }
+
+    private var hasMatchingClients: Bool {
+        model.readyClients.contains(where: \.isAmbiguous)
     }
 
     @ViewBuilder
     private var createInvoiceAction: some View {
-        if model.readyClients.count == 1, let client = model.readyClients.first {
+        if model.creationCheckFailed {
+            Button("Retry Completed Work Check", systemImage: "arrow.clockwise", action: reloadEligibility)
+                .farrierFlowToolbarAction()
+                .accessibilityIdentifier("invoice-list-retry-eligibility")
+        } else if selectableClients.isEmpty {
+            Button { showsMatchingClients = true } label: { createInvoiceLabel }
+                .farrierFlowToolbarAction()
+                .accessibilityIdentifier("invoice-list-create")
+        } else if model.readyClients.count == 1, let client = selectableClients.first {
             Button { createInvoice(for: client.id) } label: { createInvoiceLabel }
                 .farrierFlowToolbarAction()
                 .accessibilityIdentifier("invoice-list-create")
         } else {
             Menu {
-                ForEach(model.readyClients) { client in
+                ForEach(selectableClients) { client in
                     Button { createInvoice(for: client.id) } label: {
-                        Text(verbatim: clientChoiceLabel(client))
+                        Text(verbatim: client.label(locale: locale))
                     }
                     .accessibilityIdentifier("invoice-list-create-client-\(client.name)")
+                }
+                if hasMatchingClients {
+                    Button("Resolve Matching Clients") { showsMatchingClients = true }
                 }
             } label: {
                 createInvoiceLabel
@@ -124,24 +161,15 @@ struct InvoiceListView: View {
             .labelStyle(.iconOnly)
     }
 
-    private func clientChoiceLabel(_ client: InvoiceListModel.ReadyClient) -> String {
-        let sameName = model.readyClients.filter { $0.name.localizedStandardCompare(client.name) == .orderedSame }
-        guard sameName.count > 1 else { return client.name }
-        if let contact = client.contact, sameName.filter({ $0.contact == contact }).count == 1 {
-            return String(localized: "\(client.name) · \(contact)", locale: locale)
-        }
-        return String(localized: "\(client.name) · \(client.serviceLocationName)", locale: locale)
-    }
-
     private func createInvoice(for clientID: PersistentIdentifier) {
-        guard subscription.allowsMutations, model.readyClients.contains(where: { $0.id == clientID }) else { return }
+        guard subscription.allowsMutations, selectableClients.contains(where: { $0.id == clientID }) else { return }
         path.append(InvoiceRoute.create(clientID))
     }
 
     @ViewBuilder
     private var firstInvoiceSections: some View {
         let readyClients = subscription.allowsMutations ? model.readyClients : []
-        let onlyClient = readyClients.count == 1 ? readyClients.first : nil
+        let onlyClient = readyClients.count == 1 ? selectableClients.first : nil
 
         Section {
             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
@@ -150,12 +178,12 @@ struct InvoiceListView: View {
                     .accessibilityAddTraits(.isHeader)
 
                 if let onlyClient {
-                    Text("Completed work for \(onlyClient.name)")
+                    Text("Completed work for \(onlyClient.label(locale: locale))")
                         .foregroundStyle(ColorTokens.textSecondary)
-                } else if !readyClients.isEmpty {
+                } else if !readyClients.isEmpty && !selectableClients.isEmpty {
                     Text("Choose a client to create an invoice.")
                         .foregroundStyle(ColorTokens.textSecondary)
-                } else if subscription.allowsMutations {
+                } else if subscription.allowsMutations && readyClients.isEmpty && !model.creationCheckFailed {
                     Text("Complete a visit to create your first invoice.")
                         .foregroundStyle(ColorTokens.textSecondary)
                 }
@@ -164,16 +192,17 @@ struct InvoiceListView: View {
 
             if let onlyClient {
                 Button {
-                    path.append(InvoiceRoute.create(onlyClient.id))
+                    createInvoice(for: onlyClient.id)
                 } label: {
                     Label("Create Invoice", systemImage: "doc.text")
                         .farrierFlowStandardPrimaryActionLabel()
                 }
                 .farrierFlowStandardPrimaryAction()
                 .listRowInsets(EdgeInsets())
-                .accessibilityLabel("Create Invoice for \(onlyClient.name)")
+                .accessibilityLabel("Create Invoice for \(onlyClient.label(locale: locale))")
                 .accessibilityIdentifier("invoice-empty-create-\(onlyClient.name)")
-            } else if readyClients.isEmpty, subscription.allowsMutations, let selectedAppTab {
+            } else if readyClients.isEmpty, subscription.allowsMutations,
+                      !model.creationCheckFailed, let selectedAppTab {
                 Button {
                     selectedAppTab.wrappedValue = .schedule
                 } label: {
@@ -188,19 +217,42 @@ struct InvoiceListView: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
 
-        if readyClients.count > 1 {
+        if subscription.allowsMutations, onlyClient == nil, !selectableClients.isEmpty {
             Section {
-                ForEach(readyClients) { client in
+                ForEach(selectableClients) { client in
                     NavigationLink(value: InvoiceRoute.create(client.id)) {
-                        Text(client.name)
-                            .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
+                        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                            Text(client.name)
+                            if let detail = client.detail {
+                                Text(verbatim: detail)
+                                    .font(.subheadline)
+                                    .foregroundStyle(ColorTokens.textSecondary)
+                            }
+                        }
+                        .frame(minHeight: SpacingTokens.minimumTouchTarget, alignment: .leading)
                     }
                     .navigationLinkIndicatorVisibility(.visible)
-                    .accessibilityLabel("Create Invoice for \(client.name)")
+                    .accessibilityLabel("Create Invoice for \(client.label(locale: locale))")
                     .accessibilityIdentifier("invoice-empty-create-\(client.name)")
                 }
             }
             .listSectionSpacing(.custom(SpacingTokens.related))
+            .listRowBackground(ColorTokens.surface)
+        }
+
+        if subscription.allowsMutations, model.creationCheckFailed || hasMatchingClients {
+            Section {
+                if model.creationCheckFailed {
+                    Button("Retry Completed Work Check", action: reloadEligibility)
+                } else {
+                    StatusNotice(title: Text("Matching Client Names"),
+                        message: Text("Add a distinct phone number or email to tell these clients apart before invoicing."),
+                        tone: .warning)
+                    if let selectedAppTab {
+                        Button("Open Clients") { selectedAppTab.wrappedValue = .clients }
+                    }
+                }
+            }
             .listRowBackground(ColorTokens.surface)
         }
     }
@@ -217,6 +269,20 @@ struct InvoiceListView: View {
 
     private func reload() {
         model.load(in: context, locale: locale, filter: filter)
+        reloadArchiveStatus()
+    }
+
+    private func reloadHistory() {
+        model.loadHistory(in: context, locale: locale, filter: filter)
+        reloadArchiveStatus()
+    }
+
+    private func reloadEligibility() {
+        guard filter == .all else { return }
+        model.loadEligibleClients(in: context, locale: locale)
+    }
+
+    private func reloadArchiveStatus() {
         guard filter == .all else { hasLocalHistory = false; return }
         do { hasLocalHistory = try !InvoiceHistoryArchiveReader(container: context.container).archives().isEmpty }
         catch {

@@ -44,7 +44,7 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         let thumbnail = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 3))
         thumbnail.tap()
-        XCTAssertTrue(app.buttons["Delete"].exists)
+        XCTAssertTrue(app.buttons["photograph-delete-1"].exists)
         app.buttons["Done"].tap()
 
         openInvoices(in: app)

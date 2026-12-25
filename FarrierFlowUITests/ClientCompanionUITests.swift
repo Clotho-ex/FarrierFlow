@@ -41,7 +41,7 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(service.exists)
         XCTAssertLessThan(notes.frame.minY, service.frame.minY)
         XCTAssertFalse(app.staticTexts["View Photo"].exists)
-        let photo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View photo from")).firstMatch
+        let photo = app.buttons["View photo 1 of 1 for Milo"]
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
         capture("Client-facing shared visit with selected photo")
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
@@ -57,8 +57,9 @@ final class ClientCompanionUITests: XCTestCase {
         app.buttons["client-app-mode"].tap()
         app.buttons["switch-farrier"].tap()
         XCTAssertTrue(app.tabBars.buttons["Clients"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Clients"].tap()
-        XCTAssertTrue(app.staticTexts["Alex Carter"].waitForExistence(timeout: 5), "Switching preserves existing business records")
+        app.selectFarrierFlowTab("Clients")
+        XCTAssertTrue(app.buttons["client-row-Alex Carter"].waitForExistence(timeout: 10),
+                      "Switching preserves existing business records\n\(app.debugDescription)")
     }
 
     @MainActor func testAppointmentsShowAuthorizedHorsesAndKeepTheHorseNavigationPath() {
@@ -88,6 +89,52 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.buttons["client-account-join"].exists)
         app.selectFarrierFlowTab("Horses")
         XCTAssertTrue(app.navigationBars["Milo"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testDirectSummaryFailureShowsRetryAndKeepsTheRoute() {
+        let app = launch("summary-retry")
+        defer { app.terminate() }
+        let horse = app.buttons["client-horse-Milo"]
+        XCTAssertTrue(horse.waitForExistence(timeout: 10))
+        horse.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let summary = app.cells.containing(.staticText, identifier: "Trim").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        summary.tap()
+        let retry = app.buttons["owner-summary-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Visit Summary"].exists)
+        XCTAssertFalse(app.staticTexts["Care Notes"].exists)
+        capture("Shared summary connection error with Retry")
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Care Notes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Visit Summary"].exists)
+        XCTAssertFalse(retry.exists)
+    }
+
+    @MainActor func testSharedPhotoShowsLoadingThenOffersRetryAfterFailure() {
+        let app = launch("photo-retry")
+        defer { app.terminate() }
+        let horse = app.buttons["client-horse-Milo"]
+        XCTAssertTrue(horse.waitForExistence(timeout: 10))
+        horse.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let summary = app.cells.containing(.staticText, identifier: "Trim").firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        summary.tap()
+        let photo = app.buttons["View photo 1 of 1 for Milo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Photo"].waitForExistence(timeout: 5))
+        let retry = app.buttons["owner-photo-retry"]
+        XCTAssertTrue(app.staticTexts["Loading Photo…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(retry.exists)
+        capture("Shared photo waits without a premature error")
+        XCTAssertTrue(retry.waitForExistence(timeout: 15))
+        XCTAssertTrue(retry.isHittable)
+        capture("Shared photo failure offers Retry")
+        retry.press(forDuration: 0.1)
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.images["Shared visit photo"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        capture("Shared photo opens after retry")
     }
 
     @MainActor func testHorseDetailRetriesAConnectionFailureWithoutLeavingTheRoute() {
@@ -316,6 +363,36 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.buttons["backup-sync-review"].waitForExistence(timeout: 5))
     }
 
+    @MainActor func testClientSharingPendingBackupKeepsHorsePickerReachableAtLargestText() {
+        let app = launch("farrier-invite-syncing", accessibility: true)
+        defer { app.terminate() }
+        app.selectFarrierFlowTab("Clients")
+        let client = app.buttons["client-row-Alex Carter"]
+        XCTAssertTrue(client.waitForExistence(timeout: 10))
+        client.tap()
+        let sharing = app.buttons["client-sharing-open"]
+        reveal(sharing, in: app)
+        XCTAssertTrue(sharing.isHittable)
+        sharing.press(forDuration: 0.1)
+
+        let recovery = app.buttons["client-sharing-invitation-open-backup"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
+        XCTAssertTrue(recovery.isHittable)
+        XCTAssertFalse(app.buttons["sharing-create-invitation"].exists)
+        XCTAssertFalse(app.buttons["client-sharing-open-backup"].exists)
+        let explanation = app.staticTexts["client-sharing-invitation-sync-note"]
+        XCTAssertTrue(explanation.exists)
+        let footer = recovery.frame
+        XCTAssertLessThan(footer.height, app.frame.height * 0.25)
+        capture("Client Sharing shows one pending backup action at largest text")
+        let horse = app.switches["Milo"]
+        reveal(horse, in: app)
+        XCTAssertTrue(horse.isHittable)
+        XCTAssertEqual(recovery.frame.minY, footer.minY, accuracy: 2)
+        recovery.tap()
+        XCTAssertTrue(app.navigationBars["Backup & Sync"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testFarrierPublishesReviewedSummaryToConnectedClient() {
         let app = launch("farrier")
         defer { app.terminate() }
@@ -351,8 +428,9 @@ final class ClientCompanionUITests: XCTestCase {
         XCTAssertTrue(app.buttons["visit-summary-share"].isEnabled)
         XCTAssertFalse(app.buttons["summary-publish-open"].exists)
         let status = app.descendants(matching: .any)["summary-sharing-status"].firstMatch
-        XCTAssertTrue(status.label.contains("Client not connected"))
-        capture("Preview explains why publishing to this client is unavailable")
+        XCTAssertTrue(details.label.contains("Client not connected"))
+        XCTAssertFalse(status.exists)
+        capture("Preview shows the compact publishing status")
         details.tap()
         XCTAssertTrue(app.navigationBars["Review Sharing"].waitForExistence(timeout: 5))
         let openSharing = app.buttons["summary-open-client-sharing"]

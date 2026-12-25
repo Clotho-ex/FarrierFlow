@@ -23,6 +23,7 @@ final class CloudAccountSession {
     private nonisolated let request = Mutex<Task<UUID, Error>?>(nil)
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var isSigningOut = false
+    @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private(set) var needsCredentialRevalidation = false
     private let preferenceKey: String
     private static let localOnlyPreference = "backupSync.explicitlySignedOut"
@@ -54,8 +55,8 @@ final class CloudAccountSession {
         self.stopped = stopped
     }
 
-    func restore() async {
-        guard !isBusy else { return }
+    func restore(keepingConnection: Bool = false) async {
+        guard !isBusy, !isRestoring, !Task.isCancelled else { return }
         guard !preferences.bool(forKey: preferenceKey) else {
             needsCredentialRevalidation = false
             accountID = nil
@@ -64,15 +65,32 @@ final class CloudAccountSession {
             return
         }
         needsCredentialRevalidation = false
-        let generation = begin()
+        let retainedAccount = keepingConnection && state == .connected ? accountID : nil
+        let generation: UUID
+        if retainedAccount != nil {
+            epoch = UUID()
+            generation = epoch
+        } else {
+            generation = begin()
+        }
+        isRestoring = true
+        defer { if epoch == generation { isRestoring = false } }
         let authentication = authentication
         let task = Task { try await authentication.currentAccountID() }
         request.withLock { $0 = task }
-        await complete(task, generation: generation)
+        await complete(task, generation: generation, retainedAccount: retainedAccount)
+    }
+
+    func suspendRestoration() {
+        guard isRestoring else { return }
+        isRestoring = false
+        epoch = UUID()
+        request.withLock { $0?.cancel(); $0 = nil }
+        if state == .working { state = .localOnly }
     }
 
     func signIn(identityToken: Data, challenge: AppleSignInChallenge) async {
-        guard !isBusy else { return }
+        guard !isBusy, !isRestoring else { return }
         let generation = begin()
         let authentication = authentication
         let task = Task { try await authentication.signIn(identityToken: identityToken, challenge: challenge) }
@@ -82,7 +100,7 @@ final class CloudAccountSession {
 
     func authenticateForDeletion(identityToken: Data, challenge: AppleSignInChallenge,
                                  expectedAccountID: UUID) async throws {
-        guard !isBusy else { throw CloudDeletionError.invalidPhase }
+        guard !isBusy, !isRestoring else { throw CloudDeletionError.invalidPhase }
         let generation = begin()
         let authentication = authentication
         let task = Task { try await authentication.signIn(identityToken: identityToken, challenge: challenge) }
@@ -107,6 +125,7 @@ final class CloudAccountSession {
 
     func signOut() async {
         needsCredentialRevalidation = false
+        isRestoring = false
         let pending = request.withLock { value in
             let old = value
             value = nil
@@ -136,6 +155,7 @@ final class CloudAccountSession {
 
     func sessionWasInvalidated() {
         needsCredentialRevalidation = false
+        isRestoring = false
         accountID = nil
         stopped()
         // SDK sign-out notifications do not replace the explicit operation's
@@ -168,6 +188,7 @@ final class CloudAccountSession {
 
     func suspendActivation() {
         guard !isSigningOut else { stopped(); return }
+        isRestoring = false
         epoch = UUID()
         request.withLock { $0?.cancel(); $0 = nil }
         needsCredentialRevalidation = false
@@ -191,7 +212,7 @@ final class CloudAccountSession {
         return epoch
     }
 
-    private func complete(_ task: Task<UUID, Error>, generation: UUID) async {
+    private func complete(_ task: Task<UUID, Error>, generation: UUID, retainedAccount: UUID? = nil) async {
         defer {
             if epoch == generation { request.withLock { $0 = nil } }
         }
@@ -210,6 +231,7 @@ final class CloudAccountSession {
                     request.withLock { $0 = current }
                     continue
                 }
+                if let retainedAccount, id != retainedAccount { throw SyncJournalError.accountMismatch }
                 try connected(id)
                 accountID = id
                 preferences.set(false, forKey: preferenceKey)

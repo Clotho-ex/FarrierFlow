@@ -11,7 +11,6 @@ struct AppointmentDetailView: View {
     @Environment(\.appClock) private var appClock
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(\.analyticsClient) private var analyticsClient
@@ -311,7 +310,7 @@ struct AppointmentDetailView: View {
                 if detail.visit == nil { showsEditor = true }
             }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { reload() } }
+        .onReturnFromBackground(reload)
         .onChange(of: calendar) { _, _ in reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             reload()
@@ -418,6 +417,7 @@ private struct AppointmentSummaryHeader: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let startDate: Date
     let duration: Int?
     let serviceLocation: String
@@ -449,10 +449,7 @@ private struct AppointmentSummaryHeader: View {
                 }
             }
             VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                Text(verbatim: serviceLocation)
-                    .font(.headline)
-                    .foregroundStyle(ColorTokens.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                locationAndStatus
                 if let clientLine {
                     Text(verbatim: clientLine)
                         .font(.subheadline)
@@ -461,7 +458,6 @@ private struct AppointmentSummaryHeader: View {
                         .accessibilityIdentifier("appointment-shared-owner")
                 }
             }
-            statusBadge
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, SpacingTokens.related)
@@ -473,6 +469,38 @@ private struct AppointmentSummaryHeader: View {
         .accessibilityValue([String(localized: status.title), duration.map {
             AppointmentDurationFormatter.string(minutes: $0, locale: locale)
         }].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    @ViewBuilder
+    private var locationAndStatus: some View {
+        if case .scheduled = status {
+            locationText
+        } else if dynamicTypeSize.isAccessibilitySize {
+            stackedLocationAndStatus
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: SpacingTokens.related) {
+                    locationText.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    statusBadge.fixedSize(horizontal: true, vertical: false)
+                }
+                stackedLocationAndStatus
+            }
+        }
+    }
+
+    private var stackedLocationAndStatus: some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+            locationText
+            statusBadge
+        }
+    }
+
+    private var locationText: some View {
+        Text(verbatim: serviceLocation)
+            .font(.headline)
+            .foregroundStyle(ColorTokens.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var clientLine: String? {
@@ -504,9 +532,6 @@ private struct AppointmentSummaryHeader: View {
     private var statusBadge: some View {
         if case .completed = status {
             CompletedStatusPill()
-                .frame(maxWidth: .infinity)
-        } else if case .scheduled = status {
-            EmptyView()
         } else {
             RecordStatusPill(title: status.title, tone: status.tone)
         }
