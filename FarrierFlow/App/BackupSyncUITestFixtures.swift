@@ -27,20 +27,23 @@ enum BackupSyncUITestFixtures {
             return model
         }
         guard scenario == "app-store-showcase", let state,
-              ["connected", "foreground-resume", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
+              ["connected", "foreground-resume", "invoicing-phone", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
                "appointment-conflict"].contains(state) else { return nil }
         let account = UUID(), workspace = UUID()
         let store = SyncJournalStore(container: container)
         let device = UUID()
         try store.bind(accountID: account, workspaceID: workspace, deviceID: device)
-        if state == "foreground-resume" {
+        if state == "foreground-resume" || state == "invoicing-phone" {
             let baseline = try seedSyncedBaseline(store: store, workspace: workspace)
             let records = baseline.mutations.compactMap(\.record)
+            let isInvoicingPhone = state == "invoicing-phone"
             let runtime = BackupSyncRuntime(container: container,
-                transport: RecoveryUITestTransport(workspace: workspace, records: records),
+                transport: RecoveryUITestTransport(workspace: workspace, records: records,
+                    primary: isInvoicingPhone ? device : UUID()),
                 photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
                     fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Foreground-\(account)"))), deviceID: device)
-            let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account, restoreDelay: .seconds(3)),
+            let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account,
+                restoreDelay: isInvoicingPhone ? nil : .seconds(3)),
                 preferences: preferences, connected: { try runtime.connect(accountID: $0) }, stopped: { runtime.stop() })
             return BackupSyncModel(session: session, runtime: runtime, preferences: preferences)
         }
@@ -217,9 +220,13 @@ nonisolated private struct DeletionUITestAuthentication: CloudAccountAuthenticat
 private actor RecoveryUITestTransport: SyncTransport {
     let workspace: UUID
     let records: [SyncRecord]
-    private let primary = UUID()
+    private let primary: UUID
     private var changes: [SyncRemoteTransaction] = []
-    init(workspace: UUID, records: [SyncRecord]) { self.workspace = workspace; self.records = records }
+    init(workspace: UUID, records: [SyncRecord], primary: UUID = UUID()) {
+        self.workspace = workspace
+        self.records = records
+        self.primary = primary
+    }
     func bootstrap(deviceID: UUID) -> SyncWorkspaceInfo {
         .init(workspaceID: workspace, deviceID: deviceID, invoicingDeviceID: primary,
             invoicingGeneration: 2, revision: Int64(changes.count + 1), minimumProtocolVersion: 2)

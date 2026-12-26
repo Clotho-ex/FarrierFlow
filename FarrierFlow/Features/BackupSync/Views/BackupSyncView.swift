@@ -8,7 +8,6 @@ private enum BackupSyncLayout {
     static let rowGap: CGFloat = 8
     static let contentGap: CGFloat = 12
     static let sectionGap: CGFloat = 28
-    static let cardRadius: CGFloat = 20
     static let symbolSide: CGFloat = 24
     static let symbolFont: Font = .system(size: 19, weight: .semibold)
     static let backupRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: SpacingTokens.standard,
@@ -146,36 +145,18 @@ struct BackupSyncView: View {
             if let model, model.accountState == .connected, model.deletion?.isFenced != true {
                 accountSection(model)
                 if model.deletionAvailable {
-                    Section {
-                        Button(role: .destructive) { confirmsCloudDeletion = true } label: {
-                            rowActionLabel(BackupSyncCopy.deleteCloudAccount, symbol: "trash")
-                        }
-                        .tint(ColorTokens.destructive)
-                        .disabled(model.isBusy)
-                        .accessibilityIdentifier("backup-sync-delete")
-                        .listRowBackground(ColorTokens.surface)
-                    } header: {
-                        zoneHeading(BackupSyncCopy.dangerZone, identifier: "backup-sync-danger-heading")
-                    } footer: {
-                        Text(BackupSyncCopy.deleteHint)
-                            .accessibilityIdentifier("backup-sync-delete-hint")
-                    }
+                    dangerSection(model)
                 }
             }
-            if dynamicTypeSize.isAccessibilitySize {
-                Section {
-                    helpLinks(inFooter: false)
-                } header: {
-                    zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
-                }
-                .listRowBackground(ColorTokens.surface)
+            Section {
+                helpLinks
+            } header: {
+                zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
             }
+            .listRowBackground(ColorTokens.surface)
         }
         .listSectionSpacing(.custom(BackupSyncLayout.sectionGap))
         .farrierFlowScrollBackground()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize { helpFooter }
-        }
         .navigationTitle(BackupSyncCopy.title)
         .sheet(isPresented: $showsHistory) {
             InvoiceHistorySheet(container: context.container).dynamicTypeSize(dynamicTypeSize)
@@ -314,30 +295,42 @@ struct BackupSyncView: View {
         .contentShape(Rectangle())
     }
 
-    private var helpFooter: some View {
-        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-            zoneHeading(BackupSyncCopy.helpZone, identifier: "backup-sync-help-heading")
-                .padding(.horizontal, BackupSyncLayout.contentGap)
-            VStack(spacing: 0) {
-                helpLinks(inFooter: true)
-                    .padding(.horizontal, BackupSyncLayout.contentGap)
+    private func dangerSection(_ model: BackupSyncModel) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: SpacingTokens.related) {
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text(BackupSyncCopy.dangerZone)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("backup-sync-danger-heading")
+                    Text(BackupSyncCopy.deleteHint)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("backup-sync-delete-hint")
+                }
+                Button(role: .destructive) { confirmsCloudDeletion = true } label: {
+                    borderedActionLabel(BackupSyncCopy.deleteCloudAccount, systemImage: "trash")
+                        .foregroundStyle(ColorTokens.textPrimary)
+                }
+                .farrierFlowBorderedAction(tint: ColorTokens.destructive)
+                .disabled(model.isBusy)
+                .accessibilityIdentifier("backup-sync-delete")
             }
-            .background(ColorTokens.surface, in: .rect(cornerRadius: BackupSyncLayout.cardRadius))
+            .listRowInsets(EdgeInsets(top: SpacingTokens.related, leading: SpacingTokens.standard,
+                                     bottom: SpacingTokens.related, trailing: SpacingTokens.standard))
+            .listRowBackground(ColorTokens.destructiveTint)
         }
-        .padding(.horizontal, SpacingTokens.standard)
-        .padding(.vertical, SpacingTokens.compact)
-        .background(ColorTokens.background)
     }
 
     @ViewBuilder
-    private func helpLinks(inFooter: Bool) -> some View {
+    private var helpLinks: some View {
         let faqURL = URL(string: "https://farrierflow.vercel.app/support/#backup-sync")
         let privacyURL = URL(string: "https://farrierflow.vercel.app/privacy/")
         if let faqURL {
             Link(destination: faqURL) { helpLinkLabel(BackupSyncCopy.faq) }
                 .accessibilityIdentifier("backup-sync-faq")
         }
-        if inFooter, faqURL != nil, privacyURL != nil { Divider() }
         if let privacyURL {
             Link(destination: privacyURL) { helpLinkLabel("Privacy Policy") }
         }
@@ -363,7 +356,7 @@ struct BackupSyncView: View {
 
     private func accountSection(_ model: BackupSyncModel) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: BackupSyncLayout.contentGap) {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
                 if let runtime = model.runtime, runtime.invoicingGeneration > 0 {
                     BackupDeviceRow(isThisIPhone: runtime.isInvoicingPhone)
                     if !runtime.isInvoicingPhone {
@@ -387,6 +380,7 @@ struct BackupSyncView: View {
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("backup-sync-sign-out")
             }
+            .listRowInsets(BackupSyncLayout.backupRowInsets)
             .listRowBackground(ColorTokens.surface)
         } header: {
             zoneHeading(BackupSyncCopy.accountZone, identifier: "backup-sync-account-heading")
@@ -500,6 +494,7 @@ struct BackupSyncView: View {
             )
             .accessibilityIdentifier("backup-sync-status")
             .listRowInsets(BackupSyncLayout.backupRowInsets)
+            .listRowSeparator(status == nil ? .hidden : .automatic, edges: .bottom)
             if let status {
                 if status.pendingBillingHoldCount > 0 {
                     billingSafeguardRow(count: status.pendingBillingHoldCount, showsStatus: state != .needsReview)
@@ -507,6 +502,7 @@ struct BackupSyncView: View {
                 }
                 BackupProtectionDetails(status: status)
                     .listRowInsets(BackupSyncLayout.backupRowInsets)
+                    .listRowSeparator(needsReview ? .automatic : .hidden, edges: .bottom)
             }
             if needsReview {
                 reviewChangesAction
@@ -518,6 +514,7 @@ struct BackupSyncView: View {
                 .disabled(model.runtime?.state == .syncingRecords || model.runtime?.state == .syncingPhotos)
                 .accessibilityIdentifier("backup-sync-retry")
                 .listRowInsets(BackupSyncLayout.backupRowInsets)
+                .listRowSeparator(.hidden, edges: .top)
             }
         } header: {
             zoneHeading(BackupSyncCopy.backupZone, identifier: "backup-sync-backup-heading")
@@ -770,7 +767,7 @@ private struct BackupDeviceRow: View {
     private var tone: StatusTone { isThisIPhone ? .success : .warning }
 
     var body: some View {
-        HStack(spacing: BackupSyncLayout.contentGap) {
+        HStack(spacing: SpacingTokens.compact) {
             Image(systemName: "iphone.gen3")
                 .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(ColorTokens.textSecondary)
@@ -779,15 +776,17 @@ private struct BackupDeviceRow: View {
             Text(isThisIPhone ? BackupSyncCopy.invoicingHere : BackupSyncCopy.invoicingElsewhere)
                 .rollingStateText(value: isThisIPhone)
                 .foregroundStyle(ColorTokens.textPrimary)
-            Spacer(minLength: BackupSyncLayout.contentGap)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: isThisIPhone ? "checkmark.circle" : "exclamationmark.triangle")
                 .font(BackupSyncLayout.symbolFont)
                 .foregroundStyle(tone.emphasis)
                 .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                 .accessibilityHidden(true)
         }
-        .frame(minHeight: 44)
+        .padding(.vertical, SpacingTokens.tight)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("backup-sync-invoicing-device")
     }
 }
 
