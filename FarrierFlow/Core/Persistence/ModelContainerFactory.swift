@@ -11,15 +11,20 @@ import SwiftData
 enum ModelContainerFactory {
     private static let schema = Schema(versionedSchema: FarrierFlowSchemaV6.self)
 
+    static var productionStoreURL: URL { productionConfiguration.url }
+
+    private static var productionConfiguration: ModelConfiguration {
+        ModelConfiguration("FarrierFlowV1", schema: schema, allowsSave: true,
+                           groupContainer: .none, cloudKitDatabase: .none)
+    }
+
     static func production() throws -> ModelContainer {
-        let configuration = ModelConfiguration(
-            "FarrierFlowV1",
-            schema: schema,
-            allowsSave: true,
-            groupContainer: .none,
-            cloudKitDatabase: .none
-        )
-        return try make(configuration: configuration)
+        try make(configuration: productionConfiguration)
+    }
+
+    static func businessStore(at url: URL, allowsSave: Bool = true) throws -> ModelContainer {
+        try make(configuration: ModelConfiguration("FarrierFlowV1", schema: schema, url: url,
+                                                 allowsSave: allowsSave, cloudKitDatabase: .none))
     }
 
     static func preview() throws -> ModelContainer {

@@ -4,11 +4,13 @@ import SwiftUI
 struct BusinessView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
+    @Environment(\.businessWorkspace) private var workspace
     @Environment(\.appClock) private var appClock
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
     @State private var path = NavigationPath()
     @State private var overview = BusinessOverviewModel()
+    @State private var showsPreviousBusinesses = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -24,6 +26,9 @@ struct BusinessView: View {
                 dynamicTypeSize.isAccessibilitySize ? .inline : .inlineLarge
             )
             .recordNavigationDestinations(path: $path)
+            .sheet(isPresented: $showsPreviousBusinesses) {
+                if let workspace { PreviousBusinessesSheet(workspace: workspace).dynamicTypeSize(dynamicTypeSize) }
+            }
             .navigationDestination(for: BusinessOverviewRoute.self) { route in
                 switch route {
                 case .outstandingInvoices:
@@ -89,6 +94,12 @@ struct BusinessView: View {
                 .accessibilityIdentifier("backup-sync-open")
                 NavigationLink { AppExperienceSettingsView() } label: { Label("App Mode", systemImage: "arrow.triangle.2.circlepath") }
                     .accessibilityIdentifier("business-app-mode")
+                if workspace?.archives.isEmpty == false {
+                    Button { showsPreviousBusinesses = true } label: {
+                        Label("Previous Businesses", systemImage: "archivebox")
+                    }
+                    .accessibilityIdentifier("business-previous-businesses")
+                }
                 NavigationLink(value: BusinessProfileRoute.editor) {
                     Label("Business Profile", systemImage: "person.text.rectangle")
                 }

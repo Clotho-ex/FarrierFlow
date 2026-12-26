@@ -17,6 +17,7 @@ enum OnboardingBriefingRevealStep: Int, CaseIterable {
 }
 
 struct OnboardingFlowView: View {
+    @Environment(\.businessWorkspace) private var workspace
     @Environment(\.analyticsClient) private var analyticsClient
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -43,7 +44,9 @@ struct OnboardingFlowView: View {
             rootContent
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(BackupSyncCopy.restoreBusiness) { showsBackup = true }
+                        Button(workspace?.active.isOriginal == false ? BackupSyncCopy.title : BackupSyncCopy.restoreBusiness) {
+                            showsBackup = true
+                        }
                             .farrierFlowToolbarAction()
                             .accessibilityIdentifier("backup-sync-restore")
                     }

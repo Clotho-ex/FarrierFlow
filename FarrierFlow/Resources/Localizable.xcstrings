@@ -1088,7 +1088,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in with Apple Settings"
+            "value" : "Manage Apple Access"
           }
         }
       }
@@ -1100,7 +1100,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If FarrierFlow is still listed in Sign in with Apple after deletion, remove its access in Apple Account settings."
+            "value" : "If FarrierFlow is still listed in Sign in with Apple, remove its access in Apple Account settings."
           }
         }
       }
@@ -1113,6 +1113,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continue with Apple to delete your cloud account, or cancel to keep it."
+          }
+        }
+      }
+    },
+    "backupSync.deletion.awaitingApple.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm Deletion with Apple"
           }
         }
       }
@@ -1148,7 +1159,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloud account deletion is complete. Your records and photos on this iPhone have been kept."
+            "value" : "Cloud Account Deleted"
           }
         }
       }
@@ -1172,7 +1183,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your local records have not been removed. Check deletion progress before signing in or syncing again. A request that may have reached the server cannot be safely cancelled."
+            "value" : "Your records and photos stay on this iPhone. Check deletion progress to confirm whether the cloud account was removed."
           }
         }
       }
@@ -1189,6 +1200,17 @@
         }
       }
     },
+    "backupSync.deletion.finishCleanup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Account Cleanup"
+          }
+        }
+      }
+    },
     "backupSync.deletion.localOnly" : {
       "comment" : "Backup & Sync account screen. Local records are kept. Backup is off.",
       "extractionState" : "manual",
@@ -1196,7 +1218,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local records are kept. Backup is off."
+            "value" : "Your records and photos stay on this iPhone. Backup is off for this business."
           }
         }
       }
@@ -1208,7 +1230,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloud deletion is in progress. Sync has stopped. The server checks for cleanup every minute. Large photo histories or service outages can take longer. Check here for completion."
+            "value" : "Backup is paused. Your records and photos stay on this iPhone."
+          }
+        }
+      }
+    },
+    "backupSync.deletion.pending.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud Deletion in Progress"
           }
         }
       }
@@ -3179,6 +3212,9 @@
     },
     "Couldn’t Delete Photos" : {
       "comment" : "Error title when the Visit photo gallery can’t delete the selected photos."
+    },
+    "Couldn’t Finish Account Cleanup" : {
+      "comment" : "Shown when cloud deletion is confirmed but the local Apple account session still needs cleanup."
     },
     "Couldn’t Delete Service" : {
       "comment" : "Alert title when deleting a Service could not be persisted."
@@ -7921,6 +7957,9 @@
     },
     "You can switch later in Settings." : {
       "comment" : "Instruction below the first-launch choice between Farrier and Horse Owner modes."
+    },
+    "Your cloud account was deleted. Try finishing account cleanup again." : {
+      "comment" : "Recovery message for local account cleanup after confirmed cloud deletion."
     },
     "You can’t recover these photos after deleting them." : {
       "comment" : "Warning in the photo gallery before deleting more than one photo."

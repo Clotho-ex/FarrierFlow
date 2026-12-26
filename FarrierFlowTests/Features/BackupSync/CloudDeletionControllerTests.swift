@@ -8,6 +8,139 @@ import Testing
 @MainActor
 struct CloudDeletionControllerTests {
     @Test
+    func freshWorkspaceKeepsDeletedBusinessOfflineUntilExplicitImport() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let originalStoreURL = folder.appending(path: "Original.store")
+        let originalPhotos = PhotographFileStore(applicationSupportURL: folder)
+        let originalSuite = "FarrierFlow.Test.\(UUID())"
+        let originalPreferences = try #require(UserDefaults(suiteName: originalSuite))
+        defer { originalPreferences.removePersistentDomain(forName: originalSuite) }
+        let directory = folder.appending(path: "Businesses")
+        let manager = try BusinessWorkspaceManager(directory: directory, originalStoreURL: originalStoreURL,
+            originalPhotos: originalPhotos, originalPreferences: originalPreferences) {
+            try ModelContainerFactory.businessStore(at: originalStoreURL)
+        }
+        let original = manager.active.container
+        let context = original.mainContext
+        let profile = ModelFixtures.makeBusinessProfile(nextInvoiceNumber: 1022, in: context)
+        let client = Client(name: "Original Client")
+        let barn = Barn(name: "Original Barn")
+        context.insert(client)
+        context.insert(barn)
+        let horse = Horse(name: "Original Horse", client: client, currentBarn: barn)
+        context.insert(horse)
+        client.horses.append(horse)
+        barn.horses.append(horse)
+        let appointment = ModelFixtures.makeAppointment(startDate: .now, barn: barn, horses: [horse], in: context)
+        let visit = ModelFixtures.makeVisit(startedAt: .now, completedAt: .now, appointment: appointment, in: context)
+        let visitHorse = try #require(visit.visitHorses.first)
+        visitHorse.outcomeRawValue = VisitOutcome.serviced.rawValue
+        let service = ModelFixtures.makeService(in: context)
+        let work = ModelFixtures.makeWorkItem(service: service, visitHorse: visitHorse, in: context)
+        let invoice = ModelFixtures.makeInvoice(number: 1021, client: client, businessProfile: profile, in: context)
+        let invoiceVisit = ModelFixtures.makeInvoiceVisit(invoice: invoice, sourceVisit: visit, in: context)
+        _ = try ModelFixtures.makeInvoiceLineItem(invoiceVisit: invoiceVisit, sourceWorkItem: work, in: context)
+        let jpeg = Data([255, 216, 255, 217])
+        let photo = Photograph(id: UUID(), createdAt: .now, pixelWidth: 1, pixelHeight: 1,
+                               byteCount: Int64(jpeg.count), visitHorse: visitHorse)
+        context.insert(photo)
+        visitHorse.photographs.append(photo)
+        try DomainGraphValidator.save(context)
+        try originalPhotos.prepareDirectories()
+        try jpeg.write(to: originalPhotos.canonicalURL(for: photo.id))
+        let originalRecords = try SyncGraphCodec.capture(in: context)
+
+        let oldStore = SyncJournalStore(container: original)
+        let deletedAccount = UUID()
+        let oldWorkspace = UUID()
+        try oldStore.bind(accountID: deletedAccount, workspaceID: oldWorkspace, deviceID: UUID())
+        let receipts = CloudDeletionReceiptStore(storage: SyncTestAuthStorage())
+        let deletion = CloudDeletionController(container: original, receipts: receipts,
+            transport: DeletionControllerTransport(), stopped: {})
+        let backup = BackupSyncModel(deletion: deletion)
+        let intent = try CloudDeletionIntent(accountID: deletedAccount, workspaceID: oldWorkspace)
+        try oldStore.recordCloudDeletion(intent, status: .pending(intent.operationID))
+        await deletion.resume()
+        #expect(throws: BusinessWorkspaceError.self) { try manager.startSeparateBusiness(backup: backup) }
+        try oldStore.recordCloudDeletion(intent, status: .complete(intent.operationID))
+        await deletion.resume()
+        #expect(throws: BusinessWorkspaceError.self) { try manager.startSeparateBusiness(backup: backup) }
+        try deletion.finishSessionCleanup(accountID: deletedAccount)
+        try manager.startSeparateBusiness(backup: backup)
+        #expect(!backup.businessActive)
+        #expect(try oldStore.retainedDeletion()?.completed == true)
+        #expect(throws: SyncJournalStoreError.cloudAccountDeleted) { try oldStore.stage() }
+
+        let newID = manager.active.id
+        defer { manager.active.preferences.removePersistentDomain(forName: "FarrierFlow.Business.\(newID)") }
+        let reopened = try BusinessWorkspaceManager(directory: directory, originalStoreURL: originalStoreURL,
+            originalPhotos: originalPhotos, originalPreferences: originalPreferences) {
+            throw BusinessWorkspaceError.workspaceUnavailable
+        }
+        #expect(reopened.active.id == newID)
+        #expect(CloudAccountSession.prefersLocalOnly(in: reopened.active.preferences))
+        #expect(try SyncGraphCodec.capture(in: reopened.active.container.mainContext).isEmpty)
+        #expect(reopened.active.photoStore.rootURL != originalPhotos.rootURL)
+        let freshStore = SyncJournalStore(container: reopened.active.container)
+        #expect(try freshStore.journal() == nil)
+        let authentication = DeletionSurfaceAuthentication(account: UUID())
+        let freshSession = CloudAccountSession(authentication: authentication, preferences: reopened.active.preferences,
+            connected: { id in try freshStore.bind(accountID: id, workspaceID: UUID(), deviceID: UUID()) }, stopped: {})
+        await freshSession.restore()
+        #expect(await authentication.restoreCount == 0)
+        await freshSession.signIn(identityToken: Data("new-session".utf8), challenge: try AppleSignInChallenge())
+        #expect(freshSession.state == .connected)
+        #expect(try freshStore.stage() == nil)
+
+        let descriptor = try #require(reopened.archives.first)
+        let archive = try reopened.openArchive(descriptor)
+        #expect(try SyncGraphCodec.capture(in: archive.container.mainContext) == originalRecords)
+        #expect(try Data(contentsOf: archive.photoStore.canonicalURL(for: photo.id)) == jpeg)
+        let export = try await reopened.exportArchive(archive)
+        defer { try? FileManager.default.removeItem(at: export.deletingLastPathComponent()) }
+        let exported = try JSONDecoder().decode(ArchiveExportFixture.self, from: Data(contentsOf: export))
+        #expect(exported.records == originalRecords)
+        #expect(exported.photos.first?.jpeg == jpeg)
+        #expect(try freshStore.stage() == nil)
+
+        let fresh = reopened.active.container.mainContext
+        fresh.insert(BusinessProfile(name: "Separate Business", currencyCode: profile.currencyCode))
+        try DomainGraphValidator.save(fresh)
+        #expect(reopened.canImport(archive))
+
+        let archivedJPEG = archive.photoStore.canonicalURL(for: photo.id)
+        let temporarilyUnavailableJPEG = folder.appending(path: "Unavailable.jpg")
+        try FileManager.default.moveItem(at: archivedJPEG, to: temporarilyUnavailableJPEG)
+        await #expect(throws: BusinessWorkspaceError.photoUnavailable) {
+            try await reopened.importArchive(archive)
+        }
+        #expect(try fresh.fetchCount(FetchDescriptor<Client>()) == 0)
+        #expect(try fresh.fetchCount(FetchDescriptor<Photograph>()) == 0)
+        try FileManager.default.moveItem(at: temporarilyUnavailableJPEG, to: archivedJPEG)
+        try await reopened.importArchive(archive)
+        let copiedClient = try #require(fresh.fetch(FetchDescriptor<Client>()).first)
+        #expect(copiedClient.name == client.name && copiedClient.syncID != client.syncID)
+        let copiedPhoto = try #require(fresh.fetch(FetchDescriptor<Photograph>()).first)
+        #expect(copiedPhoto.id != photo.id)
+        #expect(try Data(contentsOf: reopened.active.photoStore.canonicalURL(for: copiedPhoto.id)) == jpeg)
+        let copiedInvoice = try #require(fresh.fetch(FetchDescriptor<Invoice>()).first)
+        #expect(copiedInvoice.number == invoice.number)
+        let newProfile = try #require(fresh.fetch(FetchDescriptor<BusinessProfile>()).first)
+        #expect(newProfile.name == "Separate Business" && newProfile.nextInvoiceNumber == 1022)
+        #expect(try freshStore.stage()?.mutations.contains { $0.id == copiedPhoto.id } == true)
+        #expect(!reopened.canImport(archive))
+        #expect(try SyncGraphCodec.capture(in: archive.container.mainContext) == originalRecords)
+    }
+
+    private struct ArchiveExportFixture: Decodable {
+        struct Photo: Decodable { let jpeg: Data }
+        let records: [SyncRecord]
+        let photos: [Photo]
+    }
+
+    @Test
     func preparingAndCancellingBeforeSubmissionRetainsDataAndNeverCallsServer() async throws {
         let f = try fixture()
         _ = try f.controller.prepare(accountID: f.account)

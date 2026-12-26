@@ -292,10 +292,16 @@ final class BackupSyncModel {
         while let accountID = deletion.accountNeedingSessionCleanup {
             let own = await clearDeletedAccountSession(accountID)
             let peer = await deletionPeerCleanup?(accountID) ?? true
-            guard own && peer else { cloudDeletionFailed(); return }
+            guard own && peer else { deletionSessionCleanupFailed(); return }
             do { try deletion.finishSessionCleanup(accountID: accountID) }
-            catch { cloudDeletionFailed(); return }
+            catch { deletionSessionCleanupFailed(); return }
         }
+    }
+
+    private func deletionSessionCleanupFailed() {
+        guard deletion?.state == .complete else { cloudDeletionFailed(); return }
+        alert = FeatureAlert(title: "Couldn’t Finish Account Cleanup",
+            message: "Your cloud account was deleted. Try finishing account cleanup again.")
     }
 
     #if DEBUG

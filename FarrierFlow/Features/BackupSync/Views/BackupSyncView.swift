@@ -41,6 +41,7 @@ struct BackupSyncSheet: View {
 
 struct BackupSyncView: View {
     @Environment(\.backupSync) private var model
+    @Environment(\.businessWorkspace) private var workspace
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -48,6 +49,9 @@ struct BackupSyncView: View {
     @State private var confirmsSignOut = false
     @State private var confirmsInvoicingTakeover = false
     @State private var confirmsCloudDeletion = false
+    @State private var confirmsSeparateBusiness = false
+    @State private var separateBusinessFailed = false
+    @State private var showsPreviousBusinesses = false
     @State private var authorizesCloudDeletion = false
     @State private var localHistoryCount = 0
     @State private var historyUnavailable = false
@@ -103,6 +107,15 @@ struct BackupSyncView: View {
                 }
             }
 
+            if workspace?.archives.isEmpty == false {
+                Section {
+                    Button { showsPreviousBusinesses = true } label: {
+                        Label("Previous Businesses", systemImage: "archivebox")
+                    }
+                    .accessibilityIdentifier("backup-sync-previous-businesses")
+                }
+                .listRowBackground(ColorTokens.surface)
+            }
             if localHistoryCount > 0 || historyUnavailable {
                 Section {
                     Group {
@@ -170,6 +183,9 @@ struct BackupSyncView: View {
         .sheet(isPresented: $showsReview) {
             SyncConflictReviewSheet(container: context.container).dynamicTypeSize(dynamicTypeSize)
         }
+        .sheet(isPresented: $showsPreviousBusinesses) {
+            if let workspace { PreviousBusinessesSheet(workspace: workspace).dynamicTypeSize(dynamicTypeSize) }
+        }
         .toolbarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
         .navigationDestination(isPresented: $pushesReview) {
@@ -189,6 +205,21 @@ struct BackupSyncView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(BackupSyncCopy.deletionConfirmation) }
+        .alert("Start a New Business?", isPresented: $confirmsSeparateBusiness) {
+            Button("Start New Business") {
+                guard let model, let workspace else { return }
+                do { try workspace.startSeparateBusiness(backup: model) }
+                catch { separateBusinessFailed = true }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Your new business starts empty. Find the previous business and its photos on this iPhone under Previous Businesses.")
+        }
+        .alert("Couldn’t Start New Business", isPresented: $separateBusinessFailed) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Your previous business is still on this iPhone. Try again.")
+        }
         .tint(.primary)
         .sheet(isPresented: $authorizesCloudDeletion, onDismiss: {
             if model?.deletion?.state == .awaitingApple || model?.deletion?.isFenced == false {
@@ -203,9 +234,15 @@ struct BackupSyncView: View {
         }
         .task {
             refreshHistory()
-            if let runtime = model?.runtime {
-                do { try runtime.refreshStatus() }
-                catch { model?.alert = FeatureAlert(title: BackupSyncCopy.statusFailureTitle, message: BackupSyncCopy.statusFailure) }
+            guard let model, model.accountState == .connected,
+                  model.deletion?.isFenced != true, let runtime = model.runtime else { return }
+            do {
+                try runtime.refreshStatus()
+            } catch SyncJournalStoreError.cloudAccountDeleted {
+                // The saved deletion can be visible before the in-memory account state catches up.
+                return
+            } catch {
+                model.alert = FeatureAlert(title: BackupSyncCopy.statusFailureTitle, message: BackupSyncCopy.statusFailure)
             }
         }
         .onChange(of: model?.runtime?.recordsVersion) { refreshHistory() }
@@ -355,57 +392,94 @@ struct BackupSyncView: View {
     }
 
     private func deletionSection(_ model: BackupSyncModel, deletion: CloudDeletionController) -> some View {
-        Section {
-            BackupStatusPill(
-                title: deletionMessage(deletion.state),
-                tone: deletion.state == .complete ? .success : .warning,
-                identifier: "backup-sync-deletion-state"
-            )
-            if deletion.state != .complete {
-                Button { Task { await model.refreshCloudDeletion() } } label: {
-                    actionLabel(BackupSyncCopy.checkDeletion, symbol: "arrow.clockwise")
+        let notice = deletionNotice(deletion.state)
+        let isComplete = deletion.state == .complete
+        return Group {
+            Section {
+                VStack(spacing: SpacingTokens.related) {
+                    StatusNotice(title: Text(notice.title), message: Text(notice.message), tone: notice.tone)
+                        .accessibilityIdentifier("backup-sync-deletion-state")
+                    if isComplete, deletion.accountNeedingSessionCleanup != nil {
+                        deletionCheckButton(model, title: BackupSyncCopy.finishDeletionCleanup,
+                                            identifier: "backup-sync-deletion-finish-cleanup")
+                    } else if deletion.state == .pending || deletion.state == .unconfirmed || deletion.state == .localOnly {
+                        deletionCheckButton(model, title: BackupSyncCopy.checkDeletion,
+                                            identifier: "backup-sync-deletion-check")
+                    }
                 }
-                    .farrierFlowPrimaryAction()
-                    .controlSize(.large)
-                    .disabled(model.isBusy)
-                    .accessibilityIdentifier("backup-sync-deletion-check")
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } header: {
+                zoneHeading(isComplete ? BackupSyncCopy.backupZone : BackupSyncCopy.deleteCloudAccount,
+                            identifier: isComplete ? "backup-sync-backup-heading" : "backup-sync-deletion-heading")
             }
-            if model.deletionAvailable, deletion.intent?.phase == .sent || deletion.intent?.phase == .prepared {
-                Button {
-                    Task { if await model.beginCloudDeletion() { authorizesCloudDeletion = true } }
-                } label: {
-                    rowActionLabel(BackupSyncCopy.retryDeletion, symbol: "arrow.clockwise")
+
+            if workspace != nil, deletion.canStartSeparateBusiness {
+                Section {
+                    Button { confirmsSeparateBusiness = true } label: {
+                        Text("Start New Business")
+                            .farrierFlowStandardPrimaryActionLabel()
+                    }
+                    .farrierFlowStandardPrimaryAction()
+                    .disabled(model.isBusy || workspace?.isImporting == true)
+                    .accessibilityIdentifier("backup-sync-start-new-business")
+                    Text("Set up a separate business and sign in again. You can browse and export your previous records offline.")
+                        .font(.footnote)
+                        .foregroundStyle(ColorTokens.textSecondary)
                 }
+                .listRowBackground(ColorTokens.surface)
+            }
+
+            if model.deletionAvailable, deletion.intent?.phase == .sent || deletion.intent?.phase == .prepared {
+                Section {
+                    Button {
+                        Task { if await model.beginCloudDeletion() { authorizesCloudDeletion = true } }
+                    } label: {
+                        rowActionLabel(BackupSyncCopy.retryDeletion, symbol: "arrow.clockwise")
+                    }
                     .disabled(model.isBusy)
                     .accessibilityIdentifier("backup-sync-deletion-retry")
-                if deletion.intent?.phase == .prepared {
-                    Button { Task { await model.cancelCloudDeletion() } } label: {
-                        rowActionLabel(BackupSyncCopy.cancelDeletion, symbol: "xmark")
-                    }
+                    if deletion.intent?.phase == .prepared {
+                        Button { Task { await model.cancelCloudDeletion() } } label: {
+                            rowActionLabel(BackupSyncCopy.cancelDeletion, symbol: "xmark")
+                        }
                         .disabled(model.isBusy)
+                    }
                 }
+                .listRowBackground(ColorTokens.surface)
             }
-            if let url = URL(string: "https://support.apple.com/102571") {
-                Link(destination: url) { Text(BackupSyncCopy.deletionAppleHelp) }
-                    .accessibilityIdentifier("backup-sync-deletion-apple-help")
-                Text(BackupSyncCopy.deletionAppleHelpExplanation)
-                    .foregroundStyle(ColorTokens.textSecondary)
+            if isComplete, let url = URL(string: "https://support.apple.com/102571") {
+                Section {
+                    Link(destination: url) { Text(BackupSyncCopy.deletionAppleHelp) }
+                        .accessibilityIdentifier("backup-sync-deletion-apple-help")
+                    Text(BackupSyncCopy.deletionAppleHelpExplanation)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
+                .listRowBackground(ColorTokens.surface)
             }
-        } header: {
-            zoneHeading(BackupSyncCopy.deleteCloudAccount, identifier: "backup-sync-deletion-heading")
-        } footer: {
-            Text(BackupSyncCopy.deletionLocalOnly)
         }
-        .listRowBackground(ColorTokens.surface)
     }
 
-    private func deletionMessage(_ state: CloudDeletionRunState) -> LocalizedStringResource {
+    private func deletionCheckButton(_ model: BackupSyncModel, title: LocalizedStringResource,
+                                     identifier: String) -> some View {
+        Button { Task { await model.refreshCloudDeletion() } } label: {
+            actionLabel(title, symbol: "arrow.clockwise")
+                .farrierFlowStandardPrimaryActionLabel()
+        }
+        .farrierFlowStandardPrimaryAction()
+        .disabled(model.isBusy)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func deletionNotice(
+        _ state: CloudDeletionRunState
+    ) -> (title: LocalizedStringResource, message: LocalizedStringResource, tone: StatusTone) {
         switch state {
-        case .complete: BackupSyncCopy.deletionComplete
-        case .pending: BackupSyncCopy.deletionPending
-        case .submitting: BackupSyncCopy.deletionSubmitting
-        case .awaitingApple: BackupSyncCopy.deletionAwaitingApple
-        case .unconfirmed, .localOnly: BackupSyncCopy.deletionFailure
+        case .complete: (BackupSyncCopy.deletionComplete, BackupSyncCopy.deletionLocalOnly, .success)
+        case .pending: (BackupSyncCopy.deletionPendingTitle, BackupSyncCopy.deletionPending, .information)
+        case .submitting: (BackupSyncCopy.deletionSubmitting, BackupSyncCopy.deletionPending, .information)
+        case .awaitingApple: (BackupSyncCopy.deletionAwaitingAppleTitle, BackupSyncCopy.deletionAwaitingApple, .warning)
+        case .unconfirmed, .localOnly: (BackupSyncCopy.deletionFailureTitle, BackupSyncCopy.deletionFailure, .warning)
         }
     }
 
@@ -895,19 +969,22 @@ enum BackupSyncCopy {
     static let deletionUsingSession = LocalizedStringResource("backupSync.deletion.session", defaultValue: "Delete Using This Session")
     static let deletionSessionExplanation = LocalizedStringResource("backupSync.deletion.sessionExplanation", defaultValue: "If Apple verification is unavailable, use your current signed-in session. After deletion, remove FarrierFlow from Sign in with Apple if it is still listed.")
     static let deletionSessionConfirmation = LocalizedStringResource("backupSync.deletion.sessionConfirmation", defaultValue: "Permanently deletes your cloud account and backups. Local records and photos stay. Apple access may need manual removal.")
-    static let deletionAppleHelp = LocalizedStringResource("backupSync.deletion.appleHelp", defaultValue: "Sign in with Apple Settings")
-    static let deletionAppleHelpExplanation = LocalizedStringResource("backupSync.deletion.appleHelpExplanation", defaultValue: "If FarrierFlow is still listed in Sign in with Apple after deletion, remove its access in Apple Account settings.")
+    static let deletionAppleHelp = LocalizedStringResource("backupSync.deletion.appleHelp", defaultValue: "Manage Apple Access")
+    static let deletionAppleHelpExplanation = LocalizedStringResource("backupSync.deletion.appleHelpExplanation", defaultValue: "If FarrierFlow is still listed in Sign in with Apple, remove its access in Apple Account settings.")
     static let deletionAppleExplanation = LocalizedStringResource("backupSync.deletion.apple", defaultValue: "Confirm with the same Apple account.")
-    static let deletionLocalOnly = LocalizedStringResource("backupSync.deletion.localOnly", defaultValue: "Local records are kept. Backup is off.")
-    static let deletionComplete = LocalizedStringResource("backupSync.deletion.complete", defaultValue: "Cloud account deletion is complete. Your records and photos on this iPhone have been kept.")
-    static let deletionPending = LocalizedStringResource("backupSync.deletion.pending", defaultValue: "Cloud deletion is in progress. Sync has stopped. The server checks for cleanup every minute. Large photo histories or service outages can take longer. Check here for completion.")
+    static let deletionLocalOnly = LocalizedStringResource("backupSync.deletion.localOnly", defaultValue: "Your records and photos stay on this iPhone. Backup is off for this business.")
+    static let deletionComplete = LocalizedStringResource("backupSync.deletion.complete", defaultValue: "Cloud Account Deleted")
+    static let deletionPendingTitle = LocalizedStringResource("backupSync.deletion.pending.title", defaultValue: "Cloud Deletion in Progress")
+    static let deletionPending = LocalizedStringResource("backupSync.deletion.pending", defaultValue: "Backup is paused. Your records and photos stay on this iPhone.")
     static let deletionSubmitting = LocalizedStringResource("backupSync.deletion.submitting", defaultValue: "Requesting cloud account deletion…")
+    static let deletionAwaitingAppleTitle = LocalizedStringResource("backupSync.deletion.awaitingApple.title", defaultValue: "Confirm Deletion with Apple")
     static let deletionAwaitingApple = LocalizedStringResource("backupSync.deletion.awaitingApple", defaultValue: "Continue with Apple to delete your cloud account, or cancel to keep it.")
     static let checkDeletion = LocalizedStringResource("backupSync.deletion.check", defaultValue: "Check Deletion Progress")
+    static let finishDeletionCleanup = LocalizedStringResource("backupSync.deletion.finishCleanup", defaultValue: "Finish Account Cleanup")
     static let retryDeletion = LocalizedStringResource("backupSync.deletion.retry", defaultValue: "Retry with Apple")
     static let cancelDeletion = LocalizedStringResource("backupSync.deletion.cancel", defaultValue: "Cancel Deletion")
     static let deletionFailureTitle = LocalizedStringResource("backupSync.deletion.failure.title", defaultValue: "Cloud Deletion Not Confirmed")
-    static let deletionFailure = LocalizedStringResource("backupSync.deletion.failure", defaultValue: "Your local records have not been removed. Check deletion progress before signing in or syncing again. A request that may have reached the server cannot be safely cancelled.")
+    static let deletionFailure = LocalizedStringResource("backupSync.deletion.failure", defaultValue: "Your records and photos stay on this iPhone. Check deletion progress to confirm whether the cloud account was removed.")
     static let invoicingTitle = LocalizedStringResource("backupSync.invoicing.title", defaultValue: "Invoicing iPhone")
     static let invoicingHere = LocalizedStringResource("backupSync.invoicing.here", defaultValue: "This iPhone")
     static let invoicingElsewhere = LocalizedStringResource("backupSync.invoicing.elsewhere", defaultValue: "Another iPhone")

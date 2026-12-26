@@ -27,6 +27,10 @@ final class CloudDeletionController {
     private(set) var state: CloudDeletionRunState = .localOnly
     var isFenced: Bool { receiptUnavailable || intent != nil || retainedFence || accountNeedingSessionCleanup != nil }
     var isBusy: Bool { state == .submitting || isChecking }
+    var canStartSeparateBusiness: Bool {
+        usesBusinessJournal && retainedFence && state == .complete && !isBusy &&
+        intent == nil && accountNeedingSessionCleanup == nil && !receiptUnavailable
+    }
 
     init(container: ModelContainer, receipts: CloudDeletionReceiptStore,
          transport: any CloudDeletionTransport, usesBusinessJournal: Bool = true, stopped: @escaping @MainActor () -> Void) {

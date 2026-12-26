@@ -395,7 +395,7 @@ final class BackupSyncUITests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.navigationBars["Delete Cloud Account"].exists)
-        XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch.exists)
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
         XCTAssertTrue(delete.isEnabled)
         delete.tap()
@@ -407,30 +407,103 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(app.buttons["backup-sync-deletion-apple"].exists)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["backup-sync-delete"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch.exists)
     }
 
     @MainActor
     func testQueuedDeletionCanConfirmCompletionWithoutOfferingOrdinarySignIn() {
         let app = openCloudFixture(state: "pending")
         defer { app.terminate() }
-        let progress = app.staticTexts["backup-sync-deletion-state"]
+        let progress = app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch
         for _ in 0..<8 where !progress.isHittable { app.swipeUp() }
         XCTAssertTrue(progress.exists)
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+        let statusError = app.alerts["Couldn’t Check Backup"]
+        XCTAssertFalse(statusError.exists)
+        let completedTitle = "Cloud Account Deleted"
         let check = app.buttons["backup-sync-deletion-check"]
         // The worker may finish before this screen opens. Both timing paths
         // must show confirmed completion without exposing ordinary sign-in.
-        if app.staticTexts["Cloud account deletion is complete. Your records and photos on this iPhone have been kept."].exists {
-            XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
-            return
+        if !progress.label.contains(completedTitle) {
+            XCTAssertTrue(progress.label.contains("Cloud Deletion in Progress"), progress.label)
+            attachHistoryScreenshot(app, name: "Cloud deletion pending")
+            for _ in 0..<4 where !check.isHittable { app.swipeUp() }
+            XCTAssertTrue(check.isHittable)
+            guard check.isHittable else { return }
+            check.tap()
         }
-        for _ in 0..<4 where !check.isHittable { app.swipeUp() }
-        XCTAssertTrue(check.isHittable)
-        guard check.isHittable else { return }
-        check.tap()
-        XCTAssertTrue(app.staticTexts["Cloud account deletion is complete. Your records and photos on this iPhone have been kept."].waitForExistence(timeout: 3))
+        let notice = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@", "backup-sync-deletion-state", completedTitle
+        )).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.label.contains("Your records and photos stay on this iPhone."))
+        XCTAssertTrue(notice.label.contains("Backup is off for this business."))
+        XCTAssertTrue(app.staticTexts["backup-sync-backup-heading"].exists)
+        XCTAssertFalse(check.exists)
         XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+
+        app.navigationBars["Backup & Sync"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Business"].waitForExistence(timeout: 3))
+        let reopen = app.buttons["backup-sync-open"]
+        for _ in 0..<8 where !reopen.isHittable { app.swipeUp() }
+        reopen.press(forDuration: 0.15)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertFalse(statusError.exists)
+        XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+        attachHistoryScreenshot(app, name: "Cloud account deleted with local backup off")
+    }
+
+    @MainActor
+    func testConfirmedDeletionOpensEmptySetupAndKeepsPreviousBusinessAccessible() {
+        continueAfterFailure = false
+        for largeText in [false, true] {
+            let app = openCloudFixture(state: "pending", dark: largeText, accessibility: largeText)
+            defer { app.terminate() }
+            let start = app.buttons["backup-sync-start-new-business"]
+            let check = app.buttons["backup-sync-deletion-check"]
+            if !start.waitForExistence(timeout: 3), check.exists {
+                for _ in 0..<8 where !check.isHittable { app.swipeUp() }
+                check.tap()
+            }
+            XCTAssertTrue(start.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
+            for _ in 0..<8 where !start.isHittable || start.frame.midY > app.frame.maxY - 120 { app.swipeUp() }
+            XCTAssertTrue(start.isHittable)
+            start.tap()
+            let confirmation = app.alerts["Start a New Business?"]
+            XCTAssertTrue(confirmation.buttons["Start New Business"].waitForExistence(timeout: 4))
+            confirmation.buttons["Start New Business"].tap()
+
+            let backup = app.buttons["backup-sync-restore"]
+            XCTAssertTrue(backup.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.tabBars.buttons["Clients"].exists)
+            // Relaunch with the same test path to verify the fresh workspace is persisted.
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(backup.waitForExistence(timeout: 8))
+            backup.tap()
+            XCTAssertTrue(app.buttons["backup-sync-sign-in"].waitForExistence(timeout: 5))
+            let previous = app.buttons["backup-sync-previous-businesses"]
+            for _ in 0..<8 where !previous.isHittable || previous.frame.midY > app.frame.maxY - 120 { app.swipeUp() }
+            XCTAssertTrue(previous.isHittable)
+            previous.tap()
+            let oldBusiness = app.buttons["previous-business-original"]
+            XCTAssertTrue(oldBusiness.waitForExistence(timeout: 5))
+            oldBusiness.tap()
+            XCTAssertTrue(app.navigationBars["Previous Business"].waitForExistence(timeout: 5), app.debugDescription)
+            attachHistoryScreenshot(app, name: largeText ? "Previous business at largest text size" : "Previous business archive")
+            let clients = app.buttons["previous-business-clients"]
+            for _ in 0..<8 where !clients.isHittable || clients.frame.midY > app.frame.maxY - 90 { app.swipeUp() }
+            XCTAssertTrue(clients.isHittable, app.debugDescription)
+            clients.tap()
+            XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 5), app.debugDescription)
+            let oldClient = app.buttons.matching(identifier: "previous-business-client")
+                .matching(NSPredicate(format: "label == %@", "Casey Bennett")).firstMatch
+            XCTAssertTrue(oldClient.waitForExistence(timeout: 5), app.debugDescription)
+            oldClient.tap()
+            XCTAssertTrue(app.navigationBars["Casey Bennett"].waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(app.buttons["Add Client"].exists)
+        }
     }
 
     @MainActor
@@ -466,17 +539,17 @@ final class BackupSyncUITests: XCTestCase {
             XCTAssertTrue(final.waitForExistence(timeout: 3))
             let cancel = fallbackAlert.buttons["Cancel"]
             XCTAssertTrue(cancel.isHittable)
-            XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch.exists)
             guard final.exists && cancel.isHittable else { app.terminate(); return }
             cancel.tap()
             XCTAssertTrue(fallbackAlert.waitForNonExistence(timeout: 3))
             XCTAssertTrue(app.navigationBars["Delete Cloud Account"].exists)
             XCTAssertTrue(manual.isEnabled)
-            XCTAssertFalse(app.staticTexts["backup-sync-deletion-state"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch.exists)
             manual.tap()
             XCTAssertTrue(final.waitForExistence(timeout: 3))
             final.tap()
-            XCTAssertTrue(app.staticTexts["backup-sync-deletion-state"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.descendants(matching: .any)["backup-sync-deletion-state"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.buttons["backup-sync-sign-in"].exists)
             app.terminate()
         }

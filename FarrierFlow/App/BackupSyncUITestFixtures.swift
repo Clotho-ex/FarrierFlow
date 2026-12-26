@@ -6,6 +6,12 @@ import Synchronization
 
 @MainActor
 enum BackupSyncUITestFixtures {
+    static func makeSeparateBusiness(preferences: UserDefaults) -> BackupSyncModel {
+        let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: UUID()),
+            preferences: preferences, connected: { _ in }, stopped: {})
+        return BackupSyncModel(session: session, preferences: preferences)
+    }
+
     static func make(container: ModelContainer, preferences: UserDefaults) throws -> BackupSyncModel? {
         let environment = ProcessInfo.processInfo.environment
         let scenario = environment[UITestLaunchConfiguration.scenarioEnvironmentKey]
@@ -108,11 +114,17 @@ enum BackupSyncUITestFixtures {
             try receipts.advance(intent, to: state == "pending" ? .queued : .sent)
             if state == "pending" { try store.recordCloudDeletion(intent, status: .pending(intent.operationID)) }
         }
+        // Match a running app after deletion, when its runtime still exists but the local journal is fenced.
+        let runtime = state == "pending" ? BackupSyncRuntime(container: container, transport: OfflineUITestTransport(),
+            photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
+                fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Deletion-\(account)"))),
+            deviceID: device) : nil
         let deletion = CloudDeletionController(container: container, receipts: receipts,
-            transport: DeletionUITestTransport(completes: state == "pending"), stopped: {})
+            transport: DeletionUITestTransport(completes: state == "pending"), stopped: { runtime?.stop() })
         let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account),
-            preferences: preferences, connected: { _ in }, stopped: {})
-        return BackupSyncModel(session: session, preferences: preferences, deletion: deletion, deletionAvailable: true)
+            preferences: preferences, connected: { _ in }, stopped: { runtime?.stop() })
+        return BackupSyncModel(session: session, runtime: runtime, preferences: preferences,
+            deletion: deletion, deletionAvailable: true)
     }
 
     private static func retainedSession(container: ModelContainer, preferences: UserDefaults) throws -> BackupSyncModel {

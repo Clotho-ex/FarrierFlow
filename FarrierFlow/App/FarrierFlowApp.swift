@@ -6,13 +6,14 @@
 //
 
 import Foundation
+import Observation
 import SwiftData
 import SwiftUI
 import UIKit
 
 @main
 struct FarrierFlowApp: App {
-    private let dependenciesResult: Result<AppDependencies, Error>
+    private let dependenciesResult: Result<WorkspaceLaunch, Error>
     private let uiTestDynamicTypeSize: DynamicTypeSize?
     private let uiTestColorScheme: ColorScheme?
     private let uiTestReferenceDate: Date?
@@ -44,21 +45,28 @@ struct FarrierFlowApp: App {
                     at: storeURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
-                let container = try ModelContainerFactory.persistentStoreTest(at: storeURL)
-                try uiTestConfiguration.prepare(container)
-                return AppDependencies(
+                let testDirectory = storeURL.deletingPathExtension()
+                let manager = try BusinessWorkspaceManager(
+                    directory: testDirectory.appending(path: "Businesses", directoryHint: .isDirectory),
+                    originalStoreURL: storeURL,
+                    originalPhotos: PhotographFileStore(applicationSupportURL: testDirectory),
+                    originalPreferences: onboardingDefaults
+                ) {
+                    let container = try ModelContainerFactory.persistentStoreTest(at: storeURL)
+                    try uiTestConfiguration.prepare(container)
+                    return container
+                }
+                let workspace = manager.active
+                let container = workspace.container
+                let backup = workspace.isOriginal
+                    ? try BackupSyncUITestFixtures.make(container: container, preferences: workspace.preferences)
+                    : BackupSyncUITestFixtures.makeSeparateBusiness(preferences: workspace.preferences)
+                let dependencies = AppDependencies(
                     container: container,
                     analyticsClient: NoOpAnalyticsClient(),
                     photographLibrary: PhotographLibrary(
                         container: container,
-                        fileStore: PhotographFileStore(
-                            rootURL: storeURL
-                                .deletingPathExtension()
-                                .appending(
-                                    path: PhotographConstants.rootDirectoryName,
-                                    directoryHint: .isDirectory
-                            )
-                        ),
+                        fileStore: workspace.photoStore,
                         saving: { context in
                             if uiTestConfiguration.forcesDeletionSaveFailure {
                                 throw PhotographLibraryError.persistenceFailed
@@ -69,37 +77,44 @@ struct FarrierFlowApp: App {
                     subscriptionAccessModel: SubscriptionAccessModel(
                         client: UITestSubscriptionClient(configuration: uiTestConfiguration)
                     ),
-                    onboardingDefaults: onboardingDefaults,
+                    onboardingDefaults: workspace.preferences,
                     cloudEnabled: false,
-                    backupSyncOverride: try BackupSyncUITestFixtures.make(container: container, preferences: onboardingDefaults)
+                    backupSyncOverride: backup
                 )
+                return WorkspaceLaunch(manager: manager, initialDependencies: dependencies)
             case .invalidScreenshot:
                 throw ScreenshotLaunchError.invalidConfiguration
             case .production:
                 break
             }
             #endif
-            let container = try ModelContainerFactory.production()
             let applicationSupportURL = try FileManager.default.url(
                 for: .applicationSupportDirectory,
                 in: .userDomainMask,
                 appropriateFor: nil,
                 create: true
             )
-            return AppDependencies(
-                container: container,
+            let manager = try BusinessWorkspaceManager(
+                directory: applicationSupportURL.appending(path: "Businesses", directoryHint: .isDirectory),
+                originalStoreURL: ModelContainerFactory.productionStoreURL,
+                originalPhotos: PhotographFileStore(applicationSupportURL: applicationSupportURL),
+                originalPreferences: .standard,
+                openOriginal: ModelContainerFactory.production
+            )
+            let workspace = manager.active
+            let dependencies = AppDependencies(
+                container: workspace.container,
                 analyticsClient: AnalyticsClientComposition.make(),
                 photographLibrary: PhotographLibrary(
-                    container: container,
-                    fileStore: PhotographFileStore(
-                        applicationSupportURL: applicationSupportURL
-                    )
+                    container: workspace.container,
+                    fileStore: workspace.photoStore
                 ),
                 subscriptionAccessModel: SubscriptionAccessModel(
                     client: RevenueCatSubscriptionClientComposition.make()
                 ),
-                onboardingDefaults: .standard
+                onboardingDefaults: workspace.preferences
             )
+            return WorkspaceLaunch(manager: manager, initialDependencies: dependencies)
         }
     }
 
@@ -107,7 +122,8 @@ struct FarrierFlowApp: App {
         WindowGroup {
             Group {
                 switch dependenciesResult {
-                case .success(let dependencies):
+                case .success(let launch):
+                    let dependencies = launch.dependencies
                     RootView(onboardingDefaults: dependencies.onboardingDefaults)
                         .modelContainer(dependencies.container)
                         .environment(\.analyticsClient, dependencies.analyticsClient)
@@ -117,9 +133,14 @@ struct FarrierFlowApp: App {
                         .uiTestAppClock(referenceDate: uiTestReferenceDate)
                         .environment(dependencies.subscriptionAccessModel)
                         .environment(\.backupSync, dependencies.backupSyncModel)
+                        .environment(\.businessWorkspace, launch.manager)
                         .environment(\.appExperience, dependencies.experience)
                         .environment(\.clientCompanion, dependencies.clientCompanion)
                         .uiTestContactActionCapture()
+                        .id(ObjectIdentifier(dependencies.container))
+                        .onChange(of: launch.manager.active.id) { _, _ in
+                            launch.activateWorkspace()
+                        }
                 case .failure:
                     ModelContainerFailureView()
                 }
@@ -129,6 +150,34 @@ struct FarrierFlowApp: App {
             .tint(ColorTokens.brandActionText)
             .farrierFlowScreenBackground()
         }
+    }
+}
+
+@MainActor
+@Observable
+private final class WorkspaceLaunch {
+    let manager: BusinessWorkspaceManager
+    private(set) var dependencies: AppDependencies
+
+    init(manager: BusinessWorkspaceManager, initialDependencies: AppDependencies) {
+        self.manager = manager
+        dependencies = initialDependencies
+    }
+
+    func activateWorkspace() {
+        let workspace = manager.active
+        guard dependencies.container !== workspace.container else { return }
+        let cloudEnabled = dependencies.cloudEnabled
+        var backupOverride: BackupSyncModel?
+        #if DEBUG
+        if !cloudEnabled {
+            backupOverride = BackupSyncUITestFixtures.makeSeparateBusiness(preferences: workspace.preferences)
+        }
+        #endif
+        dependencies = AppDependencies(container: workspace.container, analyticsClient: dependencies.analyticsClient,
+            photographLibrary: PhotographLibrary(container: workspace.container, fileStore: workspace.photoStore),
+            subscriptionAccessModel: dependencies.subscriptionAccessModel, onboardingDefaults: workspace.preferences,
+            cloudEnabled: cloudEnabled, backupSyncOverride: backupOverride)
     }
 }
 
@@ -177,6 +226,7 @@ private struct AppDependencies {
     let backupSyncModel: BackupSyncModel
     let experience: AppExperienceModel
     let clientCompanion: ClientCompanionModel
+    let cloudEnabled: Bool
 
     init(container: ModelContainer, analyticsClient: any AnalyticsClient,
          photographLibrary: PhotographLibrary, subscriptionAccessModel: SubscriptionAccessModel,
@@ -187,6 +237,7 @@ private struct AppDependencies {
         self.photographLibrary = photographLibrary
         self.subscriptionAccessModel = subscriptionAccessModel
         self.onboardingDefaults = onboardingDefaults
+        self.cloudEnabled = cloudEnabled
         #if DEBUG
         if !cloudEnabled, ProcessInfo.processInfo.environment["FARRIERFLOW_CLIENT_FIXTURE"] == nil {
             onboardingDefaults.set(AppExperience.farrier.rawValue, forKey: "app.experience")
