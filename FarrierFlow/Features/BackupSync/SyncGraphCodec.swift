@@ -664,6 +664,7 @@ enum SyncGraphCodec {
                 "visit",
                 "horse",
             ])
+            let workNotes = try reader.optionalString("workNotes")
             let model: VisitHorse
             if let existing = visitHorses[record.id] {
                 model = existing
@@ -671,7 +672,7 @@ enum SyncGraphCodec {
                 model = VisitHorse(
                     syncID: record.id,
                     outcomeRawValue: try reader.string("outcomeRawValue"),
-                    workNotes: try reader.optionalString("workNotes"),
+                    workNotes: workNotes,
                     visit: try reader.model("visit", from: visits),
                     horse: try reader.model("horse", from: horses)
                 )
@@ -679,7 +680,10 @@ enum SyncGraphCodec {
                 visitHorses[record.id] = model
             }
             model.outcomeRawValue = try reader.string("outcomeRawValue")
-            model.workNotes = try reader.optionalString("workNotes")
+            if model.workNotes != workNotes {
+                model.workNotes = workNotes
+                model.workNoteFormatting = nil
+            }
             model.visit = try reader.model("visit", from: visits)
             model.horse = try reader.model("horse", from: horses)
         }

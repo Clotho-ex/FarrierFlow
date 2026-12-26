@@ -9,6 +9,7 @@ nonisolated struct VisitSummaryPDFContent: Sendable {
         let text: String
         let style: Style
         var label: String? = nil
+        var noteFormatting: Data? = nil
     }
     struct PhotoPage: Sendable {
         let id: UUID
@@ -62,7 +63,8 @@ extension VisitSummaryRequest {
             } else { append(String(localized: "Not Serviced", locale: locale)) }
             if selection.noteIDs.contains(horse.id) {
                 append(String(localized: "Notes", locale: locale), .caption)
-                append(noteText(for: horse))
+                paragraphs.append(.init(text: noteText(for: horse), style: .body,
+                                        noteFormatting: horse.workNoteFormatting))
             }
             if selection.includesNextAppointment {
                 append(String(localized: "Next Appointment", locale: locale), .caption)
@@ -164,15 +166,18 @@ nonisolated struct VisitSummaryPDFRenderer: Sendable {
                 keepWithNext.append(first..<(start + 1))
                 groupStart = nil
             }
-            let styled = NSMutableAttributedString(string: paragraph.text + "\n", attributes: [
+            let attributes: [NSAttributedString.Key: Any] = [
                 .font: font, .paragraphStyle: style, .foregroundColor: color
-            ])
+            ]
+            let styled = NSMutableAttributedString(string: paragraph.text, attributes: attributes)
             if let label = paragraph.label {
                 let range = (paragraph.text as NSString).range(of: label)
                 if range.location != NSNotFound {
                     styled.addAttribute(.font, value: UIFont.systemFont(ofSize: font.pointSize, weight: .semibold), range: range)
                 }
             }
+            WorkNoteFormatting.apply(paragraph.noteFormatting, for: paragraph.text, to: styled, font: font)
+            styled.append(NSAttributedString(string: "\n", attributes: attributes))
             text.append(styled)
         }
         let framesetter = CTFramesetterCreateWithAttributedString(text)

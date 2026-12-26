@@ -256,7 +256,7 @@ struct ClientVisitSummaryView: View {
     private func notes(for horse: ClientVisitSummarySource.Horse) -> some View {
         if let note = horse.workNotes.flatMap(TextNormalization.optional) {
             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-                Text(verbatim: note)
+                Text(WorkNoteFormatting.display(note, formatting: horse.workNoteFormatting, font: .subheadline))
                     .font(.subheadline)
                     .foregroundStyle(ColorTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

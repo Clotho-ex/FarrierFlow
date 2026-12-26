@@ -101,6 +101,47 @@ struct ClientVisitSummaryTests {
     }
 
     @Test
+    func formattingChangesRequireASecondApprovalWithoutChangingTheNoteText() throws {
+        let graph = try Graph()
+        let suite = "VisitSummaryNoteFormatting.\(UUID())"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let milo = try #require(model.availableHorses.first { $0.name == "Milo" })
+        let note = try #require(milo.workNotes)
+        model.selection.noteIDs.insert(milo.id)
+        let previouslyApproved = try #require(model.request)
+        #expect(model.save(in: preferences))
+
+        let writer = ModelContext(graph.container)
+        let horse = try #require(try writer.existingModel(VisitHorse.self, for: milo.id))
+        let formatting = try #require(WorkNoteFormatting.data(
+            for: note, spans: [.init(location: 0, length: 8, italic: true)]
+        ))
+        horse.workNoteFormatting = formatting
+        try DomainGraphValidator.save(writer)
+
+        #expect(throws: VisitSummaryError.changed) {
+            try previouslyApproved.checkCurrent(in: graph.container, library: graph.library,
+                                                now: graph.now, locale: graph.locale)
+        }
+        let reopened = ClientVisitSummaryModel(visitID: graph.visitID)
+        reopened.load(in: graph.container, library: graph.library, now: graph.now,
+                      locale: graph.locale, preferences: preferences)
+        #expect(reopened.selection.noteIDs.isEmpty)
+        reopened.selection.noteIDs.insert(milo.id)
+        #expect(reopened.save(in: preferences))
+
+        let reviewedFormatting = ClientVisitSummaryModel(visitID: graph.visitID)
+        reviewedFormatting.load(in: graph.container, library: graph.library, now: graph.now,
+                                locale: graph.locale, preferences: preferences)
+        let refreshed = try #require(reviewedFormatting.availableHorses.first { $0.id == milo.id })
+        #expect(refreshed.workNotes == note && refreshed.workNoteFormatting == formatting)
+        #expect(reviewedFormatting.selection.noteIDs == [milo.id])
+    }
+
+    @Test
     func reloadingAfterAnInvoiceIsCreatedPreservesTheSummaryDraftAndLeavesBillingOff() throws {
         let graph = try Graph()
         let otherVisit = try graph.addAlexVisit(amountMinorUnits: 5_400)
@@ -593,6 +634,54 @@ struct ClientVisitSummaryTests {
         }
         #expect(text.contains("Work performed: Performed Trim") && text.contains("Next Appointment"))
         #expect(content.paragraphs.contains { $0.label == "Work performed" && $0.style == .metadata })
+    }
+
+    @Test(arguments: ["bold", "italic", "underline"])
+    func pdfRendersFormattingAndListMarkersOnlyForIncludedNotes(_ style: String) throws {
+        let graph = try Graph()
+        let writer = ModelContext(graph.container)
+        let visit = try #require(try writer.existingModel(Visit.self, for: graph.visitID))
+        let milo = try #require(visit.visitHorses.first { $0.horse?.name == "Milo" })
+        let note = "Check front shoes\n• Raise front feet\n1. Open gate"
+        milo.workNotes = note
+        try DomainGraphValidator.save(writer)
+
+        let plainModel = graph.model()
+        plainModel.selectRecipient(.client(graph.alex.persistentModelID))
+        plainModel.selection.noteIDs.insert(milo.persistentModelID)
+        let plainRequest = try #require(plainModel.request)
+        let plainContent = try plainRequest.content(calendar: graph.calendar, locale: graph.locale)
+
+        let formatting = try #require(WorkNoteFormatting.data(
+            for: note,
+            spans: [.init(location: 0, length: 17, bold: style == "bold", italic: style == "italic",
+                          underline: style == "underline")]
+        ))
+        milo.workNoteFormatting = formatting
+        try DomainGraphValidator.save(writer)
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        let excluded = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale)
+        #expect(!excluded.paragraphs.contains { $0.text == note || $0.noteFormatting != nil })
+
+        model.selection.noteIDs.insert(milo.persistentModelID)
+        let included = try #require(model.request).content(calendar: graph.calendar, locale: graph.locale)
+        let paragraph = try #require(included.paragraphs.first { $0.text == note })
+        #expect(paragraph.noteFormatting == formatting)
+        let renderer = VisitSummaryPDFRenderer()
+        let plainPDF = try #require(PDFDocument(data: renderer.render(plainContent, fileStore: graph.fileStore)))
+        let richPDF = try #require(PDFDocument(data: renderer.render(included, fileStore: graph.fileStore)))
+        let plainPage = try #require(plainPDF.page(at: 0))
+        let richPage = try #require(richPDF.page(at: 0))
+        let text = try #require(richPDF.string)
+        #expect(text.contains("Check front shoes"))
+        #expect(text.contains("• Raise front feet") && text.contains("1. Open gate"))
+        #expect(!text.contains("OTHER_HORSE_NOTE"))
+
+        let size = VisitSummaryPDFRenderer.pageBounds.size
+        let plainImage = try #require(plainPage.thumbnail(of: size, for: .mediaBox).pngData())
+        let richImage = try #require(richPage.thumbnail(of: size, for: .mediaBox).pngData())
+        #expect(richImage != plainImage)
     }
 
     @Test

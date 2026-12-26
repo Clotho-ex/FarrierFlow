@@ -25,11 +25,11 @@ final class SyncJournalStore {
 
     func bind(accountID: UUID, workspaceID: UUID, deviceID: UUID) throws {
         let context = ModelContext(container)
-        let state: FarrierFlowSchemaV6.SyncState
+        let state: SyncState
         if let existing = try Self.state(in: context) {
             state = existing
         } else {
-            state = FarrierFlowSchemaV6.SyncState(deviceID: deviceID)
+            state = SyncState(deviceID: deviceID)
             context.insert(state)
         }
         guard !state.cloudDeleted else { throw SyncJournalStoreError.cloudAccountDeleted }
@@ -207,8 +207,8 @@ final class SyncJournalStore {
         state.journalData = try JSONEncoder().encode(journal)
     }
 
-    private static func state(in context: ModelContext) throws -> FarrierFlowSchemaV6.SyncState? {
-        let states = try context.fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>())
+    private static func state(in context: ModelContext) throws -> SyncState? {
+        let states = try context.fetch(FetchDescriptor<SyncState>())
         guard states.count <= 1 else { throw SyncJournalStoreError.duplicateState }
         return states.first
     }

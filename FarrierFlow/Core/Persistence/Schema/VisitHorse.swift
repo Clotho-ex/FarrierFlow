@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-extension FarrierFlowSchemaV6 {
+extension FarrierFlowSchemaV7 {
     @Model
     final class VisitHorse: SyncRecordIdentifying {
         private(set) var syncID: UUID?
@@ -12,6 +12,7 @@ extension FarrierFlowSchemaV6 {
 
         var outcomeRawValue: String
         var workNotes: String?
+        var workNoteFormatting: Data?
         var visit: Visit?
         var horse: Horse?
 

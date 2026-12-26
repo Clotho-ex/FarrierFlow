@@ -15,7 +15,7 @@ enum DemoBusinessData {
             && context.fetchCount(FetchDescriptor<Visit>()) == 0
             && context.fetchCount(FetchDescriptor<Invoice>()) == 0
             && context.fetchCount(FetchDescriptor<Payment>()) == 0
-            && context.fetchCount(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()) == 0
+            && context.fetchCount(FetchDescriptor<SyncState>()) == 0
     }
 
     static func load(in container: ModelContainer, now: Date, calendar: Calendar) throws {

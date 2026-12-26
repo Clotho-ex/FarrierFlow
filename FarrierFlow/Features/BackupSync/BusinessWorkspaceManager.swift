@@ -126,8 +126,7 @@ final class BusinessWorkspaceManager {
         let isOriginal = descriptor.id == BusinessWorkspaceManifest.originalID
         let url = isOriginal ? originalStoreURL : folder.appending(path: "Business.store")
         guard FileManager.default.fileExists(atPath: url.path) else { throw BusinessWorkspaceError.archiveUnavailable }
-        let container = try ModelContainerFactory.businessStore(at: url, allowsSave: false)
-        container.mainContext.autosaveEnabled = false
+        let container = try ModelContainerFactory.archiveStore(at: url)
         guard try SyncJournalStore(container: container).retainedDeletion()?.completed == true else {
             throw BusinessWorkspaceError.archiveUnavailable
         }

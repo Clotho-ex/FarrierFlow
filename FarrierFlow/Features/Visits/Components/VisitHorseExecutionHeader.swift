@@ -17,16 +17,10 @@ struct VisitHorseExecutionHeader: View {
                     isExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: SpacingTokens.compact) {
+                HStack(alignment: .center, spacing: SpacingTokens.compact) {
                     VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                        let titleLayout = dynamicTypeSize.isAccessibilitySize
-                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.tight))
-                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.compact))
-                        titleLayout {
-                            name
-                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                            if showsStatus { status }
-                        }
+                        name
+                        if dynamicTypeSize.isAccessibilitySize, showsStatus { status }
                         if let serviceNames {
                             Text("\(serviceLabel): \(serviceNames)")
                                 .font(Typography.recordMetadata)
@@ -36,6 +30,7 @@ struct VisitHorseExecutionHeader: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if !dynamicTypeSize.isAccessibilitySize, showsStatus { status }
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(ColorTokens.textSecondary)

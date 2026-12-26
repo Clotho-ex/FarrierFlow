@@ -234,6 +234,55 @@ final class AppointmentMessageUITests: XCTestCase {
     }
 
     @MainActor
+    func testMessageFormattingButtonsAndReturnContinueLists() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Requires the rich-text editor on iOS 26 or later.") }
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openMessage(in: app)
+        let draft = app.textViews["appointment-message-body"]
+        reveal(draft, in: app)
+        capture("Structured appointment reminder")
+        draft.tap()
+        let italic = app.buttons["appointment-message-format-italic"].firstMatch
+        XCTAssertTrue(italic.waitForExistence(timeout: 5))
+        italic.tap()
+        XCTAssertTrue(italic.isSelected)
+        draft.typeText("Italic sample")
+        capture("Italic text and highlighted format button")
+        italic.tap()
+        XCTAssertFalse(italic.isSelected)
+        for identifier in ["bold", "underline"] {
+            let control = app.buttons["appointment-message-format-\(identifier)"].firstMatch
+            let wasSelected = control.isSelected
+            control.tap()
+            XCTAssertNotEqual(control.isSelected, wasSelected)
+            control.tap()
+            XCTAssertEqual(control.isSelected, wasSelected)
+        }
+
+        draft.typeText("\n")
+        let bullets = app.buttons["appointment-message-format-bullets"].firstMatch
+        bullets.tap()
+        XCTAssertTrue(bullets.isSelected)
+        draft.typeText("Check boots")
+        draft.typeText("\n")
+        draft.typeText("Open gate")
+        XCTAssertTrue((draft.value as? String ?? "").contains("• Check boots\n• Open gate"), draft.debugDescription)
+        XCTAssertTrue(bullets.isSelected)
+
+        draft.typeText("\n")
+        let numbering = app.buttons["appointment-message-format-numbers"].firstMatch
+        numbering.tap()
+        XCTAssertTrue(numbering.isSelected)
+        XCTAssertFalse(bullets.isSelected)
+        draft.typeText("Bring apron")
+        draft.typeText("\n")
+        draft.typeText("Bring tools")
+        XCTAssertTrue((draft.value as? String ?? "").contains("1. Bring apron\n2. Bring tools"), draft.debugDescription)
+        capture("Message list continuation and active numbered button")
+    }
+
+    @MainActor
     func testAppointmentOpensEditableMessageDraft() {
         let app = launch()
         defer { app.terminate() }
@@ -319,7 +368,8 @@ final class AppointmentMessageUITests: XCTestCase {
         reveal(editor, in: app)
         let prepared = editor.value as? String ?? ""
         XCTAssertFalse(prepared.contains("custom draft note"), prepared)
-        XCTAssertTrue(prepared.contains("Please have Milo and Peanut ready"), prepared)
+        XCTAssertTrue(prepared.contains("Please have the horses below ready")
+            && prepared.contains("Horses: Milo and Peanut"), prepared)
         XCTAssertTrue(prepared.contains("ARRIVAL_NOTE") && prepared.contains("APPOINTMENT_NOTE"), prepared)
         chooseRecipient("Casey Morgan", in: app)
         XCTAssertFalse(app.descendants(matching: .any)["appointment-message-preview-recipient"].firstMatch.exists)

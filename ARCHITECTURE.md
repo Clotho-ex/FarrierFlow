@@ -1,7 +1,13 @@
+## Formatted Work Notes
+
+The current local schema is V7. A lightweight V6→V7 migration adds optional
+`VisitHorse.workNoteFormatting`. Existing notes remain plain text. Formatting
+remains in the local store and carries into Visit Summary PDFs. Backup & Sync
+continues transferring plain Work Notes using the existing protocol.
+
 ## Saved appointment time zones — December 14, 2026
 
-The current local schema is V6. V5 is frozen; a lightweight V5→V6 migration
-adds optional `Appointment.timeZoneIdentifier` without changing any start date.
+A lightweight V5→V6 migration adds optional `Appointment.timeZoneIdentifier` without changing any start date.
 New and edited appointments save a validated IANA time-zone identifier. Existing
 appointments with no zone retain `nil` and ask for review in Message Client.
 The editor displays the saved zone and lets the farrier choose the barn’s zone;

@@ -141,10 +141,6 @@ nonisolated struct AppointmentMessageDraftSnapshot: Equatable {
 }
 
 nonisolated enum AppointmentMessageText {
-    private static func dateLabel(locale: Locale) -> String { String(localized: "Date:", locale: locale) }
-    private static func horsesLabel(locale: Locale) -> String { String(localized: "Horses:", locale: locale) }
-    private static func arrivalLabel(locale: Locale) -> String { String(localized: "ETA:", locale: locale) }
-
     static func date(_ date: Date, calendar: Calendar, locale: Locale) -> String {
         date.formatted(Date.FormatStyle(date: .complete, time: .shortened, locale: locale,
             calendar: calendar, timeZone: calendar.timeZone).timeZone(.specificName(.short)))
@@ -155,8 +151,8 @@ nonisolated enum AppointmentMessageText {
             locale: locale, calendar: calendar, timeZone: calendar.timeZone).timeZone(.specificName(.short)))
     }
 
-    static func build(source: AppointmentMessageSource, options: AppointmentMessageOptions,
-                      calendar: Calendar, locale: Locale) -> String {
+    static func formattedDraft(source: AppointmentMessageSource, options: AppointmentMessageOptions,
+                               calendar: Calendar, locale: Locale) -> AttributedString {
         var calendar = calendar
         if let identifier = source.timeZoneIdentifier, let zone = TimeZone(identifier: identifier) { calendar.timeZone = zone }
         let client = source.clients.first { options.recipient == .client($0.id) }
@@ -168,27 +164,44 @@ nonisolated enum AppointmentMessageText {
         let introduction: String
         switch options.kind {
         case .confirmation:
-            introduction = String(localized: "Confirming our appointment at \(source.barnName) on \(start) for \(names).", locale: locale)
+            introduction = String(localized: "Confirming our appointment.", locale: locale)
         case .preparation:
-            introduction = String(localized: "I’ll be at \(source.barnName) on \(start). Please have \(names) ready.", locale: locale)
+            introduction = String(localized: "Please have the horses below ready for our appointment.", locale: locale)
         case .runningLate:
+            introduction = String(localized: "Running late for our appointment.", locale: locale)
+        }
+
+        var draft = AttributedString("\(greeting)\n\n\(introduction)\n\n")
+        if options.kind == .runningLate {
             let arrival = messageDate(options.arrivalDate,
                 includesDate: !calendar.isDate(source.startDate, inSameDayAs: options.arrivalDate), calendar: calendar, locale: locale)
-            introduction = String(localized: "Running late for our appointment at \(source.barnName) on \(start) for \(names). ETA: \(arrival).", locale: locale)
+            draft += field(String(localized: "ETA:", locale: locale), value: arrival)
         }
-        var paragraphs = ["\(greeting) \(introduction)"]
+        draft += field(String(localized: "Date:", locale: locale), value: start)
+        draft += field(String(localized: "Location:", locale: locale), value: source.barnName)
+        draft += field(String(localized: "Horses:", locale: locale), value: names)
         if options.includesAddress, let address = source.address {
-            paragraphs.append(String(localized: "Address: \(address)", locale: locale))
+            draft += field(String(localized: "Address:", locale: locale), value: address)
         }
         if options.includesArrivalNotes, let notes = source.arrivalNotes {
-            paragraphs.append(String(localized: "Arrival notes:\n\(notes)", locale: locale))
+            draft += field(String(localized: "Arrival notes:", locale: locale), value: notes, startsParagraph: true)
         }
         if options.includesAppointmentNotes, let notes = source.appointmentNotes {
-            paragraphs.append(String(localized: "Appointment notes:\n\(notes)", locale: locale))
+            draft += field(String(localized: "Appointment notes:", locale: locale), value: notes, startsParagraph: true)
         }
-        paragraphs.append(source.businessName.map { String(localized: "Thanks, \($0)", locale: locale) }
-            ?? String(localized: "Thank you.", locale: locale))
-        return paragraphs.joined(separator: "\n")
+        let signOff = source.businessName.map { String(localized: "Thanks,\n\($0)", locale: locale) }
+            ?? String(localized: "Thank you.", locale: locale)
+        draft += AttributedString("\n\(signOff)")
+        return draft
+    }
+
+    private static func field(_ label: String, value: String, startsParagraph: Bool = false) -> AttributedString {
+        var heading = AttributedString(label)
+        heading.swiftUI.font = .body.bold()
+        if startsParagraph {
+            return AttributedString("\n") + heading + AttributedString("\n\(value)\n")
+        }
+        return heading + AttributedString(" \(value)\n")
     }
 
     static func subject(kind: AppointmentMessageKind, startDate: Date, calendar: Calendar, locale: Locale) -> String {
@@ -202,23 +215,11 @@ nonisolated enum AppointmentMessageText {
     }
 
     @MainActor
-    static func emailHTML(body: String, locale: Locale) -> String {
-        emailHTML(body: AttributedString(body), locale: locale)
-    }
-
-    @MainActor
-    static func emailHTML(body: AttributedString, locale: Locale) -> String {
-        let prefixes = [dateLabel(locale: locale), horsesLabel(locale: locale), arrivalLabel(locale: locale)]
-        let lines = body.characters.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { line in
-            let styled = body[line.startIndex..<line.endIndex]
-            let html = styled.runs.map { run in
-                emailHTML(run: run, text: String(styled[run.range].characters))
-            }.joined()
-            let isField = prefixes.contains { line.starts(with: $0 + " ") }
-            return isField ? "<strong>\(html)</strong>" : html
-        }
-        // Format the edited text itself; never reinsert facts the farrier removed.
-        return "<html><head><meta charset=\"utf-8\"></head><body><div dir=\"auto\" style=\"font-family:-apple-system,sans-serif;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere\">\(lines.joined(separator: "\n"))</div></body></html>"
+    static func emailHTML(body: AttributedString) -> String {
+        let html = body.runs.map { run in
+            emailHTML(run: run, text: String(body[run.range].characters))
+        }.joined()
+        return "<html><head><meta charset=\"utf-8\"></head><body><div dir=\"auto\" style=\"font-family:-apple-system,sans-serif;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere\">\(html)</div></body></html>"
     }
 
     @MainActor
@@ -233,52 +234,6 @@ nonisolated enum AppointmentMessageText {
             if font?.isBold == true { html = "<strong>\(html)</strong>" }
         }
         return html
-    }
-}
-
-@available(iOS 26, *)
-enum AppointmentMessageListStyle: Equatable {
-    case bullets, numbers
-
-    func apply(to draft: inout AttributedString, selection: inout AttributedTextSelection) {
-        let ranges: [Range<AttributedString.Index>]
-        switch selection.indices(in: draft) {
-        case .insertionPoint(let point): ranges = [point..<point]
-        case .ranges(let selected): ranges = Array(selected.ranges)
-        }
-
-        let characters = draft.characters
-        let lineOffsets = Set(ranges.flatMap { range in
-            let previousNewline = characters[..<range.lowerBound].lastIndex(where: \.isNewline)
-            let first = previousNewline.map { characters.index(after: $0) } ?? characters.startIndex
-            let next = characters[range].indices.compactMap { index -> AttributedString.Index? in
-                let next = characters.index(after: index)
-                return characters[index].isNewline && next < range.upperBound ? next : nil
-            }
-            return ([first] + next).map { characters.distance(from: characters.startIndex, to: $0) }
-        }).sorted()
-        let caretAtLineStart = ranges.first.flatMap { range -> Int? in
-            guard range.isEmpty, let start = lineOffsets.first,
-                  characters.distance(from: characters.startIndex, to: range.lowerBound) == start else { return nil }
-            return start
-        }
-
-        draft.transform(updating: &selection) { draft in
-            for (number, offset) in lineOffsets.enumerated().reversed() {
-                let start = draft.characters.index(draft.startIndex, offsetBy: offset)
-                let existing = String(draft.characters[start...].prefix(12))
-                let oldMarker = existing.range(of: #"^(?:• |[0-9]+\. )"#, options: .regularExpression)
-                    .map { existing[$0].count } ?? 0
-                let end = draft.characters.index(start, offsetBy: oldMarker)
-                let marker = self == .bullets ? "• " : "\(number + 1). "
-                draft.replaceSubrange(start..<end, with: AttributedString(marker))
-            }
-        }
-        if let caretAtLineStart {
-            let markerLength = self == .bullets ? 2 : 3
-            selection = AttributedTextSelection(insertionPoint:
-                draft.characters.index(draft.startIndex, offsetBy: caretAtLineStart + markerLength))
-        }
     }
 }
 
@@ -300,9 +255,8 @@ final class AppointmentMessageModel {
     private var initializedRecipient = false
     private var generatedSource: AppointmentMessageSource?
     private var generatedOptions: AppointmentMessageOptions?
-    private var generatedBody = ""
+    private var generatedBody = AttributedString()
     private var generatedEmailSubject = ""
-    private var generatedLocale = Locale.current
 
     init(appointmentID: PersistentIdentifier) { self.appointmentID = appointmentID }
 
@@ -322,7 +276,7 @@ final class AppointmentMessageModel {
             && options.horseIDs.isSubset(of: Set(availableHorses.map(\.id)))
     }
     var hasDraft: Bool { generatedSource != nil }
-    var hasManualEdits: Bool { formattedBody != AttributedString(generatedBody) }
+    var hasManualEdits: Bool { formattedBody != generatedBody }
     var preview: AppointmentMessageDraftSnapshot? {
         guard let generatedSource, let generatedOptions else { return nil }
         return AppointmentMessageDraftSnapshot(source: generatedSource, options: generatedOptions)
@@ -402,13 +356,12 @@ final class AppointmentMessageModel {
         guard canGenerate, let source else { return false }
         guard !hasManualEdits || replacingEdits else { return false }
         guard validateArrival(now: now) else { return false }
-        body = AppointmentMessageText.build(source: source, options: options, calendar: calendar, locale: locale)
-        generatedBody = body
+        formattedBody = AppointmentMessageText.formattedDraft(source: source, options: options, calendar: calendar, locale: locale)
+        generatedBody = formattedBody
         var messageCalendar = calendar
         if let identifier = source.timeZoneIdentifier, let zone = TimeZone(identifier: identifier) { messageCalendar.timeZone = zone }
         generatedEmailSubject = AppointmentMessageText.subject(kind: options.kind, startDate: source.startDate,
             calendar: messageCalendar, locale: locale)
-        generatedLocale = locale
         generatedSource = source
         generatedOptions = options
         alert = nil
@@ -440,7 +393,7 @@ final class AppointmentMessageModel {
         }
         guard validateArrival(now: now) else { return nil }
         return AppointmentMessagePayload(body: body, phone: selectedClient?.phone, email: selectedClient?.email,
-            subject: generatedEmailSubject, htmlBody: AppointmentMessageText.emailHTML(body: formattedBody, locale: generatedLocale))
+            subject: generatedEmailSubject, htmlBody: AppointmentMessageText.emailHTML(body: formattedBody))
     }
 
     private func acceptRefresh(_ latest: AppointmentMessageSource) -> Bool {

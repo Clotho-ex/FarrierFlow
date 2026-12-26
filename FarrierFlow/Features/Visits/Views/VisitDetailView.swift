@@ -219,7 +219,8 @@ struct VisitDetailView: View {
                         if let notes = horse.workNotes {
                             RecordNoteView(
                                 title: horse.outcome == .notServiced ? "Reason" : "Work Notes",
-                                note: notes
+                                note: notes,
+                                formatting: horse.workNoteFormatting
                             )
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("visit-result-notes-\(horse.horseName)")
@@ -329,9 +330,7 @@ struct VisitDetailView: View {
             }
         } label: {
             Text("Create Invoice")
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .farrierFlowStandardPrimaryActionLabel()
+                .visitActionLabel()
         }
         .farrierFlowStandardPrimaryAction()
         .accessibilityIdentifier("visit-create-invoice")
@@ -348,9 +347,7 @@ struct VisitDetailView: View {
     private var visitSummaryButton: some View {
         Button { showsVisitSummary = true } label: {
             Text("Visit Summary")
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .farrierFlowStandardPrimaryActionLabel()
+                .visitActionLabel()
         }
         .accessibilityIdentifier("visit-summary-action")
     }
@@ -553,6 +550,13 @@ struct VisitDetailView: View {
 }
 
 extension View {
+    func visitActionLabel() -> some View {
+        font(.headline)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .farrierFlowStandardPrimaryActionLabel()
+    }
+
     @ViewBuilder
     func visitCardRowInsets() -> some View {
         if #available(iOS 26, *) {

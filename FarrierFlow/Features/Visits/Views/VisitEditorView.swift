@@ -28,6 +28,8 @@ struct VisitEditorView: View {
     @State private var undoServicedHorseID: PersistentIdentifier?
     @State private var expandedWorkNotesID: PersistentIdentifier?
     @State private var workNotesKeyboardWasShown = false
+    @State private var workNotesEditing = RichTextEditing()
+    @State private var richFocusedWorkNotesID: PersistentIdentifier?
     @FocusState private var focusedWorkNotesID: PersistentIdentifier?
     private let hasInvoicedWork: Bool
     private let onScheduledVisitDeleted: (() -> Void)?
@@ -50,82 +52,7 @@ struct VisitEditorView: View {
     }
 
     var body: some View {
-        let showsSave = model.isDirty
-        NavigationStack {
-            VStack(spacing: 0) {
-                Group {
-                    switch model.loadState {
-                    case .loading:
-                        ProgressView("Loading Visit…")
-                    case .failed:
-                        ContentUnavailableView {
-                            Label("Visit Unavailable", systemImage: "exclamationmark.circle")
-                        } description: {
-                            Text("The visit couldn’t be loaded.")
-                        } actions: {
-                            Button("Retry") {
-                                model.retry()
-                            }
-                        }
-                    case .loaded:
-                        ScrollViewReader { scrollView in
-                            editorForm
-                                .task(id: servicedHorseToReveal) {
-                                    guard let horseID = servicedHorseToReveal else { return }
-                                    await Task.yield()
-                                    guard !Task.isCancelled else { return }
-                                    withAnimation(outcomeAnimation) { scrollView.scrollTo(horseID) }
-                                    servicedHorseToReveal = nil
-                                }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if subscription.allowsMutations, model.mode == .inProgress,
-                   model.loadState == .loaded, expandedWorkNotesID == nil, model.canComplete {
-                    visitFooter
-                }
-            }
-            .farrierFlowScreenBackground()
-            .disabled(deletion.isDeleting)
-            .navigationTitle("Visit")
-            .navigationBarTitleDisplayMode(.inline)
-            .keyboardDoneAccessory(isFocused: expandedWorkNotesID != nil && subscription.allowsMutations,
-                                   identifier: "visit-dismiss-keyboard", dismiss: dismissWorkNotes)
-            .keepFocusedInputVisible(focusedWorkNotesID)
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                workNotesKeyboardWasShown = focusedWorkNotesID != nil
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                if workNotesKeyboardWasShown { dismissWorkNotes() }
-            }
-            .navigationDestination(item: $addPhotosHorse) { horse in
-                PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(model.mode == .inProgress ? "Close" : "Cancel") {
-                        requestDismissal()
-                    }
-                    .tint(ColorTokens.textSecondary)
-                    .accessibilityIdentifier("visit-close")
-                }
-                if subscription.allowsMutations, model.loadState == .loaded {
-                    if model.mode == .inProgress {
-                        ToolbarItemGroup(placement: .topBarTrailing) {
-                            visitActionsMenu
-                            if showsSave {
-                                visitSaveAction
-                            }
-                        }
-                    } else if showsSave {
-                        ToolbarItem(placement: .confirmationAction) {
-                            visitSaveAction
-                        }
-                    }
-                }
-            }
-        }
+        visitNavigation
         .sheet(item: $workItemEditorTarget) { target in
             WorkItemEditorView(
                 model: model,
@@ -208,6 +135,100 @@ struct VisitEditorView: View {
         .tint(.primary)
         .alert(item: $model.alert) {
             Alert(title: Text($0.title), message: Text($0.message))
+        }
+    }
+
+    private var visitNavigation: some View {
+        NavigationStack {
+            visitContent
+                .navigationDestination(item: $addPhotosHorse) { horse in
+                    PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
+                }
+                .toolbar { visitToolbar }
+        }
+    }
+
+    private var visitContent: some View {
+        VStack(spacing: 0) {
+            Group {
+                switch model.loadState {
+                case .loading:
+                    ProgressView("Loading Visit…")
+                case .failed:
+                    ContentUnavailableView {
+                        Label("Visit Unavailable", systemImage: "exclamationmark.circle")
+                    } description: {
+                        Text("The visit couldn’t be loaded.")
+                    } actions: {
+                        Button("Retry") {
+                            model.retry()
+                        }
+                    }
+                case .loaded:
+                    ScrollViewReader { scrollView in
+                        editorForm
+                            .task(id: servicedHorseToReveal) {
+                                guard let horseID = servicedHorseToReveal else { return }
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
+                                withAnimation(outcomeAnimation) { scrollView.scrollTo(horseID) }
+                                servicedHorseToReveal = nil
+                            }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if subscription.allowsMutations, model.mode == .inProgress,
+               model.loadState == .loaded, expandedWorkNotesID == nil, model.canComplete {
+                visitFooter
+            }
+        }
+        .farrierFlowScreenBackground()
+        .disabled(deletion.isDeleting)
+        .navigationTitle("Visit")
+        .navigationBarTitleDisplayMode(.inline)
+        .keyboardDoneAccessory(isFocused: showsLegacyWorkNotesToolbar,
+                               identifier: "visit-dismiss-keyboard", dismiss: dismissWorkNotes)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if #available(iOS 26, *), richFocusedWorkNotesID != nil, expandedWorkNotesID != nil,
+               subscription.allowsMutations {
+                RichTextFormattingToolbar(editing: workNotesEditing, identifierPrefix: "visit-work-notes",
+                                          doneIdentifier: "visit-dismiss-keyboard", dismiss: dismissWorkNotes)
+                    .transition(reduceMotion ? .identity : .opacity)
+            }
+        }
+        .keepFocusedInputVisible(richFocusedWorkNotesID ?? focusedWorkNotesID)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            workNotesKeyboardWasShown = richFocusedWorkNotesID != nil || focusedWorkNotesID != nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            if workNotesKeyboardWasShown { dismissWorkNotes() }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var visitToolbar: some ToolbarContent {
+        let showsSave = model.isDirty
+        ToolbarItem(placement: .cancellationAction) {
+            Button(model.mode == .inProgress ? "Close" : "Cancel") {
+                requestDismissal()
+            }
+            .tint(ColorTokens.textSecondary)
+            .accessibilityIdentifier("visit-close")
+        }
+        if subscription.allowsMutations, model.loadState == .loaded {
+            if model.mode == .inProgress {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    visitActionsMenu
+                    if showsSave {
+                        visitSaveAction
+                    }
+                }
+            } else if showsSave {
+                ToolbarItem(placement: .confirmationAction) {
+                    visitSaveAction
+                }
+            }
         }
     }
 
@@ -427,8 +448,14 @@ struct VisitEditorView: View {
                     model.setWorkNotes($0, for: horse.id)
                 }
             ),
+            richFocusedHorseID: $richFocusedWorkNotesID,
             focusedHorseID: $focusedWorkNotesID,
             horseID: horse.id, horseName: horse.horseName,
+            formatting: horse.workNoteFormatting, editing: workNotesEditing,
+            updateFormattedNote: { text, formatting in
+                guard subscription.allowsMutations else { return }
+                model.setWorkNotes(text, formatting: formatting, for: horse.id)
+            },
             isNotServiced: horse.outcome == .notServiced
         )
         .visitCardRowInsets()
@@ -475,10 +502,9 @@ struct VisitEditorView: View {
                 if dynamicTypeSize.isAccessibilitySize { Text("Complete") }
                 else { Text("Complete Visit") }
             }
-            .farrierFlowStandardPrimaryActionLabel()
+            .visitActionLabel()
             .accessibilityLabel("Complete Visit")
         }
-        .font(.headline)
         .farrierFlowStandardPrimaryAction()
         .accessibilityIdentifier("visit-complete")
     }
@@ -556,8 +582,14 @@ struct VisitEditorView: View {
         else { model.alert = deletion.alert }
     }
 
+    private var showsLegacyWorkNotesToolbar: Bool {
+        if #available(iOS 26, *) { return false }
+        return expandedWorkNotesID != nil && subscription.allowsMutations
+    }
+
     private func dismissWorkNotes() {
         workNotesKeyboardWasShown = false
+        richFocusedWorkNotesID = nil
         focusedWorkNotesID = nil
         expandedWorkNotesID = nil
     }
@@ -609,9 +641,7 @@ struct VisitEditorView: View {
             servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: false)
         } label: {
             Label("Add Service", systemImage: "plus")
-                .font(Typography.recordMetadata.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .farrierFlowStandardPrimaryActionLabel()
+                .visitActionLabel()
         }
         .farrierFlowBorderedAction()
         .accessibilityLabel("Add Service for \(horse.horseName)")

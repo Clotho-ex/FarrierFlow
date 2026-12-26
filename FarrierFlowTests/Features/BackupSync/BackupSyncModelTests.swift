@@ -164,7 +164,7 @@ struct BackupSyncModelTests {
         #expect(model.session == nil)
         #expect(model.runtime == nil)
         #expect(model.accountState == .localOnly)
-        #expect(try ModelContext(container).fetchCount(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()) == 0)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<SyncState>()) == 0)
     }
 
     @Test

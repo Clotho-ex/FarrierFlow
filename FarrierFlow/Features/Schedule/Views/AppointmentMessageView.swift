@@ -20,6 +20,7 @@ struct AppointmentMessageView: View {
     @State private var showsHorses = false
     @State private var showsOptions = false
     @State private var showedSoftwareKeyboard = false
+    @State private var editsRichBody = false
     @FocusState private var editsBody: Bool
 
     private struct Delivery: Identifiable {
@@ -38,24 +39,23 @@ struct AppointmentMessageView: View {
         @Bindable var model = model
         Group {
             if #available(iOS 26, *) {
-                AppointmentMessageFormattingHost(model: model, focus: $editsBody) { editor in
+                AppointmentMessageFormattingHost(model: model, isFocused: $editsRichBody) { editor in
                     messageContent(editor)
                 }
             } else {
-                messageContent(TextEditor(text: $model.body))
-                    .keyboardDoneAccessory(isFocused: editsBody, identifier: "appointment-message-keyboard-done") {
-                        editsBody = false
-                    }
+                messageContent(TextEditor(text: $model.body).focused($editsBody))
+                    .keyboardDoneAccessory(isFocused: editsBody, identifier: "appointment-message-keyboard-done",
+                                           dismiss: dismissDraftKeyboard)
             }
         }
-        .gesture(MessageKeyboardDismissSwipe(isEnabled: editsBody) { editsBody = false })
+        .gesture(MessageKeyboardDismissSwipe(isEnabled: editsBody || editsRichBody, dismiss: dismissDraftKeyboard))
         .farrierFlowScreenBackground()
         .navigationTitle("Message Client")
         .toolbarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .background {
             UnsavedChangesNavigationGuard(protectsEdits: model.hasManualEdits) {
-                editsBody = false
+                dismissDraftKeyboard()
                 showsDiscard = true
             }
             .frame(width: 0, height: 0)
@@ -106,10 +106,10 @@ struct AppointmentMessageView: View {
         }
         .onReturnFromBackground { model.checkForChanges(in: context) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            if editsBody { showedSoftwareKeyboard = true }
+            if editsBody || editsRichBody { showedSoftwareKeyboard = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            if showedSoftwareKeyboard { editsBody = false }
+            if showedSoftwareKeyboard { dismissDraftKeyboard() }
             showedSoftwareKeyboard = false
         }
         .onReceive(ModelSaveChanges.publisher(in: context.container, entities: [
@@ -156,7 +156,6 @@ struct AppointmentMessageView: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.always)
             .frame(minHeight: 180)
-            .focused($editsBody)
             .accessibilityLabel("Message Draft")
             .accessibilityIdentifier("appointment-message-body")
     }
@@ -253,7 +252,7 @@ struct AppointmentMessageView: View {
                 if !model.hasDraft || model.needsDraftUpdate {
                     Section {
                         Button {
-                            editsBody = false
+                            dismissDraftKeyboard()
                             if model.hasManualEdits { showsReplacement = true }
                             else { generate() }
                         } label: {
@@ -381,7 +380,7 @@ struct AppointmentMessageView: View {
     }
     private func share(using method: Method) {
         guard delivery == nil else { return }
-        editsBody = false
+        dismissDraftKeyboard()
         guard method != .text || MFMessageComposeViewController.canSendText() else {
             model.alert = FeatureAlert(title: "Messages Unavailable", message: "Use Other Apps to choose another messaging app.")
             return
@@ -398,6 +397,11 @@ struct AppointmentMessageView: View {
     private func emailUnavailable() {
         model.alert = FeatureAlert(title: "Email Unavailable",
             message: "Set up an email app or use Other Apps. Your text is still here.")
+    }
+
+    private func dismissDraftKeyboard() {
+        editsBody = false
+        editsRichBody = false
     }
 }
 
@@ -438,117 +442,25 @@ private struct MessageKeyboardDismissSwipe: UIGestureRecognizerRepresentable {
 
 @available(iOS 26, *)
 private struct AppointmentMessageFormattingHost<Content: View>: View {
-    @Environment(\.fontResolutionContext) private var fontContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: AppointmentMessageModel
-    let focus: FocusState<Bool>.Binding
-    @ViewBuilder let content: (TextEditor) -> Content
-    @State private var selection = AttributedTextSelection()
+    @Binding var isFocused: Bool
+    @ViewBuilder let content: (RichTextEditor) -> Content
+    @State private var editing = RichTextEditing()
 
     var body: some View {
-        content(TextEditor(text: $model.formattedBody, selection: $selection))
-            .onChange(of: model.preview) { _, _ in selection = AttributedTextSelection() }
+        content(RichTextEditor(document: $model.formattedBody,
+                               isFocused: $isFocused,
+                               editing: editing))
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if focus.wrappedValue {
-                    formattingBar
-                        .transition(reduceMotion ? .identity : .opacity)
-                }
-            }
-    }
-
-    private var formattingBar: some View {
-        HStack(spacing: 0) {
-            ForEach(Style.allCases, id: \.self) { style in
-                let active = isActive(style)
-                Button {
-                    model.formattedBody.transformAttributes(in: &selection) { attributes in
-                        style.set(!active, on: &attributes)
+                if isFocused {
+                    RichTextFormattingToolbar(editing: editing, identifierPrefix: "appointment-message",
+                                              doneIdentifier: "appointment-message-keyboard-done") {
+                        isFocused = false
                     }
-                } label: {
-                    controlIcon(style.symbol)
-                        .foregroundStyle(active ? ColorTokens.brandActionText : ColorTokens.textPrimary)
+                    .transition(reduceMotion ? .identity : .opacity)
                 }
-                .accessibilityLabel(style.title)
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .accessibilityIdentifier("appointment-message-format-\(style.rawValue)")
             }
-            listButton("Bulleted List", symbol: "list.bullet", identifier: "bullets", style: .bullets)
-            listButton("Numbered List", symbol: "list.number", identifier: "numbers", style: .numbers)
-            Spacer(minLength: 0)
-            Button {
-                focus.wrappedValue = false
-            } label: {
-                controlIcon("keyboard.chevron.compact.down")
-            }
-            .accessibilityLabel("Done")
-            .accessibilityHint("Dismisses the keyboard")
-            .accessibilityIdentifier("appointment-message-keyboard-done")
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, SpacingTokens.compact)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, SpacingTokens.standard)
-        .padding(.vertical, SpacingTokens.compact)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("appointment-message-format-toolbar")
-    }
-
-    private func listButton(_ title: LocalizedStringKey, symbol: String, identifier: String,
-                            style: AppointmentMessageListStyle) -> some View {
-        Button {
-            style.apply(to: &model.formattedBody, selection: &selection)
-        } label: {
-            controlIcon(symbol)
-        }
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("appointment-message-format-\(identifier)")
-    }
-
-    private func controlIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .medium))
-            .frame(width: SpacingTokens.minimumTouchTarget, height: SpacingTokens.minimumTouchTarget)
-            .contentShape(.rect)
-    }
-
-    private func isActive(_ style: Style) -> Bool {
-        let text = model.formattedBody
-        switch selection.indices(in: text) {
-        case .insertionPoint:
-            return style.isActive(in: selection.typingAttributes(in: text), context: fontContext)
-        case .ranges:
-            return selection.attributes(in: text).allSatisfy { style.isActive(in: $0, context: fontContext) }
-        }
-    }
-
-    private enum Style: String, CaseIterable {
-        case bold, italic, underline
-
-        var title: LocalizedStringKey {
-            switch self {
-            case .bold: "Bold"
-            case .italic: "Italic"
-            case .underline: "Underline"
-            }
-        }
-
-        var symbol: String { rawValue }
-
-        func isActive(in attributes: AttributeContainer, context: Font.Context) -> Bool {
-            switch self {
-            case .bold: attributes.swiftUI.font?.resolve(in: context).isBold == true
-            case .italic: attributes.swiftUI.font?.resolve(in: context).isItalic == true
-            case .underline: attributes.swiftUI.underlineStyle != nil
-            }
-        }
-
-        func set(_ active: Bool, on attributes: inout AttributeContainer) {
-            switch self {
-            case .bold: attributes.swiftUI.font = (attributes.swiftUI.font ?? .body).bold(active)
-            case .italic: attributes.swiftUI.font = (attributes.swiftUI.font ?? .body).italic(active)
-            case .underline: attributes.swiftUI.underlineStyle = active ? .single : nil
-            }
-        }
     }
 }
 

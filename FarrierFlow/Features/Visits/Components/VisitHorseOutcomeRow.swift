@@ -67,9 +67,6 @@ struct VisitHorseOutcomeRow: View {
 
     private func actionLabel(_ title: LocalizedStringKey) -> some View {
         Text(title)
-            .font(Typography.recordMetadata.weight(.semibold))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .farrierFlowStandardPrimaryActionLabel()
+            .visitActionLabel()
     }
 }

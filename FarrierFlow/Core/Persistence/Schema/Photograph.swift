@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-extension FarrierFlowSchemaV6 {
+extension FarrierFlowSchemaV7 {
     @Model
     final class Photograph: SyncRecordIdentifying {
         var syncID: UUID? { id }

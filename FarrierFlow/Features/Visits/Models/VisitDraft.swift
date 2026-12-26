@@ -1,3 +1,4 @@
+import Foundation
 import SwiftData
 
 nonisolated struct VisitHorseDraft: Equatable, Identifiable {
@@ -6,6 +7,7 @@ nonisolated struct VisitHorseDraft: Equatable, Identifiable {
     let horseName: String
     var outcome: VisitOutcome
     var workNotes: String
+    var workNoteFormatting: Data? = nil
     var workItems: [WorkItemDraft] = []
     var plannedService: ServiceChoice? = nil
     var plannedServiceIsArchived = false

@@ -660,6 +660,9 @@
     "Address" : {
 
     },
+    "Address:" : {
+      "comment" : "Label for the optional street address in an appointment message."
+    },
     "Address: %@" : {
       "comment" : "Appointment-message template or draft validation."
     },
@@ -842,6 +845,9 @@
     "Appointment Notes" : {
       "comment" : "Visible and VoiceOver label for free-text appointment notes."
     },
+    "Appointment notes:" : {
+      "comment" : "Label for optional appointment notes in an appointment message."
+    },
     "Appointment notes:\n%@" : {
       "comment" : "Optional appointment notes, included only after the farrier opts in."
     },
@@ -932,6 +938,9 @@
     },
     "Arrival Notes" : {
 
+    },
+    "Arrival notes:" : {
+      "comment" : "Label for optional arrival notes in an appointment message."
     },
     "Arrival notes:\n%@" : {
       "comment" : "Optional arrival notes, included only after the farrier opts in."
@@ -3090,6 +3099,9 @@
         }
       }
     },
+    "Confirming our appointment." : {
+      "comment" : "Opening sentence in an appointment reminder."
+    },
     "Confirming our appointment at %@ on %@ for %@." : {
 
     },
@@ -4798,6 +4810,9 @@
         }
       }
     },
+    "Location:" : {
+      "comment" : "Label for the service location in an appointment message."
+    },
     "Location" : {
 
     },
@@ -5754,6 +5769,9 @@
     "Plans Unavailable" : {
 
     },
+    "Please have the horses below ready for our appointment." : {
+      "comment" : "Opening sentence in a preparation message. The list of horses follows."
+    },
     "Prepared by" : {
 
     },
@@ -6538,6 +6556,9 @@
         }
       }
     },
+    "Running late for our appointment." : {
+      "comment" : "Opening sentence in a running-late appointment message."
+    },
     "Running late for our appointment at %@ on %@ for %@. ETA: %@." : {
 
     },
@@ -7181,6 +7202,9 @@
     },
     "Thank you." : {
       "comment" : "Appointment-message template or draft validation."
+    },
+    "Thanks,\n%@" : {
+      "comment" : "Sign-off with the business name on its own line in an appointment message."
     },
     "Thanks, %@" : {
 

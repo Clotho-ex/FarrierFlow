@@ -75,6 +75,7 @@ nonisolated struct ClientVisitSummarySource: Hashable {
         let workNotes: String?
         let photographs: [Photo]
         let nextAppointment: Booking?
+        var workNoteFormatting: Data? = nil
     }
     let visitID: PersistentIdentifier
     let startedAt: Date
@@ -178,7 +179,8 @@ nonisolated struct ClientVisitSummarySource: Hashable {
                          services: result.workItems.map(\.serviceNameSnapshot), workNotes: result.workNotes,
                          photographs: items.map { Photo(id: $0.id, createdAt: $0.createdAt,
                              pixelWidth: $0.pixelWidth, pixelHeight: $0.pixelHeight, byteCount: $0.byteCount,
-                             isAvailable: $0.availability == .available) }, nextAppointment: next)
+                             isAvailable: $0.availability == .available) }, nextAppointment: next,
+                         workNoteFormatting: result.workNoteFormatting)
         }
         guard Set(horses.map(\.horseID)).count == horses.count else { throw VisitSummaryError.unavailable }
         let profiles = try context.fetch(FetchDescriptor<BusinessProfile>())
@@ -281,6 +283,7 @@ nonisolated struct VisitSummaryRequest: Hashable {
                 .init(id: horse.id, horseID: horse.horseID, clientID: horse.clientID, name: horse.name,
                     wasServiced: horse.wasServiced, services: horse.services,
                     approvedNoteSource: selection.noteIDs.contains(horse.id) ? horse.workNotes : nil,
+                    approvedNoteFormatting: selection.noteIDs.contains(horse.id) ? horse.workNoteFormatting : nil,
                     photographs: horse.photographs.filter { selection.photographIDs.contains($0.id) },
                     nextAppointment: selection.includesNextAppointment ? horse.nextAppointment : nil)
             })
@@ -309,6 +312,7 @@ private nonisolated struct VisitSummaryReviewedSource: Equatable {
         let wasServiced: Bool
         let services: [String]
         let approvedNoteSource: String?
+        let approvedNoteFormatting: Data?
         let photographs: [ClientVisitSummarySource.Photo]
         let nextAppointment: ClientVisitSummarySource.Booking?
     }
@@ -427,6 +431,7 @@ private struct SavedVisitSummary: Codable {
         let horseKey: String
         let clientKey: String
         let noteDigest: Data?
+        let noteFormattingDigest: Data?
         let photos: [ClientVisitSummarySource.Photo]
     }
 
@@ -448,6 +453,7 @@ private struct SavedVisitSummary: Codable {
                   let clientKey = try? Self.recordKey(horse.clientID) else { return nil }
             return (key, HorseApproval(horseKey: horseKey, clientKey: clientKey,
                 noteDigest: selection.noteIDs.contains(horse.id) ? Self.noteDigest(horse.workNotes) : nil,
+                noteFormattingDigest: selection.noteIDs.contains(horse.id) ? Self.noteFormattingDigest(horse.workNoteFormatting) : nil,
                 photos: horse.photographs.filter { selection.photographIDs.contains($0.id) }))
         })
         let billing = source?.billing(for: selection.recipient)
@@ -474,7 +480,8 @@ private struct SavedVisitSummary: Codable {
                   approval.horseKey == (try? Self.recordKey(horse.horseID)),
                   approval.clientKey == (try? Self.recordKey(horse.clientID)) else { continue }
             current.visitHorseIDs.insert(horse.id)
-            if let noteDigest = approval.noteDigest, noteDigest == Self.noteDigest(horse.workNotes) {
+            if let noteDigest = approval.noteDigest, noteDigest == Self.noteDigest(horse.workNotes),
+               approval.noteFormattingDigest == Self.noteFormattingDigest(horse.workNoteFormatting) {
                 current.noteIDs.insert(horse.id)
             }
             current.photographIDs.formUnion(horse.photographs.filter {
@@ -504,6 +511,10 @@ private struct SavedVisitSummary: Codable {
 
     private static func noteDigest(_ note: String?) -> Data? {
         note.map { Data(SHA256.hash(data: Data($0.utf8))) }
+    }
+
+    private static func noteFormattingDigest(_ formatting: Data?) -> Data? {
+        formatting.map { Data(SHA256.hash(data: $0)) }
     }
 
     private static func digest(_ billing: ClientVisitSummarySource.Billing?) -> Data? {

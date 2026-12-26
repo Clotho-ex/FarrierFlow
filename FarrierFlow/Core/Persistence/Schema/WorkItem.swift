@@ -5,7 +5,7 @@ nonisolated enum BillingHoldError: Error, Equatable {
     case immutableHold
 }
 
-extension FarrierFlowSchemaV6 {
+extension FarrierFlowSchemaV7 {
     @Model
     final class WorkItem: SyncRecordIdentifying {
         private(set) var syncID: UUID?

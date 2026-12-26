@@ -27,6 +27,7 @@ nonisolated struct VisitHorseResult: Equatable, Identifiable {
     let workNotes: String?
     let workItems: [VisitWorkItemResult]
     let subtotal: MoneyAvailability
+    var workNoteFormatting: Data? = nil
 }
 
 nonisolated struct VisitDetail: Equatable {
@@ -141,7 +142,8 @@ final class VisitDetailModel {
                 subtotal: try CheckedMoneyTotal.projectedSubtotal(
                     workItems.map(\.amountMinorUnits),
                     unavailableWhenEmpty: false
-                )
+                ),
+                workNoteFormatting: visitHorse.workNoteFormatting
             )
         }.sorted { lhs, rhs in
             let horseNameOrder = lhs.horseName.compare(

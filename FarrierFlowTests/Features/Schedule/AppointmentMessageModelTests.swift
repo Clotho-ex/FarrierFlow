@@ -51,7 +51,9 @@ struct AppointmentMessageModelTests {
         var options = AppointmentMessageOptions()
         options.recipient = .client(graph.alex.persistentModelID)
         options.horseIDs = Set(graph.horses.prefix(2).map(\.persistentModelID))
-        let text = AppointmentMessageText.build(source: source, options: options, calendar: phoneCalendar, locale: graph.locale)
+        let draft = AppointmentMessageText.formattedDraft(source: source, options: options,
+            calendar: phoneCalendar, locale: graph.locale)
+        let text = String(draft.characters)
         #expect(text.contains("6:00") && text.contains("EDT"))
         #expect(!text.contains("10:00"))
     }
@@ -99,11 +101,11 @@ struct AppointmentMessageModelTests {
     func changingListStylesReplacesMarkersWithoutChangingText() {
         var draft = AttributedString("Bring boots\nOpen the gate\nThank you.")
         var selection = AttributedTextSelection(range: draft.startIndex..<draft.endIndex)
-        AppointmentMessageListStyle.numbers.apply(to: &draft, selection: &selection)
+        RichTextListStyle.numbers.apply(to: &draft, selection: &selection)
         #expect(String(draft.characters) == "1. Bring boots\n2. Open the gate\n3. Thank you.")
 
         selection = AttributedTextSelection(range: draft.startIndex..<draft.endIndex)
-        AppointmentMessageListStyle.bullets.apply(to: &draft, selection: &selection)
+        RichTextListStyle.bullets.apply(to: &draft, selection: &selection)
         #expect(String(draft.characters) == "• Bring boots\n• Open the gate\n• Thank you.")
     }
 
@@ -112,13 +114,59 @@ struct AppointmentMessageModelTests {
     func startingAListPlacesTheCursorAfterTheMarker() {
         var draft = AttributedString()
         var selection = AttributedTextSelection(insertionPoint: draft.startIndex)
-        AppointmentMessageListStyle.bullets.apply(to: &draft, selection: &selection)
+        RichTextListStyle.bullets.apply(to: &draft, selection: &selection)
         draft.replaceSelection(&selection, withCharacters: "Bring boots")
         #expect(String(draft.characters) == "• Bring boots")
     }
 
     @Test
-    func emailUsesOnlyTheReviewedClientsContactAndHighlightsEditedFieldLines() throws {
+    @available(iOS 26, *)
+    func returnContinuesListsAndLeavesAnEmptyItem() {
+        var draft = AttributedString("• Bring boots")
+        var selection = AttributedTextSelection(insertionPoint: draft.endIndex)
+        var previous = draft
+        draft.replaceSelection(&selection, withCharacters: "\n")
+        RichTextListStyle.continueAfterReturn(from: previous, in: &draft, selection: &selection)
+        #expect(String(draft.characters) == "• Bring boots\n• ")
+        #expect(RichTextListStyle.bullets.isActive(in: draft, selection: selection))
+        previous = draft
+        draft.replaceSelection(&selection, withCharacters: "\n")
+        RichTextListStyle.continueAfterReturn(from: previous, in: &draft, selection: &selection)
+        #expect(String(draft.characters) == "• Bring boots\n")
+        #expect(!RichTextListStyle.bullets.isActive(in: draft, selection: selection))
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func returningInsideNumberedListKeepsTheCursorAndRenumbersFollowingItems() throws {
+        var draft = AttributedString("8. Bring boots\n9. Open the gate\n10. Take notes")
+        let firstNewline = draft.characters.firstIndex(where: \.isNewline)
+        let newline = try #require(firstNewline)
+        var selection = AttributedTextSelection(insertionPoint: newline)
+        let previous = draft
+        draft.replaceSelection(&selection, withCharacters: "\n")
+        RichTextListStyle.continueAfterReturn(from: previous, in: &draft, selection: &selection)
+        draft.replaceSelection(&selection, withCharacters: "Check shoes")
+        #expect(String(draft.characters) == "8. Bring boots\n9. Check shoes\n10. Open the gate\n11. Take notes")
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func selectedTextKeepsItsWeightWhenItalicAndUnderlineAreToggled() throws {
+        var draft = AttributedString("Keep upright, bring boots")
+        let range = try #require(draft.range(of: "bring boots"))
+        var selection = AttributedTextSelection(range: range)
+        for style in RichTextStyle.allCases {
+            draft.transformAttributes(in: &selection) { style.set(true, on: &$0) }
+        }
+        let html = AppointmentMessageText.emailHTML(body: draft)
+        #expect(html.contains("Keep upright, <strong><em><u>bring boots</u></em></strong>"))
+        draft.transformAttributes(in: &selection) { RichTextStyle.italic.set(false, on: &$0) }
+        #expect(AppointmentMessageText.emailHTML(body: draft).contains("<strong><u>bring boots</u></strong>"))
+    }
+
+    @Test
+    func emailUsesOnlyTheReviewedClientsContactAndPreservesEditedFieldLines() throws {
         let graph = try Graph()
         let model = graph.model()
         model.selectRecipient(.client(graph.alex.persistentModelID))
@@ -128,8 +176,9 @@ struct AppointmentMessageModelTests {
         #expect(payload.email == "alex@example.test")
         #expect(payload.subject.contains("confirmation") && payload.subject.contains("Oct 22, 2026"))
         #expect(payload.body == model.body)
-        #expect(payload.htmlBody.contains("<strong>Date: My revised time</strong>"))
-        #expect(payload.htmlBody.contains("<strong>Horses: Milo &amp; Peanut</strong>"))
+        #expect(payload.htmlBody.contains("Date: My revised time"))
+        #expect(payload.htmlBody.contains("Horses: Milo &amp; Peanut"))
+        #expect(!payload.htmlBody.contains("<strong>"))
         #expect(payload.htmlBody.contains("Keep &lt;this&gt; &amp; &quot;that&quot; exactly."))
         #expect(!payload.htmlBody.contains("North Field") && !payload.htmlBody.contains("Willow"))
         model.selectRecipient(.client(graph.casey.persistentModelID))
@@ -151,19 +200,21 @@ struct AppointmentMessageModelTests {
     }
 
     @Test
-    func defaultDraftIsBriefAndKeepsTheDateAndZone() throws {
+    func defaultDraftSeparatesAppointmentDetailsAndKeepsTheDateAndZone() throws {
         let graph = try Graph()
         let model = graph.model()
         model.selectRecipient(.client(graph.alex.persistentModelID))
         #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
-        #expect(!model.body.contains("\n\n"))
+        #expect(model.body.contains("Hi Alex Carter,\n\nConfirming our appointment.\n\n"))
         #expect(!model.body.contains("Thursday"))
-        #expect(model.body.contains("on Oct 22, 2026"))
-        #expect(model.body.contains("at North Field"))
-        #expect(model.body.contains("for Milo and Peanut"))
-        #expect(model.body.contains("Oct 22, 2026"))
+        #expect(model.body.contains("Date: Oct 22, 2026"))
+        #expect(model.body.contains("\nLocation: North Field\nHorses: Milo and Peanut"))
         #expect(model.body.contains("GMT"))
-        #expect(model.body.contains("Milo") && model.body.contains("Peanut"))
+        #expect(!model.hasManualEdits)
+        if #available(iOS 26, *) {
+            #expect(AppointmentMessageText.emailHTML(body: model.formattedBody)
+                .contains("<strong>Location:</strong> North Field"))
+        }
     }
 
     @Test
@@ -249,7 +300,8 @@ struct AppointmentMessageModelTests {
         #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
         switch kind {
         case .confirmation: #expect(model.body.contains("Confirming"))
-        case .preparation: #expect(model.body.contains("Please have Milo and Peanut ready"))
+        case .preparation: #expect(model.body.contains("Please have the horses below ready")
+                                    && model.body.contains("Horses: Milo and Peanut"))
         case .runningLate: #expect(model.body.contains("ETA:"))
         }
         model.body += "\nCUSTOM EDIT"

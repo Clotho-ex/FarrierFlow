@@ -266,7 +266,7 @@ struct BackupSyncRuntimeTests {
         await fixture.runtime.waitUntilIdle()
         let before = await fixture.transport.bootstrapCount
         let journalID = try #require(try ModelContext(fixture.container)
-            .fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first?.persistentModelID)
+            .fetch(FetchDescriptor<SyncState>()).first?.persistentModelID)
         fixture.runtime.didSave(Notification(name: ModelContext.didSave,
             object: fixture.container.mainContext, userInfo: [
                 ModelContext.NotificationKey.updatedIdentifiers.rawValue: [journalID]
@@ -439,7 +439,7 @@ struct BackupSyncRuntimeTests {
         let fixture = try makeFixture()
         try fixture.store.bind(accountID: UUID(), workspaceID: fixture.transport.workspaceID, deviceID: UUID())
         let journalID = try #require(try ModelContext(fixture.container)
-            .fetch(FetchDescriptor<FarrierFlowSchemaV6.SyncState>()).first?.persistentModelID)
+            .fetch(FetchDescriptor<SyncState>()).first?.persistentModelID)
         let version = fixture.runtime.recordsVersion
         fixture.runtime.didSave(Notification(name: ModelContext.didSave, object: fixture.container.mainContext,
             userInfo: [ModelContext.NotificationKey.updatedIdentifiers.rawValue: [journalID]]))

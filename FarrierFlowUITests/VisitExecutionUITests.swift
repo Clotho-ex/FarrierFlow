@@ -27,11 +27,15 @@ final class VisitExecutionUITests: XCTestCase {
         let milo = app.buttons["visit-horse-toggle-Milo"]
         XCTAssertEqual(milo.value as? String, "Collapsed")
         XCTAssertTrue(milo.label.contains("Service: Front Shoes"), milo.label)
+        let serviced = app.staticTexts["visit-horse-status-Milo"]
+        XCTAssertTrue(serviced.exists)
+        XCTAssertEqual(serviced.label, "Serviced")
+        XCTAssertEqual(serviced.frame.midY, milo.frame.midY, accuracy: 3)
         XCTAssertFalse(recordedWork.exists)
         XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(save.isHittable)
         XCTAssertLessThan(actions.frame.midX, save.frame.midX)
-        capture("Visit action group with Save", in: app)
+        capture("Centered Serviced status in the collapsed horse card", in: app)
 
         expand("Milo", in: app)
         reveal(undoServiced, in: app)
@@ -122,7 +126,14 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["visit-draft-total"].exists)
         let notes = notesEditor("Milo", in: app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        if #available(iOS 26, *) {
+            let italics = app.buttons["visit-work-notes-format-italic"].firstMatch
+            XCTAssertTrue(italics.waitForExistence(timeout: 5))
+            italics.tap()
+            XCTAssertTrue(italics.isSelected)
+        }
         notes.typeText("Gate code 1428; rear shoe checked.")
+        capture("Formatted Visit Work Notes", in: app)
         app.buttons["visit-dismiss-keyboard"].tap()
         XCTAssertTrue(notes.waitForNonExistence(timeout: 3))
         openPhotos(for: "Milo", in: app)
@@ -187,6 +198,12 @@ final class VisitExecutionUITests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].exists)
         app.buttons["visit-complete"].tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed)
+        XCTAssertTrue(app.buttons["appointment-row-Oak Ridge Farm"].exists)
+        app.selectFarrierFlowTab("Home")
         XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         reveal(app.buttons["today-next-appointment-open"], in: app)
@@ -370,7 +387,7 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompletedVisitPhotosRemainReadableAtLargestText() {
+    func testCompletedVisitPhotosRemainReadableAtLargestText() throws {
         let app = launch(largestText: true, scenario: "payment-pending")
         defer { app.terminate() }
         app.selectFarrierFlowTab("Schedule")
@@ -385,17 +402,15 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["appointment-summary"].firstMatch.value as? String, "Completed")
         capture("Completed Appointment pill AX dark", in: app)
         visit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let photos = app.buttons["visit-result-photographs-Milo"]
-        reveal(photos, in: app)
-        XCTAssertEqual(photos.label, "1 photo")
-        capture("Completed visit Photos at largest text", in: app)
-        photos.tap()
-        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        openPhotos(for: "Milo", in: app)
         let thumbnail = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 3))
+        capture("Completed visit Photos at largest text", in: app)
         thumbnail.tap()
         let photo = app.images["visit-photo-zoom-image"]
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertLessThan(try photoFlowCanvasBrightness(app.screenshot(), height: 0.12), 0.25)
         XCTAssertEqual(photo.value as? String, "100%")
         photo.pinch(withScale: 1.8, velocity: 1)
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", "100%"), object: photo)],
@@ -405,7 +420,7 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhotoViewerDoesNotDarkenActiveVisitOrGallery() throws {
+    func testPhotoViewerMatchesLightAppearanceThroughActiveVisit() throws {
         let app = launch(scenario: "active-visit-photo", appearance: "light")
         defer { app.terminate() }
         openActiveVisit(in: app)
@@ -422,8 +437,8 @@ final class VisitExecutionUITests: XCTestCase {
         thumbnail.tap()
         let photo = app.images["visit-photo-zoom-image"]
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
-        XCTAssertLessThan(try photoFlowCanvasBrightness(app.screenshot(), height: 0.12), 0.2)
-        capture("Dark photo viewer over light Visit", in: app)
+        XCTAssertEqual(try photoFlowCanvasBrightness(app.screenshot(), height: 0.12), galleryBrightness, accuracy: 0.12)
+        capture("Light photo viewer over light Visit", in: app)
 
         app.buttons["Done"].tap()
         XCTAssertTrue(photo.waitForNonExistence(timeout: 5))

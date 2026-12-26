@@ -259,13 +259,14 @@ final class VisitEditorModel {
         return true
     }
 
-    func setWorkNotes(_ workNotes: String, for visitHorseID: PersistentIdentifier) {
+    func setWorkNotes(_ workNotes: String, formatting: Data? = nil, for visitHorseID: PersistentIdentifier) {
         guard var updatedDraft = draft,
               let index = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID })
         else {
             return
         }
         updatedDraft.horses[index].workNotes = workNotes
+        updatedDraft.horses[index].workNoteFormatting = formatting
         draft = updatedDraft
     }
 

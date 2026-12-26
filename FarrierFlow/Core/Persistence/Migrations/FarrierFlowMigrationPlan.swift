@@ -9,11 +9,12 @@ nonisolated enum FarrierFlowMigrationPlan: SchemaMigrationPlan {
             FarrierFlowSchemaV4.self,
             FarrierFlowSchemaV5.self,
             FarrierFlowSchemaV6.self,
+            FarrierFlowSchemaV7.self,
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7]
     }
 
     private static let migrateV1toV2 = MigrationStage.lightweight(
@@ -44,4 +45,8 @@ nonisolated enum FarrierFlowMigrationPlan: SchemaMigrationPlan {
         toVersion: FarrierFlowSchemaV6.self
     )
 
+    private static let migrateV6toV7 = MigrationStage.lightweight(
+        fromVersion: FarrierFlowSchemaV6.self,
+        toVersion: FarrierFlowSchemaV7.self
+    )
 }

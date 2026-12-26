@@ -72,6 +72,7 @@ enum VisitSaveUseCase {
                 horseName: horse.name,
                 outcome: outcome,
                 workNotes: visitHorse.workNotes ?? "",
+                workNoteFormatting: visitHorse.workNoteFormatting,
                 workItems: WorkItemRules.sorted(workItems),
                 plannedService: plannedService.map {
                     ServiceChoice(id: $0.persistentModelID, name: $0.name,
@@ -264,7 +265,9 @@ enum VisitSaveUseCase {
             }
 
             visitHorse.outcomeRawValue = horseDraft.outcome.rawValue
-            visitHorse.workNotes = TextNormalization.optional(horseDraft.workNotes)
+            let note = WorkNoteFormatting.normalized(text: horseDraft.workNotes, formatting: horseDraft.workNoteFormatting)
+            visitHorse.workNotes = note.text
+            visitHorse.workNoteFormatting = note.formatting
             try applyWorkItems(horseDraft.workItems, to: visitHorse, in: context)
         }
     }

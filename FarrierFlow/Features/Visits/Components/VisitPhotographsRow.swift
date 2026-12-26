@@ -38,7 +38,7 @@ struct VisitPhotographsRow: View {
                 VStack {
                     Button(action: onAdd) {
                         Label("Add Photos", systemImage: "plus")
-                            .farrierFlowStandardPrimaryActionLabel()
+                            .visitActionLabel()
                             .accessibilityIdentifier("visit-photographs-label-\(horseName)")
                     }
                     .farrierFlowBorderedAction()

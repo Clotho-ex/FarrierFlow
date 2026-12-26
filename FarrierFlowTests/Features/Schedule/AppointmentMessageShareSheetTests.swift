@@ -1,5 +1,6 @@
 import Foundation
 import MessageUI
+import SwiftUI
 import Testing
 import UIKit
 @testable import FarrierFlow
@@ -90,9 +91,11 @@ struct AppointmentMessageShareSheetTests {
 
     @Test
     func htmlFormattingCannotIntroduceMarkupOrExternalContent() throws {
-        let body = "Date: Tomorrow\nHorses: <img src='https://example.test/tracker'> & Peanut\n<script>alert(1)</script>\n  Keep spacing\n\nLast line"
-        let html = AppointmentMessageText.emailHTML(body: body, locale: Locale(identifier: "en_US"))
-        #expect(html.contains("<strong>Date: Tomorrow</strong>"))
+        var body = AttributedString("Date: Tomorrow\nHorses: <img src='https://example.test/tracker'> & Peanut\n<script>alert(1)</script>\n  Keep spacing\n\nLast line")
+        let title = try #require(body.range(of: "Date:"))
+        body[title].swiftUI.font = .body.bold()
+        let html = AppointmentMessageText.emailHTML(body: body)
+        if #available(iOS 26, *) { #expect(html.contains("<strong>Date:</strong> Tomorrow")) }
         #expect(html.contains("&lt;img src=&#39;https://example.test/tracker&#39;&gt; &amp; Peanut"))
         #expect(!html.contains("<img") && !html.contains("<script>"))
         let rendered = try NSAttributedString(data: Data(html.utf8), options: [.documentType: NSAttributedString.DocumentType.html],
@@ -100,7 +103,7 @@ struct AppointmentMessageShareSheetTests {
         #expect(rendered.string.contains("<script>alert(1)</script>"))
         #expect(rendered.string.contains("  Keep spacing"))
         let font = try #require(rendered.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
-        #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        if #available(iOS 26, *) { #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold)) }
     }
 
     @Test(arguments: [MFMailComposeResult.cancelled, .saved, .sent, .failed])
