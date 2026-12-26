@@ -10,10 +10,11 @@ struct PhotographCollectionView: View {
     @State private var model: PhotographCollectionModel
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsPhotoPicker = false
-    @State private var showsPhotoSources = false
     @State private var showsCamera = false
     @State private var selectedPhotograph: PhotographItem?
-    @State private var pendingDeletion: PhotographItem?
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var pendingDeletion: Set<UUID>?
     private let library: PhotographLibrary
 
     init(
@@ -36,7 +37,7 @@ struct PhotographCollectionView: View {
             .farrierFlowScreenBackground()
             .overlay {
                 if model.isProcessing {
-                    ProgressView("Processing Photo…")
+                    ProgressView("Updating Photos…")
                         .padding()
                         .background(.regularMaterial, in: .rect(cornerRadius: 12))
                 }
@@ -45,21 +46,43 @@ struct PhotographCollectionView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if subscription.allowsMutations {
-                ToolbarItem(placement: .topBarTrailing) {
-                    addMenu
-                        .farrierFlowToolbarAction()
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if isSelecting {
+                            Button("Cancel", action: endSelection)
+                                .farrierFlowToolbarAction(tint: ColorTokens.textPrimary)
+                                .disabled(model.isProcessing)
+                                .accessibilityIdentifier("photograph-cancel-selection")
+                        } else {
+                            if !model.items.isEmpty {
+                                Button("Select") { isSelecting = true }
+                                    .farrierFlowToolbarAction(tint: ColorTokens.textPrimary)
+                                    .disabled(model.loadState != .loaded || model.isProcessing)
+                                    .accessibilityIdentifier("photograph-select-action")
+                            }
+                            addMenu.farrierFlowToolbarAction()
+                        }
+                    }
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSelecting, subscription.allowsMutations {
+                    selectionControls
                 }
             }
             .task {
                 model.load()
             }
             .onChange(of: backupSync?.runtime?.recordsVersion) { _, _ in model.load() }
-            .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in
-                model.load()
+            .onChange(of: backupSync?.runtime?.photographsVersion) { _, _ in model.load() }
+            .onChange(of: model.items) { _, items in
+                selectedIDs.formIntersection(items.map(\.id))
+                if items.isEmpty { endSelection() }
                 if let selectedPhotograph {
-                    self.selectedPhotograph = model.items.first { $0.id == selectedPhotograph.id }
+                    self.selectedPhotograph = items.first { $0.id == selectedPhotograph.id }
                 }
+            }
+            .onChange(of: subscription.allowsMutations) { _, allowsMutations in
+                if !allowsMutations { endSelection() }
             }
             .onReceive(
                 NotificationCenter.default.publisher(
@@ -113,22 +136,26 @@ struct PhotographCollectionView: View {
                 )
             }
             .alert(
-                "Delete Photo?",
+                pendingDeletion?.count == 1 ? "Delete Photo?" : "Delete Selected Photos?",
                 isPresented: Binding(
                     get: { pendingDeletion != nil },
                     set: { if !$0 { pendingDeletion = nil } }
                 ),
                 presenting: pendingDeletion
-            ) { item in
+            ) { ids in
                 Button("Delete", role: .destructive) {
                     guard subscription.allowsMutations else { return }
                     Task {
-                        await model.delete(id: item.id)
+                        if await model.delete(ids: ids) { endSelection() }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { item in
-                if item.availability == .available { Text("You can’t recover this photo after deleting it.") }
+            } message: { ids in
+                if ids.count == 1 {
+                    Text("You can’t recover this photo after deleting it.")
+                } else {
+                    Text("You can’t recover these photos after deleting them.")
+                }
             }
             .tint(.primary)
             .alert(item: $model.alert) {
@@ -154,9 +181,8 @@ struct PhotographCollectionView: View {
                     PhotographGrid(
                         items: model.items,
                         library: library,
-                        horseName: model.horseName,
                         onOpen: { selectedPhotograph = $0 },
-                        onDelete: subscription.allowsMutations ? { pendingDeletion = $0 } : nil
+                        selection: isSelecting ? $selectedIDs : nil
                     )
 
                     if !model.canAdd,
@@ -172,6 +198,69 @@ struct PhotographCollectionView: View {
         }
     }
 
+    @ViewBuilder
+    private var selectionControls: some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: 0) {
+                floatingSelectionControls
+            }
+        } else {
+            floatingSelectionControls
+        }
+    }
+
+    private var floatingSelectionControls: some View {
+        HStack(spacing: SpacingTokens.related) {
+            if #available(iOS 26, *) {
+                selectionStatus.glassEffect(.regular, in: .capsule)
+                Spacer(minLength: 0)
+                deleteSelectionButton.glassEffect(.regular.interactive(), in: .circle)
+            } else {
+                selectionStatus.background(.regularMaterial, in: .capsule)
+                Spacer(minLength: 0)
+                deleteSelectionButton.background(.regularMaterial, in: .circle)
+            }
+        }
+        .padding(.horizontal, SpacingTokens.standard)
+        .padding(.vertical, SpacingTokens.compact)
+    }
+
+    private var selectionStatus: some View {
+        Group {
+            if selectedIDs.isEmpty {
+                Text("Select photos")
+            } else {
+                Text("\(selectedIDs.count) selected")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(ColorTokens.textPrimary)
+        .padding(.horizontal, SpacingTokens.related)
+        .padding(.vertical, SpacingTokens.compact)
+        .accessibilityIdentifier("photograph-selection-status")
+    }
+
+    private var deleteSelectionButton: some View {
+        Button {
+            pendingDeletion = selectedIDs
+        } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 20, weight: .medium))
+                .frame(width: SpacingTokens.minimumTouchTarget, height: SpacingTokens.minimumTouchTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(selectedIDs.isEmpty || model.isProcessing || model.loadState != .loaded)
+        .accessibilityLabel("Delete selected photos")
+        .accessibilityIdentifier("photograph-delete-selection")
+    }
+
+    private func endSelection() {
+        isSelecting = false
+        selectedIDs.removeAll()
+        pendingDeletion = nil
+    }
+
     private var emptyPhotos: some View {
         let canAdd = subscription.allowsMutations && model.canAdd
         let cameraAvailable = canAdd && cameraCanBeOffered
@@ -182,15 +271,14 @@ struct PhotographCollectionView: View {
         return List {
             RecordEmptyStateRow("No Photos", description: description) {
                 if cameraAvailable {
-                    Button { showsPhotoSources = true } label: {
+                    Menu {
+                        addPhotoOptions
+                    } label: {
                         Label("Add Photo", systemImage: "plus")
                             .farrierFlowStandardPrimaryActionLabel()
                     }
                     .farrierFlowStandardPrimaryAction()
                     .accessibilityIdentifier("photograph-empty-add-action")
-                    .confirmationDialog("Add Photo", isPresented: $showsPhotoSources) {
-                        addPhotoOptions
-                    }
                 } else if canAdd {
                     Button { showsPhotoPicker = true } label: {
                         Label("Photo Library", systemImage: "photo.on.rectangle")
@@ -329,27 +417,36 @@ struct PhotographCollectionView: View {
 }
 
 struct PhotographGrid: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let items: [PhotographItem]
     let library: PhotographLibrary
-    let horseName: String
     let onOpen: (PhotographItem) -> Void
-    var onDelete: ((PhotographItem) -> Void)? = nil
+    var selection: Binding<Set<UUID>>?
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 250 : 140),
+                                    spacing: SpacingTokens.related)],
+                  spacing: SpacingTokens.related) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 PhotographGridItemView(
                     item: item,
                     url: library.canonicalURL(for: item.id),
-                    horseName: horseName,
                     position: index + 1,
                     total: items.count,
-                    onOpen: { onOpen(item) },
-                    onDelete: onDelete.map { delete in { delete(item) } }
-                )
+                    isSelecting: selection != nil,
+                    isSelected: selection?.wrappedValue.contains(item.id) == true
+                ) {
+                    if let selection {
+                        if selection.wrappedValue.remove(item.id) == nil {
+                            selection.wrappedValue.insert(item.id)
+                        }
+                    } else {
+                        onOpen(item)
+                    }
+                }
             }
         }
-        .padding()
+        .padding(SpacingTokens.standard)
     }
 }
 
@@ -357,43 +454,56 @@ private struct PhotographGridItemView: View {
     @Environment(\.recordDates) private var recordDates
     let item: PhotographItem
     let url: URL
-    let horseName: String
     let position: Int
     let total: Int
-    let onOpen: () -> Void
-    let onDelete: (() -> Void)?
+    let isSelecting: Bool
+    let isSelected: Bool
+    let onTap: () -> Void
 
     var body: some View {
-        VStack(spacing: SpacingTokens.rowContent) {
-            Button(action: onOpen) {
-                PhotographThumbnailView(
-                    item: item,
-                    url: url,
-                    position: position,
-                    total: total
-                )
-            }
-            .buttonStyle(.plain)
-
-            HStack {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                PhotographThumbnailView(item: item, url: url, position: position, total: total)
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) {
+                        if isSelecting {
+                            Image(systemName: isSelected ? "checkmark" : "circle")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(isSelected ? ColorTokens.onBrand : .white)
+                                .frame(width: 26, height: 26)
+                                .background(isSelected ? ColorTokens.brandPrimary : .black.opacity(0.6), in: .circle)
+                                .padding(SpacingTokens.compact)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 Text(verbatim: recordDates.date(item.createdAt))
                     .font(.caption)
                     .foregroundStyle(ColorTokens.textSecondary)
-                Spacer()
-                if let onDelete {
-                    Button(role: .destructive, action: onDelete) {
-                        Image(systemName: "trash")
-                            .foregroundStyle(ColorTokens.destructive)
-                            .frame(minWidth: SpacingTokens.minimumTouchTarget,
-                                   minHeight: SpacingTokens.minimumTouchTarget)
-                            .background(ColorTokens.destructiveTint, in: .circle)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Delete photo \(position) of \(total) for \(horseName)")
-                    .accessibilityIdentifier("photograph-delete-\(position)")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(SpacingTokens.compact)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ColorTokens.recordSurface, in: .rect(cornerRadius: SpacingTokens.related))
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: SpacingTokens.related)
+                        .strokeBorder(ColorTokens.brandActionText, lineWidth: 2)
                 }
             }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Photo \(position) of \(total)")
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var accessibilityValue: Text {
+        if isSelecting {
+            return Text(isSelected ? "Selected" : "Not selected")
+        }
+        if item.availability == .unavailable {
+            return Text("Unavailable")
+        }
+        return Text("Created \(recordDates.dateTime(item.createdAt))")
     }
 }

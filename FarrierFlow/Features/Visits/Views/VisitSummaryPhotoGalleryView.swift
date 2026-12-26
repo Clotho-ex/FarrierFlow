@@ -22,7 +22,6 @@ struct VisitSummaryPhotoGalleryView: View {
                     PhotographGrid(
                         items: horse.photographs.map(\.item),
                         library: library,
-                        horseName: horse.name,
                         onOpen: { selectedPhotograph = $0 }
                     )
                 }

@@ -29,7 +29,7 @@ struct VisitAddPhotosRow: View {
             Label("Add Photos", systemImage: "plus")
                 .farrierFlowStandardPrimaryActionLabel()
         }
-        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+        .farrierFlowBorderedAction()
         .accessibilityHint("Choose the horse for these photos.")
         .accessibilityIdentifier("visit-add-photos")
     }

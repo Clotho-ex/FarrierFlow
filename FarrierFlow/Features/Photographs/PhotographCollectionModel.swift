@@ -89,20 +89,22 @@ final class PhotographCollectionModel {
         }
     }
 
-    func delete(id: UUID) async {
-        guard !isProcessing else { return }
+    func delete(ids: Set<UUID>) async -> Bool {
+        guard !isProcessing, loadState == .loaded, !ids.isEmpty else { return false }
         isProcessing = true
         defer { isProcessing = false }
 
         do {
-            try await library.delete(id: id)
+            try await library.delete(ids: ids, from: visitHorseID)
             load()
+            return true
         } catch {
-            Self.logger.error("Failed to delete photograph: \(error, privacy: .public)")
-            alert = FeatureAlert(
-                title: "Couldn’t Delete Photo",
-                message: "The photo was kept. Try deleting it again."
-            )
+            Self.logger.error("Failed to delete photographs: \(error, privacy: .public)")
+            load()
+            alert = ids.count == 1
+                ? FeatureAlert(title: "Couldn’t Delete Photo", message: "Try again.")
+                : FeatureAlert(title: "Couldn’t Delete Photos", message: "Try again.")
+            return false
         }
     }
 

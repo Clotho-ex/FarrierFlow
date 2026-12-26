@@ -103,7 +103,14 @@ final class PhotographLibrary {
 
     func delete(id: UUID) async throws {
         try await coordinator.withExclusiveOperation { @MainActor [self] in
-            try await deleteExclusive(id: id)
+            try await deleteExclusive(ids: [id], from: nil)
+        }
+    }
+
+    func delete(ids: Set<UUID>, from visitHorseID: PersistentIdentifier) async throws {
+        guard !ids.isEmpty else { return }
+        try await coordinator.withExclusiveOperation { @MainActor [self] in
+            try await deleteExclusive(ids: ids, from: visitHorseID)
         }
     }
 
@@ -354,75 +361,67 @@ final class PhotographLibrary {
         }
     }
 
-    private func deleteExclusive(id: UUID) async throws {
+    private func deleteExclusive(ids: Set<UUID>, from visitHorseID: PersistentIdentifier?) async throws {
         try fileStore.prepareDirectories()
         guard protectedDataAvailable() else {
             throw PhotographLibraryError.protectedDataUnavailable
         }
 
         let context = ModelContext(container)
-        let photographs = try context.fetch(
-            FetchDescriptor<Photograph>(
-                predicate: #Predicate { $0.id == id }
-            )
-        )
-        guard photographs.count == 1, let photograph = photographs.first else {
-            throw PhotographLibraryError.photographUnavailable
-        }
-        guard let visitHorse = photograph.visitHorse,
-              visitHorse.photographs.contains(where: { $0 === photograph })
-        else {
-            throw PhotographLibraryError.invalidPhotographGraph
+        let targets = try ids.sorted { $0.uuidString < $1.uuidString }.map { id -> (Photograph, VisitHorse) in
+            let matches = try context.fetch(FetchDescriptor<Photograph>(predicate: #Predicate { $0.id == id }))
+            guard matches.count == 1, let photograph = matches.first else {
+                throw PhotographLibraryError.photographUnavailable
+            }
+            guard let visitHorse = photograph.visitHorse,
+                  visitHorse.photographs.contains(where: { $0 === photograph }) else {
+                throw PhotographLibraryError.invalidPhotographGraph
+            }
+            if let visitHorseID, visitHorse.persistentModelID != visitHorseID {
+                throw PhotographLibraryError.photographUnavailable
+            }
+            return (photograph, visitHorse)
         }
 
-        let canonicalURL = fileStore.canonicalURL(for: id)
-        let quarantineURL = fileStore.quarantineURL(photoID: id, operationID: UUID())
-        let movedToQuarantine: Bool
-        if try fileStore.canonicalFileIsAvailable(for: id) {
-            try fileStore.moveWithoutOverwriting(from: canonicalURL, to: quarantineURL)
-            try fileStore.applyCompleteProtection(to: quarantineURL)
-            movedToQuarantine = true
-        } else {
-            movedToQuarantine = false
-        }
+        var quarantines: [(source: URL, destination: URL)] = []
         do {
-            try await hooks.afterDeleteQuarantineMove()
-        } catch {
-            if movedToQuarantine {
-                do {
-                    try fileStore.moveWithoutOverwriting(
-                        from: quarantineURL,
-                        to: canonicalURL
-                    )
-                } catch {
-                    throw PhotographLibraryError.quarantineRestoreFailed
-                }
+            for (photograph, _) in targets {
+                let id = photograph.id
+                guard try fileStore.canonicalFileIsAvailable(for: id) else { continue }
+                let canonical = fileStore.canonicalURL(for: id)
+                let quarantine = fileStore.quarantineURL(photoID: id, operationID: UUID())
+                try fileStore.moveWithoutOverwriting(from: canonical, to: quarantine)
+                quarantines.append((source: quarantine, destination: canonical))
+                try fileStore.applyCompleteProtection(to: quarantine)
             }
+            try await hooks.afterDeleteQuarantineMove()
+            try Task.checkCancellation()
+        } catch {
+            do { try restoreQuarantines(quarantines) }
+            catch { throw PhotographLibraryError.quarantineRestoreFailed }
             throw error
         }
 
-        visitHorse.photographs.removeAll { $0 === photograph }
-        context.delete(photograph)
+        for (photograph, visitHorse) in targets {
+            visitHorse.photographs.removeAll { $0 === photograph }
+            context.delete(photograph)
+        }
         do {
             try saving(context)
         } catch {
             context.rollback()
-            if movedToQuarantine {
-                do {
-                    try await hooks.beforeDeleteQuarantineRestore()
-                    try fileStore.moveWithoutOverwriting(
-                        from: quarantineURL,
-                        to: canonicalURL
-                    )
-                } catch {
-                    throw PhotographLibraryError.quarantineRestoreFailed
-                }
+            do {
+                if !quarantines.isEmpty { try await hooks.beforeDeleteQuarantineRestore() }
+                try restoreQuarantines(quarantines)
+            } catch {
+                throw PhotographLibraryError.quarantineRestoreFailed
             }
             throw PhotographLibraryError.persistenceFailed
         }
 
-        if movedToQuarantine {
-            try? fileStore.removeManagedFile(at: quarantineURL)
+        // Metadata is committed. Reconciliation can clean up any leftover quarantine.
+        for quarantine in quarantines {
+            try? fileStore.removeManagedFile(at: quarantine.source)
         }
     }
 

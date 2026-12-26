@@ -516,7 +516,7 @@ struct VisitEditorView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .farrierFlowStandardPrimaryActionLabel()
         }
-        .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+        .farrierFlowBorderedAction()
         .accessibilityLabel("Add Service for \(horse.horseName)")
         .accessibilityIdentifier("visit-add-service-\(horse.horseName)")
     }

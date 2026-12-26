@@ -71,7 +71,7 @@ struct ClientVisitSummaryView: View {
                         Text("A completed visit and its client details are needed to create a summary.")
                     } actions: {
                         Button("Retry", action: load)
-                            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                            .farrierFlowBorderedAction()
                     }
                     .listRowBackground(ColorTokens.recordSurface)
                 }

@@ -3177,6 +3177,9 @@
     "Couldn’t Delete Photo" : {
 
     },
+    "Couldn’t Delete Photos" : {
+      "comment" : "Error title when the Visit photo gallery can’t delete the selected photos."
+    },
     "Couldn’t Delete Service" : {
       "comment" : "Alert title when deleting a Service could not be persisted."
     },
@@ -3522,6 +3525,12 @@
           }
         }
       }
+    },
+    "Delete selected photos" : {
+      "comment" : "Accessibility label for the Visit photo gallery’s bottom trash button."
+    },
+    "Delete Selected Photos?" : {
+      "comment" : "Confirmation title for permanently deleting the selected photos from a visit."
     },
     "Delete Service" : {
       "comment" : "Destructive action that permanently deletes an unreferenced Service."
@@ -6605,6 +6614,9 @@
     "See the upcoming appointments your farrier shares with you." : {
       "comment" : "Explains why to sign in to Horse Owner appointments."
     },
+    "Select" : {
+      "comment" : "Toolbar action that starts selecting photos in the Visit gallery."
+    },
     "Select a client." : {
       "localizations" : {
         "en" : {
@@ -6639,6 +6651,9 @@
     },
     "Select Client" : {
 
+    },
+    "Select photos" : {
+      "comment" : "Prompt shown at the bottom of the Visit photo gallery before any photos are selected."
     },
     "Select Service Location" : {
 
@@ -7525,6 +7540,9 @@
     "Try again later. Your local records are still available." : {
 
     },
+    "Try again." : {
+      "comment" : "Recovery guidance after a failed photo deletion."
+    },
     "Try reopening Business Profile before changing its currency." : {
 
     },
@@ -7633,6 +7651,9 @@
     },
     "Update the Draft" : {
       "comment" : "Appointment-message template or draft validation."
+    },
+    "Updating Photos…" : {
+      "comment" : "Progress message during a Visit photo gallery change."
     },
     "Use letters, numbers, and spaces only." : {
 
@@ -7891,6 +7912,9 @@
     },
     "You can switch later in Settings." : {
       "comment" : "Instruction below the first-launch choice between Farrier and Horse Owner modes."
+    },
+    "You can’t recover these photos after deleting them." : {
+      "comment" : "Warning in the photo gallery before deleting more than one photo."
     },
     "You can’t recover this photo after deleting it." : {
       "localizations" : {

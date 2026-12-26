@@ -143,7 +143,11 @@ struct InvoiceCreationView: View {
             .listRowBackground(ColorTokens.surface)
             Section {
                 if model.visitChoices.count > 1 {
-                    selectAllVisitsRow
+                    VStack(spacing: 0) {
+                        selectAllVisitsRow
+                        Divider()
+                    }
+                    .listRowSeparator(.hidden, edges: .bottom)
                 }
                 ForEach(Array(model.visitChoices.enumerated()), id: \.element.id) { index, choice in
                     InvoiceVisitSelectionRow(
@@ -153,6 +157,7 @@ struct InvoiceCreationView: View {
                         model.toggleVisit(choice.id)
                     }
                     .accessibilityIdentifier("invoice-visit-choice-\(index)")
+                    .listRowSeparator(index == 0 && model.visitChoices.count > 1 ? .hidden : .automatic, edges: .top)
                 }
                 if model.visitChoices.isEmpty {
                     Text("No completed, uninvoiced work is available for this client.")
@@ -167,25 +172,28 @@ struct InvoiceCreationView: View {
             }
             .listRowBackground(ColorTokens.surface)
             RecordSection(Text("Selection Summary")) {
-                LabeledContent("Visits") {
-                    Text(model.selectionSummary?.visitCount ?? 0, format: .number)
-                        .rollingStateText(value: model.selectionSummary?.visitCount ?? 0)
-                        .monospacedDigit()
+                VStack(alignment: .leading, spacing: SpacingTokens.related) {
+                    LabeledContent("Visits") {
+                        Text(model.selectionSummary?.visitCount ?? 0, format: .number)
+                            .rollingStateText(value: model.selectionSummary?.visitCount ?? 0)
+                            .monospacedDigit()
+                    }
+                    .accessibilityIdentifier("invoice-selection-visit-count")
+                    LabeledContent("Recorded Services") {
+                        Text(model.selectionSummary?.recordedServiceCount ?? 0, format: .number)
+                            .rollingStateText(value: model.selectionSummary?.recordedServiceCount ?? 0)
+                            .monospacedDigit()
+                    }
+                    .accessibilityIdentifier("invoice-selection-service-count")
+                    Divider()
+                    LabeledContent("Total") {
+                        Text(selectionTotal)
+                            .rollingStateText(value: selectionTotal)
+                            .monospacedDigit()
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityIdentifier("invoice-selection-total")
                 }
-                .accessibilityIdentifier("invoice-selection-visit-count")
-                LabeledContent("Recorded Services") {
-                    Text(model.selectionSummary?.recordedServiceCount ?? 0, format: .number)
-                        .rollingStateText(value: model.selectionSummary?.recordedServiceCount ?? 0)
-                        .monospacedDigit()
-                }
-                .accessibilityIdentifier("invoice-selection-service-count")
-                LabeledContent("Total") {
-                    Text(selectionTotal)
-                        .rollingStateText(value: selectionTotal)
-                        .monospacedDigit()
-                        .fontWeight(.semibold)
-                }
-                .accessibilityIdentifier("invoice-selection-total")
             }
             .listRowBackground(ColorTokens.surface)
             if !model.hasValidBusinessProfile {

@@ -58,6 +58,45 @@ struct PhotographLibraryTests {
     }
 
     @Test
+    func batchDeleteRemovesOnlyTheSelectedPhotos() async throws {
+        let fixture = try makeFixture()
+        let data = try PhotographTestFixtures.jpeg()
+        let first = try await fixture.library.add(sourceData: data, to: fixture.graph.visitHorseID)
+        let second = try await fixture.library.add(sourceData: data, to: fixture.graph.visitHorseID)
+        let keep = try await fixture.library.add(sourceData: data, to: fixture.graph.visitHorseID)
+
+        try await fixture.library.delete(ids: [first, second], from: fixture.graph.visitHorseID)
+
+        #expect(try fixture.library.items(for: fixture.graph.visitHorseID).map(\.id) == [keep])
+        #expect(!FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: first).path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: second).path))
+        #expect(FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: keep).path))
+        #expect(try fixture.store.inspectAllEntries().quarantineFiles.isEmpty)
+    }
+
+    @Test
+    func failedBatchDeleteRestoresEverySelectedPhoto() async throws {
+        let fixture = try makeFixture()
+        let data = try PhotographTestFixtures.jpeg()
+        let first = try await fixture.library.add(sourceData: data, to: fixture.graph.visitHorseID)
+        let second = try await fixture.library.add(sourceData: data, to: fixture.graph.visitHorseID)
+        let failingLibrary = PhotographTestFixtures.makeLibrary(
+            graph: fixture.graph,
+            rootURL: fixture.store.rootURL,
+            saving: { _ in throw ForcedFailure.expected }
+        )
+
+        await #expect(throws: PhotographLibraryError.persistenceFailed) {
+            try await failingLibrary.delete(ids: [first, second], from: fixture.graph.visitHorseID)
+        }
+
+        #expect(try Set(fixture.library.items(for: fixture.graph.visitHorseID).map(\.id)) == [first, second])
+        #expect(FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: first).path))
+        #expect(FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: second).path))
+        #expect(try fixture.store.inspectAllEntries().quarantineFiles.isEmpty)
+    }
+
+    @Test
     func failedAddSaveRollsBackMetadataAndCanonicalFile() async throws {
         let fixture = try makeFixture(saving: { _ in throw ForcedFailure.expected })
         let id = UUID()

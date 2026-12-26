@@ -22,7 +22,9 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
             app.buttons["appointment-row-Invoice Service Location"].waitForExistence(timeout: 3)
         )
         app.buttons["appointment-row-Invoice Service Location"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["appointment-edit-action"].isHittable)
+        XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appointment-delete-action"].isHittable)
+        XCTAssertFalse(app.buttons["appointment-edit-action"].exists)
 
         openClients(in: app)
         let client = app.buttons["client-row-Invoice Client"]
@@ -43,8 +45,8 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         hoofPhotos.tap()
         let thumbnail = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["photograph-select-action"].exists)
         thumbnail.tap()
-        XCTAssertTrue(app.buttons["photograph-delete-1"].exists)
         app.buttons["Done"].tap()
 
         openInvoices(in: app)
@@ -64,7 +66,13 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Record Payment"].waitForExistence(timeout: 3))
         app.buttons["payment-method-picker"].tap()
         app.buttons["Cash"].tap()
-        app.buttons["payment-confirm"].tap()
+        let confirmPayment = app.buttons["payment-confirm"]
+        let paymentReady = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true AND enabled == true"),
+            object: confirmPayment
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [paymentReady], timeout: 5), .completed)
+        confirmPayment.tap()
         XCTAssertTrue(app.staticTexts["Status, Paid"].waitForExistence(timeout: 5))
 
         app.terminate()
@@ -109,8 +117,15 @@ final class SubscriptionReadOnlyUITests: XCTestCase {
     @MainActor
     private func createInvoice(in app: XCUIApplication) {
         openClients(in: app)
-        app.buttons["client-row-Invoice Client"].tap()
-        app.buttons["client-create-invoice-action"].tap()
+        let client = app.buttons["client-row-Invoice Client"]
+        XCTAssertTrue(client.waitForExistence(timeout: 5))
+        let create = app.buttons["client-create-invoice-action"]
+        for _ in 0..<2 where !create.exists {
+            client.press(forDuration: 0.1)
+            _ = create.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(create.exists)
+        create.tap()
         let selectAll = app.switches["invoice-select-all-action"]
         XCTAssertTrue(selectAll.waitForExistence(timeout: 3))
         if selectAll.value as? String != "Selected" { selectAll.tap() }

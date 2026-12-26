@@ -197,6 +197,7 @@ enum UITestScenario: String {
     case todayFuture = "today-future"
     case todayComplete = "today-complete"
     case invoiceReady = "invoice-ready"
+    case photoBatch = "photo-batch"
     case invoiceMatchingNames = "invoice-matching-names"
     case invoiceMatchingAtDifferentLocations = "invoice-matching-locations"
     case paymentPending = "payment-pending"

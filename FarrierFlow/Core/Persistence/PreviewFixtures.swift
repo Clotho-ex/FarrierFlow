@@ -205,7 +205,7 @@ enum UITestFixtures {
             try seedOwnerIdentity(in: container)
         case .todayReady, .todayFuture, .todayComplete:
             try seedTodayEmptyState(scenario, in: container, now: now, calendar: calendar)
-        case .invoiceReady, .invoiceMatchingNames, .invoiceMatchingAtDifferentLocations:
+        case .invoiceReady, .invoiceMatchingNames, .invoiceMatchingAtDifferentLocations, .photoBatch:
             try seedInvoiceReady(
                 in: container,
                 currencyCode: currencyCode,
@@ -403,7 +403,7 @@ enum UITestFixtures {
             email: "client@example.com"
         )
         let differentLocations = scenario == .invoiceMatchingAtDifferentLocations
-        let mixedClient = scenario != .invoiceReady
+        let mixedClient = scenario == .invoiceMatchingNames || differentLocations
             ? Client(name: invoiceClientName, phone: "555-0100", email: "client@example.com")
             : Client(name: "Mixed Client")
         let barn = Barn(
@@ -478,6 +478,7 @@ enum UITestFixtures {
         try seedPhotograph(
             visitID: latestVisitID,
             horseName: invoiceHorse.name,
+            count: scenario == .photoBatch ? 10 : 1,
             rootURL: photographRootURL,
             in: container
         )
@@ -883,6 +884,7 @@ enum UITestFixtures {
     private static func seedPhotograph(
         visitID: PersistentIdentifier,
         horseName: String,
+        count: Int = 1,
         rootURL: URL,
         in container: ModelContainer
     ) throws {
@@ -904,23 +906,25 @@ enum UITestFixtures {
             throw SeedError.imageEncodingFailed
         }
 
-        let photographID = UUID()
         let fileStore = PhotographFileStore(rootURL: rootURL)
         try fileStore.prepareDirectories()
-        let url = fileStore.canonicalURL(for: photographID)
-        try data.write(to: url, options: .atomic)
-        try fileStore.applyCompleteProtection(to: url)
+        for index in 0..<count {
+            let photographID = UUID()
+            let url = fileStore.canonicalURL(for: photographID)
+            try data.write(to: url, options: .atomic)
+            try fileStore.applyCompleteProtection(to: url)
 
-        let photograph = Photograph(
-            id: photographID,
-            createdAt: visit.completedAt ?? visit.startedAt,
-            pixelWidth: Int(size.width),
-            pixelHeight: Int(size.height),
-            byteCount: Int64(data.count),
-            visitHorse: visitHorse
-        )
-        context.insert(photograph)
-        visitHorse.photographs.append(photograph)
+            let photograph = Photograph(
+                id: photographID,
+                createdAt: (visit.completedAt ?? visit.startedAt).addingTimeInterval(TimeInterval(index * 60)),
+                pixelWidth: Int(size.width),
+                pixelHeight: Int(size.height),
+                byteCount: Int64(data.count),
+                visitHorse: visitHorse
+            )
+            context.insert(photograph)
+            visitHorse.photographs.append(photograph)
+        }
         try DomainGraphValidator.save(context)
     }
 }

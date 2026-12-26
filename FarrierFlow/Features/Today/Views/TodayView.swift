@@ -588,7 +588,7 @@ struct TodayView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .farrierFlowStandardPrimaryActionLabel()
             }
-            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+            .farrierFlowBorderedAction()
             .accessibilityIdentifier("today-next-appointment-open")
         }
         .accessibilityElement(children: .contain)

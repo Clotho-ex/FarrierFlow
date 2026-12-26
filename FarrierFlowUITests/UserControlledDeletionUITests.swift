@@ -110,12 +110,17 @@ final class UserControlledDeletionUITests: XCTestCase {
         openMiloPhotos(in: app)
         let photo = app.buttons["Photo 1 of 1"]
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
-        let deletePhoto = app.buttons["photograph-delete-1"]
-        XCTAssertEqual(deletePhoto.label, "Delete photo 1 of 1 for Milo")
+        XCTAssertFalse(app.buttons["photograph-delete-1"].exists)
+        let select = app.buttons["photograph-select-action"]
+        select.tap()
+        let deletePhoto = app.buttons["photograph-delete-selection"]
+        XCTAssertTrue(deletePhoto.waitForExistence(timeout: 3))
+        XCTAssertFalse(deletePhoto.isEnabled)
         XCTAssertGreaterThanOrEqual(deletePhoto.frame.width, 44)
         XCTAssertGreaterThanOrEqual(deletePhoto.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(deletePhoto.frame.minY, photo.frame.maxY - 1)
-        capture(app, "Photo thumbnail and delete target light")
+        photo.tap()
+        XCTAssertEqual(photo.value as? String, "Selected")
+        capture(app, "Photo in selection mode light")
         deletePhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
         let alert = app.alerts["Delete Photo?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
@@ -127,18 +132,22 @@ final class UserControlledDeletionUITests: XCTestCase {
         capture(app, "Native photo deletion confirmation")
         cancel.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(photo.exists)
+        XCTAssertEqual(photo.value as? String, "Selected")
 
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()
         openMiloPhotos(in: app)
         XCTAssertTrue(photo.waitForExistence(timeout: 3))
+        XCTAssertFalse(deletePhoto.exists)
+        select.tap()
+        photo.tap()
         deletePhoto.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         alert.buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         XCTAssertFalse(photo.exists)
+        XCTAssertFalse(deletePhoto.exists)
 
         app.terminate()
         app.launch()
@@ -148,21 +157,78 @@ final class UserControlledDeletionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhotoDeleteTargetWorksAtItsEdgeInDarkMode() {
-        let app = launch(appearance: "dark")
+    func testBatchPhotoDeletionKeepsUnselectedPhotosInDarkMode() {
+        let app = launch(appearance: "dark", scenario: "photo-batch")
         defer { app.terminate() }
         openMiloPhotos(in: app)
-        let deletePhoto = app.buttons["photograph-delete-1"]
-        XCTAssertTrue(deletePhoto.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(deletePhoto.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(deletePhoto.frame.height, 44)
-        capture(app, "Photo thumbnail and delete target dark")
-        deletePhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.15)).tap()
-        let alert = app.alerts["Delete Photo?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        XCTAssertFalse(app.navigationBars["Milo · 1 of 1"].exists)
+        let first = app.buttons["Photo 1 of 10"]
+        let second = app.buttons["Photo 2 of 10"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let add = app.navigationBars["Photos"].buttons["photograph-add-menu"]
+        XCTAssertTrue(add.exists)
+        capture(app, "Photo grid in dark mode")
+        add.tap()
+        XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 5))
+        let library = app.buttons["Photo Library"].firstMatch
+        XCTAssertTrue(library.isHittable)
+        capture(app, "Native Add Photo options in dark mode")
+        library.tap()
+        let cancelPicker = app.navigationBars.matching(identifier: "Photos").buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancelPicker.waitForExistence(timeout: 5))
+        cancelPicker.press(forDuration: 0.1)
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+
+        app.buttons["photograph-select-action"].tap()
+        first.tap()
+        second.tap()
+        XCTAssertEqual(first.value as? String, "Selected")
+        XCTAssertEqual(second.value as? String, "Selected")
+        let status = app.staticTexts["photograph-selection-status"]
+        XCTAssertEqual(status.label, "2 selected")
+        let delete = app.buttons["photograph-delete-selection"]
+        XCTAssertTrue(delete.isHittable)
+        XCTAssertGreaterThan(delete.frame.midX, app.frame.width * 0.75)
+        XCTAssertGreaterThan(delete.frame.midY, app.frame.height * 0.70)
+        capture(app, "Two photos selected with one bottom trash action")
+
+        let last = app.buttons["Photo 10 of 10"]
+        reveal(last, in: app)
+        app.swipeUp()
+        XCTAssertLessThanOrEqual(last.frame.maxY, delete.frame.minY)
+        last.tap()
+        XCTAssertEqual(last.value as? String, "Selected")
+        last.tap()
+        XCTAssertEqual(status.label, "2 selected")
+
+        delete.tap()
+        let alert = app.alerts["Delete Selected Photos?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Cancel"].tap()
-        XCTAssertTrue(app.buttons["Photo 1 of 1"].isHittable)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(status.label, "2 selected")
+
+        delete.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Delete"].tap()
+        XCTAssertTrue(app.buttons["Photo 1 of 8"].waitForExistence(timeout: 5))
+        XCTAssertFalse(delete.exists)
+        XCTAssertFalse(first.exists)
+    }
+
+    @MainActor
+    func testPhotoSelectionAtLargestTextSize() {
+        let app = launch(scenario: "photo-batch", largestText: true)
+        defer { app.terminate() }
+        openMiloPhotos(in: app)
+        let photo = app.buttons["Photo 1 of 10"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(photo.frame.width, app.frame.width * 0.60)
+        app.buttons["photograph-select-action"].tap()
+        photo.tap()
+        XCTAssertEqual(photo.value as? String, "Selected")
+        XCTAssertEqual(app.staticTexts["photograph-selection-status"].label, "1 selected")
+        XCTAssertTrue(app.buttons["photograph-delete-selection"].isHittable)
+        capture(app, "Photo selection at largest text size")
     }
 
     @MainActor
@@ -267,11 +333,19 @@ final class UserControlledDeletionUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(appearance: String = "light") -> XCUIApplication {
+    private func launch(
+        appearance: String = "light",
+        scenario: String = "payment-pending",
+        largestText: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "UserDeletion-\(UUID())"
-        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = "payment-pending"
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
         app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance
+        if largestText {
+            app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }

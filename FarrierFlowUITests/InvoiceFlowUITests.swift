@@ -367,6 +367,14 @@ final class InvoiceFlowUITests: XCTestCase {
         all.tap()
         XCTAssertEqual(all.value as? String, "Not selected")
         XCTAssertFalse(app.buttons["invoice-generate-action"].isEnabled)
+
+        let total = app.descendants(matching: .any)["invoice-selection-total"].firstMatch
+        for _ in 0..<4 where !total.isHittable { app.swipeUp() }
+        XCTAssertTrue(total.isHittable)
+        let summary = XCTAttachment(screenshot: app.screenshot())
+        summary.name = "Invoice Selection Summary at largest text dark"
+        summary.lifetime = .keepAlways
+        add(summary)
     }
 
     @MainActor

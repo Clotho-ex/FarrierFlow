@@ -41,7 +41,7 @@ struct VisitPhotographsRow: View {
                             .farrierFlowStandardPrimaryActionLabel()
                             .accessibilityIdentifier("visit-photographs-label-\(horseName)")
                     }
-                    .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                    .farrierFlowBorderedAction()
                     .accessibilityHint("View or add photos for this horse")
                     .accessibilityIdentifier(identifier)
                 }
