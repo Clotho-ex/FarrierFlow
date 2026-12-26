@@ -283,7 +283,7 @@ final class FieldWorkflowRefinementUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         return app
     }
 

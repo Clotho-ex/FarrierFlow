@@ -27,7 +27,7 @@ final class RootNavigationUITests: XCTestCase {
         defer { app.terminate() }
 
         assertContentStartsBelowToolbar(
-            tab: "Today",
+            tab: "Home",
             content: app.staticTexts["today-date"].firstMatch,
             minimumGap: 0,
             in: app
@@ -65,7 +65,7 @@ final class RootNavigationUITests: XCTestCase {
         defer { app.terminate() }
 
         assertVisibleRootContent(
-            tab: "Today",
+            tab: "Home",
             content: app.buttons["today-run-sheet-active"].firstMatch,
             in: app
         )
@@ -90,7 +90,7 @@ final class RootNavigationUITests: XCTestCase {
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.count, 4)
-        for title in ["Today", "Schedule", "Clients", "Business"] {
+        for title in ["Home", "Schedule", "Clients", "Business"] {
             let tab = bar.buttons[title]
             XCTAssertTrue(tab.exists)
             XCTAssertTrue(tab.isHittable)
@@ -109,8 +109,8 @@ final class RootNavigationUITests: XCTestCase {
         let app = launchShowcase(storeName: "RootInlineLargeTitles")
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["Today"].buttons["Schedule Appointment"].exists)
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.homeNavigationBar.buttons["Schedule Appointment"].exists)
         assertToolbarTitle("Schedule", actionLabel: "Schedule Appointment", in: app)
         assertToolbarTitle("Clients", actionLabel: "Add Client", in: app)
     }
@@ -123,7 +123,7 @@ final class RootNavigationUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertEqual(app.tabBars.buttons.count, 4)
         app.selectFarrierFlowTab("Clients")
         XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 3))
@@ -132,8 +132,8 @@ final class RootNavigationUITests: XCTestCase {
         app.buttons["Service Locations"].tap()
         XCTAssertTrue(app.navigationBars["Service Locations"].waitForExistence(timeout: 3))
 
-        app.selectFarrierFlowTab("Today")
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        app.selectFarrierFlowTab("Home")
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3))
         app.selectFarrierFlowTab("Clients")
@@ -202,7 +202,7 @@ final class RootNavigationUITests: XCTestCase {
         XCTAssertTrue(tabButton.waitForExistence(timeout: 5))
         tabButton.tap()
 
-        let navigationBar = app.navigationBars[tab]
+        let navigationBar = tab == "Home" ? app.homeNavigationBar : app.navigationBars[tab]
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 3))
         XCTAssertTrue(content.waitForExistence(timeout: 3))
         XCTAssertGreaterThanOrEqual(
@@ -221,7 +221,8 @@ final class RootNavigationUITests: XCTestCase {
         let tabButton = app.tabBars.buttons[tab]
         XCTAssertTrue(tabButton.waitForExistence(timeout: 5))
         tabButton.tap()
-        XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 3))
+        let navigationBar = tab == "Home" ? app.homeNavigationBar : app.navigationBars[tab]
+        XCTAssertTrue(navigationBar.waitForExistence(timeout: 3))
         XCTAssertTrue(content.waitForExistence(timeout: 3))
         XCTAssertTrue(
             app.frame.intersects(content.frame),

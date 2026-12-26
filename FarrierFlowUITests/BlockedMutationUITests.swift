@@ -289,7 +289,7 @@ final class BlockedMutationUITests: XCTestCase {
         in app: XCUIApplication
     ) {
         app.openBusinessRoot()
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
         let addAppointment = app.buttons["Schedule Appointment"].firstMatch
         XCTAssertTrue(addAppointment.waitForExistence(timeout: 5))
         addAppointment.tap()

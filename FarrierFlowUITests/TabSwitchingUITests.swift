@@ -25,8 +25,8 @@ final class TabSwitchingUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["Today"].buttons["Schedule Appointment"].exists)
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.homeNavigationBar.buttons["Schedule Appointment"].exists)
         selectTab("Schedule", in: app)
         XCTAssertTrue(app.tabBars.buttons["Schedule"].isSelected, app.debugDescription)
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 3), app.debugDescription)
@@ -47,9 +47,9 @@ final class TabSwitchingUITests: XCTestCase {
         revealedBusinessRow("Service Locations", in: app).tap()
         XCTAssertTrue(app.navigationBars["Service Locations"].waitForExistence(timeout: 3))
 
-        selectTab("Today", in: app)
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected, app.debugDescription)
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3), app.debugDescription)
+        selectTab("Home", in: app)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, app.debugDescription)
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3), app.debugDescription)
         selectTab("Schedule", in: app)
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
         app.navigationBars["Appointment"].buttons["Schedule"].tap()
@@ -61,15 +61,16 @@ final class TabSwitchingUITests: XCTestCase {
         app.navigationBars["Service Locations"].buttons["Business"].tap()
 
         for _ in 0..<2 {
-            for title in ["Today", "Schedule", "Clients", "Business"] {
+            for title in ["Home", "Schedule", "Clients", "Business"] {
                 selectTab(title, in: app)
-                XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3))
+                let navigationBar = title == "Home" ? app.homeNavigationBar : app.navigationBars[title]
+                XCTAssertTrue(navigationBar.waitForExistence(timeout: 3))
                 if title == "Business" {
                     _ = revealedBusinessRow("Services", in: app)
                     continue
                 }
-                if title == "Today" {
-                    XCTAssertFalse(app.navigationBars[title].buttons["Schedule Appointment"].exists)
+                if title == "Home" {
+                    XCTAssertFalse(navigationBar.buttons["Schedule Appointment"].exists)
                     continue
                 }
                 let action = title == "Clients" ? "Add Client" : "Schedule Appointment"

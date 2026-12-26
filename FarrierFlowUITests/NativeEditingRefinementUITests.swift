@@ -201,7 +201,7 @@ final class NativeEditingRefinementUITests: XCTestCase {
         if scenario == "today-complete" {
             XCTAssertTrue(app.staticTexts["today-date"].waitForExistence(timeout: 10))
         } else {
-            XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         }
         return app
     }

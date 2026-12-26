@@ -170,7 +170,7 @@ final class NextAppointmentFlowUITests: XCTestCase {
 
     @MainActor
     private func openTodayFollowUp(in app: XCUIApplication) {
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
         XCTAssertTrue(bringIntoView(app.buttons["today-next-appointment-open"], in: app))
     }
 

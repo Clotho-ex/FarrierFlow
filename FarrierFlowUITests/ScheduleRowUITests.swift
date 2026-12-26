@@ -323,7 +323,7 @@ final class ScheduleRowUITests: XCTestCase {
         let completed = app.segmentedControls["schedule-status-tabs"].buttons["Completed"]
         XCTAssertTrue(completed.isSelected)
 
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(completed.isSelected, "Switching tabs should keep the current filter.")
 
@@ -719,7 +719,7 @@ final class ScheduleRowUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         return app

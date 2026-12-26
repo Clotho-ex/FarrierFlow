@@ -20,7 +20,7 @@ final class SubscriptionFlowUITests: XCTestCase {
     func testFreeProfileOffersFullAccessAndManualSubscriptionFromBusiness() {
         let app = launch(storeName: "SubscriptionFree-\(UUID().uuidString)")
         defer { app.terminate() }
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["subscription-read-only-notice"].exists)
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         openClients(in: app)
@@ -86,7 +86,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["today-add-first-client"].exists)
     }
 
@@ -104,7 +104,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["subscription-dismiss"].isHittable)
         XCTAssertTrue(app.buttons["subscription-primary-purchase"].isEnabled)
         app.buttons["subscription-dismiss"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3))
         openClients(in: app)
         XCTAssertTrue(app.buttons["Add Client"].isEnabled)
     }
@@ -163,7 +163,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["subscription-upgrade-invitation"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         openBusinessSubscription(in: app).tap()
         let retry = app.buttons["subscription-retry"]
         let restore = app.buttons["subscription-restore"]
@@ -326,7 +326,7 @@ final class SubscriptionFlowUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         name.typeText("Carter Field Farrier")
         let save = app.buttons["business-profile-save-action"]
-        let today = app.navigationBars["Today"]
+        let today = app.homeNavigationBar
         for _ in 0..<2 where !today.exists {
             XCTAssertTrue(save.isHittable)
             save.tap()

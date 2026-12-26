@@ -1,6 +1,23 @@
 import XCTest
 
 extension XCUIApplication {
+    var homeNavigationBar: XCUIElement {
+        navigationBars.matching(NSPredicate(
+            format: "identifier IN %@ OR label IN %@", Self.homeGreetings, Self.homeGreetings
+        )).firstMatch
+    }
+
+    var backToHomeButton: XCUIElement {
+        let labels = Self.homeGreetings + ["Back", "BackButton", "Home"]
+        return navigationBars.buttons.matching(NSPredicate(
+            format: "identifier IN %@ OR label IN %@", labels, labels
+        )).firstMatch
+    }
+
+    private static var homeGreetings: [String] {
+        ["Good morning", "Good afternoon", "Good evening"]
+    }
+
     @MainActor
     func selectFarrierFlowTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         let tab = tabBars.buttons[title]

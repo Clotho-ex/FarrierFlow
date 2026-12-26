@@ -80,7 +80,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["unbooked-follow-up-Thunder"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         XCTAssertTrue(entry.label.contains("2"), entry.label)
@@ -145,7 +145,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["New Appointment"].exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         openFollowUps(in: app)
         XCTAssertTrue(app.buttons["unbooked-follow-up-Thunder"].waitForExistence(timeout: 5))
@@ -176,7 +176,7 @@ final class UnbookedFollowUpsUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         return app

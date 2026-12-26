@@ -56,12 +56,12 @@ final class ConnectedRecordsUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["horse-row-\(horseName)"].waitForExistence(timeout: 3))
 
-        let today = app.tabBars.buttons["Today"]
-        for _ in 0..<2 where !app.navigationBars["Today"].exists {
+        let today = app.tabBars.buttons["Home"]
+        for _ in 0..<2 where !app.homeNavigationBar.exists {
             today.tap()
-            _ = app.navigationBars["Today"].waitForExistence(timeout: 3)
+            _ = app.homeNavigationBar.waitForExistence(timeout: 3)
         }
-        XCTAssertTrue(app.navigationBars["Today"].exists)
+        XCTAssertTrue(app.homeNavigationBar.exists)
         let addAppointment = app.buttons["Schedule Appointment"].firstMatch
         guard tapUntilDestinationAppears(
             addAppointment,

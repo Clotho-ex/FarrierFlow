@@ -10,7 +10,7 @@ final class PullToRefreshUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         pullToRefresh(app.collectionViews.firstMatch)
         XCTAssertTrue(app.navigationBars["Schedule"].exists)
-        XCTAssertTrue(app.tabBars.buttons["Today"].isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isHittable)
     }
 
     func testPopulatedTodayPullsToRefresh() {

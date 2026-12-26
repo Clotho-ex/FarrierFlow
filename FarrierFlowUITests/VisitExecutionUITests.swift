@@ -181,7 +181,7 @@ final class VisitExecutionUITests: XCTestCase {
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Visit"].exists)
         app.buttons["visit-complete"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         reveal(app.buttons["today-next-appointment-open"], in: app)
         XCTAssertTrue(app.buttons["today-next-appointment-open"].isHittable)
@@ -240,7 +240,7 @@ final class VisitExecutionUITests: XCTestCase {
         openPhotos(for: "Beacon", in: app)
         app.navigationBars["Photos"].buttons["Visit"].tap()
         app.buttons["visit-close"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -472,7 +472,7 @@ final class VisitExecutionUITests: XCTestCase {
         }
         if let appearance { app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance }
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
         return app
     }
 

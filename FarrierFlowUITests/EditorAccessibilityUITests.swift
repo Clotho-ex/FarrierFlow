@@ -8,7 +8,7 @@ final class EditorAccessibilityUITests: XCTestCase {
             "EditorAccessibility-\(UUID().uuidString)"
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         openClients(in: app)
         let addClient = app.navigationBars["Clients"].buttons["Add Client"]
         XCTAssertTrue(addClient.waitForExistence(timeout: 10))
@@ -306,9 +306,9 @@ final class EditorAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func openToday(in app: XCUIApplication) -> XCUIElement? {
-        let navigationBar = app.navigationBars["Today"]
+        let navigationBar = app.homeNavigationBar
         for _ in 0..<3 {
-            app.tabBars.buttons["Today"].tap()
+            app.tabBars.buttons["Home"].tap()
             if navigationBar.waitForExistence(timeout: 3) {
                 return navigationBar
             }

@@ -42,7 +42,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         let confirm = app.buttons["appointment-delete-confirmation"].firstMatch
         reveal(confirm, in: app)
         confirm.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons.matching(identifier: "today-stop-row").count, 1)
         XCTAssertTrue((app.buttons["today-stop-row"].value as? String)?.contains("Thunder") == true)
     }
@@ -68,15 +68,15 @@ final class StopDetailsEditingUITests: XCTestCase {
         app.navigationBars["Edit Appointment"].buttons["Save"].tap()
         let savedNotes = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Saved from Schedule")).firstMatch
         XCTAssertTrue(savedNotes.waitForExistence(timeout: 3))
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         openAppointment("Peanut", in: app)
         XCTAssertTrue(savedNotes.waitForExistence(timeout: 3))
         openEditor(in: app)
         reveal(notes, in: app)
         XCTAssertEqual(notes.value as? String, "Saved from Schedule")
         app.navigationBars["Edit Appointment"].buttons["Cancel"].tap()
-        app.navigationBars.buttons["Today"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        app.backToHomeButton.tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
     }
 
     @MainActor
@@ -92,7 +92,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 3))
         app.buttons["visit-close"].tap()
         XCTAssertTrue(app.buttons["visit-resume-action"].waitForExistence(timeout: 3))
-        app.navigationBars.buttons["Today"].tap()
+        app.backToHomeButton.tap()
         let remaining = app.buttons.matching(identifier: "today-stop-row")
         XCTAssertEqual(remaining.count, 2)
         let summaries = remaining.allElementsBoundByIndex.compactMap { $0.value as? String }
@@ -114,7 +114,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         app.tabBars.buttons["Schedule"].tap()
         app.buttons["appointment-row-Chestnut Barn"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         openAppointment("Peanut", in: app)
         openEditor(in: app)
         XCTAssertEqual(app.buttons["appointment-barn-picker"].value as? String, "The Old Barn")
@@ -132,12 +132,12 @@ final class StopDetailsEditingUITests: XCTestCase {
         app.buttons["appointment-keyboard-done"].tap()
         app.navigationBars["Edit Appointment"].buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Saved through the shared editor")).firstMatch.waitForExistence(timeout: 3))
-        app.navigationBars.buttons["Today"].tap()
+        app.backToHomeButton.tap()
         let choices = app.buttons.matching(identifier: "today-stop-row")
         XCTAssertEqual(choices.count, 2)
         XCTAssertTrue(choices.matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Peanut", "Thunder")).firstMatch.exists)
         capture(app, "Today refreshed after shared editor save")
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         XCTAssertTrue(app.buttons.matching(identifier: "today-stop-row").matching(NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "Peanut", "Thunder")).firstMatch.exists)
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
@@ -175,7 +175,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         let summary = app.descendants(matching: .any)["appointment-summary"]
         XCTAssertTrue(summary.waitForExistence(timeout: 3))
         XCTAssertTrue(summary.label.contains("17:00"))
-        app.navigationBars.buttons["Today"].tap()
+        app.backToHomeButton.tap()
         XCTAssertEqual(app.buttons.matching(identifier: "today-stop-row").count, 2)
         capture(app, "Today distinct times remain separate physical stops")
         app.tabBars.buttons["Schedule"].tap()
@@ -211,7 +211,7 @@ final class StopDetailsEditingUITests: XCTestCase {
         app.buttons["appointment-horse-Peanut"].tap()
         app.navigationBars["Edit Appointment"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
-        app.navigationBars.buttons["Today"].tap()
+        app.backToHomeButton.tap()
         XCTAssertTrue(featured.label.contains("The Old Barn"))
         XCTAssertTrue((featured.value as? String)?.contains("Peanut") == true)
         XCTAssertEqual(app.buttons.matching(identifier: "today-stop-row").count, 2)

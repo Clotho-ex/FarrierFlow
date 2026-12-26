@@ -20,7 +20,7 @@ final class OwnerSetupUITests: XCTestCase {
         for _ in 0..<4 where !load.isHittable { app.swipeUp() }
         XCTAssertTrue(load.isHittable)
         load.tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["today-run-sheet-scheduled"].label.contains("Copper Lark Farm"))
     }
 
@@ -61,7 +61,7 @@ final class OwnerSetupUITests: XCTestCase {
 
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["Today"],
+            destination: app.homeNavigationBar,
             in: app
         ) else { return }
 
@@ -152,13 +152,13 @@ final class OwnerSetupUITests: XCTestCase {
             "Onboarding should rely on the native Return/Go key, not a custom keyboard toolbar."
         )
         name.typeText("\n")
-        let today = app.navigationBars["Today"]
+        let today = app.homeNavigationBar
         XCTAssertTrue(today.waitForExistence(timeout: 5))
 
         app.terminate()
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertFalse(app.textFields["business-profile-name-field"].exists)
     }
 
@@ -245,7 +245,7 @@ final class OwnerSetupUITests: XCTestCase {
             app.buttons["Done"].tap()
         }
 
-        let today = app.navigationBars["Today"]
+        let today = app.homeNavigationBar
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
             destination: today,
@@ -327,7 +327,7 @@ final class OwnerSetupUITests: XCTestCase {
 
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: app.navigationBars["Today"],
+            destination: app.homeNavigationBar,
             in: app
         ) else { return }
         XCTAssertTrue(bringIntoView(app.buttons["today-add-first-client"], in: app))
@@ -365,7 +365,7 @@ final class OwnerSetupUITests: XCTestCase {
         let businessContinue = app.buttons["business-profile-save-action"]
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: app.navigationBars["Today"],
+            destination: app.homeNavigationBar,
             in: app
         ) else { return }
 
@@ -416,7 +416,7 @@ final class OwnerSetupUITests: XCTestCase {
         }
         guard tapUntilDestinationAppears(
             app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["Today"],
+            destination: app.homeNavigationBar,
             in: app
         ) else { return }
         keepScreenshot(named: "03-Today", of: app)
@@ -501,7 +501,7 @@ final class OwnerSetupUITests: XCTestCase {
         farrier.tap()
         let restore = app.buttons["backup-sync-restore"]
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["Today"].exists)
+        XCTAssertFalse(app.homeNavigationBar.exists)
         let briefingContinue = app.buttons["onboarding-briefing-continue"]
         XCTAssertTrue(waitUntilEnabled(briefingContinue))
         let name = app.textFields["business-profile-name-field"]
@@ -509,7 +509,7 @@ final class OwnerSetupUITests: XCTestCase {
         XCTAssertNotEqual(name.value as? String, "Previous Backup")
         focusAndType("Fresh Farrier", in: name, app: app)
         guard tapUntilDestinationAppears(app.buttons["business-profile-save-action"],
-            destination: app.navigationBars["Today"], in: app) else { return }
+            destination: app.homeNavigationBar, in: app) else { return }
         let invitation = app.navigationBars["Backup & Sync"]
         if invitation.waitForExistence(timeout: 3) {
             invitation.buttons["Done"].tap()
@@ -570,7 +570,7 @@ final class OwnerSetupUITests: XCTestCase {
 
         guard tapUntilDestinationAppears(
             businessContinue,
-            destination: app.navigationBars["Today"],
+            destination: app.homeNavigationBar,
             in: app
         ) else { return }
         XCTAssertFalse(app.buttons["subscription-primary-purchase"].exists)
@@ -787,7 +787,7 @@ final class OwnerSetupUITests: XCTestCase {
         let clientName = "Megan Brooks"
         let horseName = "Copper"
 
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         let addFirstClient = app.buttons["today-add-first-client"]
         XCTAssertTrue(addFirstClient.waitForExistence(timeout: 3))
         let clientNameField = app.textFields["client-name-field"]
@@ -858,8 +858,8 @@ final class OwnerSetupUITests: XCTestCase {
         app.buttons["appointment-horse-\(horseName)"].tap()
         app.navigationBars["New Appointment"].buttons["Save"].tap()
 
-        app.selectFarrierFlowTab("Today")
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        app.selectFarrierFlowTab("Home")
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         let scheduledStop = app.buttons["today-run-sheet-scheduled"]
         XCTAssertTrue(scheduledStop.waitForExistence(timeout: 5))
         XCTAssertTrue(accessibilityText(of: scheduledStop).contains(locationAddress))

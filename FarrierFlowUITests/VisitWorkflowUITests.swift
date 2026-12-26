@@ -119,7 +119,7 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertTrue(completed.waitForExistence(timeout: 5))
         XCTAssertEqual(completed.value as? String, "Completed")
         capture("Completed visit opens the Schedule Completed list", in: app)
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
         let invoice = app.buttons["today-create-invoice-action"]
         reveal(invoice, in: app)
         XCTAssertGreaterThanOrEqual(invoice.frame.height, 44)
@@ -169,7 +169,7 @@ final class VisitWorkflowUITests: XCTestCase {
         app.buttons["visit-complete"].tap()
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
         assertCompletedSchedule(in: app)
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
         XCTAssertFalse(app.staticTexts["Ready to Invoice"].exists)
         app.openBusinessRoot()
         let history = app.buttons["business-recorded-work"]
@@ -258,7 +258,7 @@ final class VisitWorkflowUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         return app
     }
 

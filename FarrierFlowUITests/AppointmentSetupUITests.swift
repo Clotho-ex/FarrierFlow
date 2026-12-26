@@ -364,7 +364,7 @@ final class AppointmentSetupUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         self.add(screenshot)
         app.buttons["business-profile-save-action"].tap()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()

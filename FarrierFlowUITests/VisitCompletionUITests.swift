@@ -135,7 +135,7 @@ final class VisitCompletionUITests: XCTestCase {
         } else {
             app.navigationBars["Appointment"].buttons.firstMatch.tap()
         }
-        app.selectFarrierFlowTab("Today")
+        app.selectFarrierFlowTab("Home")
 
         let activeVisit = app.buttons["today-run-sheet-active"]
         XCTAssertTrue(activeVisit.waitForExistence(timeout: 3))
@@ -373,7 +373,7 @@ final class VisitCompletionUITests: XCTestCase {
         app.terminate()
         app.launch()
 
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         let activeVisit = app.buttons["today-run-sheet-active"]
         if activeVisit.waitForExistence(timeout: 2) {
             activeVisit.tap()
@@ -956,7 +956,7 @@ final class VisitCompletionUITests: XCTestCase {
         in app: XCUIApplication
     ) {
         let addAppointment = app.buttons["Schedule Appointment"].firstMatch
-        for tabName in ["Today", "Schedule"] {
+        for tabName in ["Home", "Schedule"] {
             app.tabBars.buttons[tabName].tap()
             if addAppointment.waitForExistence(timeout: 2) {
                 break
@@ -1020,7 +1020,7 @@ final class VisitCompletionUITests: XCTestCase {
         if isPresentingAppointmentDetail(in: app) {
             return
         }
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         if isPresentingAppointmentDetail(in: app) {
             return
         }

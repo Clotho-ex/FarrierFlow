@@ -49,8 +49,11 @@ final class TodayEmptyStateUITests: XCTestCase {
 
     @MainActor
     func testFirstClientAndHorseLeadToSchedulingAndPersistAfterRelaunch() {
-        let app = launch(scenario: "today-empty")
+        let app = launch(scenario: "today-empty", referenceHour: 9)
         defer { app.terminate() }
+        XCTAssertTrue(app.navigationBars["Good morning"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+        XCTAssertFalse(app.tabBars.buttons["Today"].exists)
         XCTAssertTrue(app.staticTexts["Add your first client"].waitForExistence(timeout: 5))
         assertNoTodayToolbarAction(in: app)
         capture(app, "Today first client light")
@@ -67,6 +70,7 @@ final class TodayEmptyStateUITests: XCTestCase {
 
         let addHorse = app.buttons["today-add-first-horse"]
         XCTAssertTrue(addHorse.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good morning"].exists)
         capture(app, "Today first horse light")
         addHorse.tap()
         XCTAssertTrue(app.navigationBars["New Horse"].waitForExistence(timeout: 3))
@@ -90,6 +94,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.staticTexts["No appointments scheduled"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Good morning"].exists)
         assertNoTodayToolbarAction(in: app)
         XCTAssertEqual(app.buttons.matching(identifier: "Schedule Appointment").count, 1)
         capture(app, "Today ready to schedule light")
@@ -111,7 +116,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No stops today"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Good afternoon"].exists)
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your day is clear. Your next appointment is")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts["No appointments scheduled"].exists)
         assertNoTodayToolbarAction(in: app)
@@ -123,7 +128,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         XCTAssertTrue(appointment.waitForExistence(timeout: 3))
         appointment.tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         XCTAssertFalse(app.buttons["View Schedule"].exists)
         app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.navigationBars["Appointment"].waitForExistence(timeout: 3))
@@ -135,7 +140,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["No stops today"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Good evening"].exists)
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         XCTAssertFalse(app.buttons["View Schedule"].exists)
         capture(app, "Clear Today without duplicate Schedule action AX dark")
         app.tabBars.buttons["Schedule"].tap()
@@ -147,7 +152,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         let app = launch(scenario: "today-complete", referenceHour: 13)
         defer { app.terminate() }
         XCTAssertTrue(app.navigationBars["Good afternoon"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         XCTAssertTrue(app.staticTexts["All done for today"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["No appointments scheduled"].exists)
         XCTAssertFalse(app.buttons["View Schedule"].exists)
@@ -165,7 +170,7 @@ final class TodayEmptyStateUITests: XCTestCase {
         for scenario in ["today-empty", "today-ready"] {
             let app = launch(scenario: scenario, largestText: true)
             let action = app.buttons[scenario == "today-empty" ? "today-add-first-client" : "Schedule Appointment"]
-            XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
             for _ in 0..<4 {
                 if action.exists && action.isHittable && action.frame.maxY < app.tabBars.firstMatch.frame.minY { break }
                 app.swipeUp()

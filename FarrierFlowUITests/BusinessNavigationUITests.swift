@@ -50,8 +50,8 @@ final class BusinessNavigationUITests: XCTestCase {
         XCTAssertTrue(updatedName.contains("Updated"))
         app.buttons["business-profile-save-action"].tap()
         XCTAssertTrue(app.navigationBars["Business"].waitForExistence(timeout: 3))
-        app.selectFarrierFlowTab("Today")
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        app.selectFarrierFlowTab("Home")
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3))
         app.terminate()
         app.launchEnvironment.removeValue(forKey: "FARRIERFLOW_UI_TEST_SCENARIO")
         app.launch()
@@ -177,7 +177,7 @@ final class BusinessNavigationUITests: XCTestCase {
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         return app
     }
 

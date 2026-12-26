@@ -15,8 +15,8 @@ final class BusinessSupportUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Clients"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Add Client"].exists)
         verifySupport(in: app)
-        app.selectFarrierFlowTab("Today")
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 3))
+        app.selectFarrierFlowTab("Home")
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 3))
     }
 
     @MainActor
@@ -75,7 +75,7 @@ final class BusinessSupportUITests: XCTestCase {
         }
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5), app.debugDescription)
         return app
     }
 

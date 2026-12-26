@@ -193,7 +193,7 @@ struct RootView: View {
             set: { workflowActions.selectTabFromTabBar($0) }
         )
         return TabView(selection: tabSelection) {
-            Tab("Today", systemImage: "sun.max", value: .today) {
+            Tab("Home", systemImage: "house", value: .today) {
                 TodayView()
             }
 

@@ -55,7 +55,7 @@ final class FormatterDisplayUITests: XCTestCase {
         XCTAssertTrue(interval.waitForExistence(timeout: 3))
         XCTAssertTrue(accessibilityText(of: interval).contains("1 week"))
 
-        app.tabBars.buttons["Today"].tap()
+        app.tabBars.buttons["Home"].tap()
         app.buttons["Schedule Appointment"].firstMatch.tap()
         app.buttons["appointment-barn-picker"].tap()
         app.buttons[barnName].tap()

@@ -238,7 +238,7 @@ final class AppointmentMessageUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Message Client"].waitForNonExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         app.buttons["appointment-row-North Field"].tap()
         XCTAssertTrue(app.buttons["visit-start-action"].waitForExistence(timeout: 5))
@@ -411,7 +411,7 @@ final class AppointmentMessageUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 10))
         app.selectFarrierFlowTab("Schedule")
         return app
     }

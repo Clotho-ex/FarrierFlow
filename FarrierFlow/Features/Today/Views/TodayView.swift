@@ -14,11 +14,13 @@ struct TodayView: View {
     @State private var path = NavigationPath()
     @State private var model = TodayModel()
     @State private var scheduleNow: Date?
+    @State private var clockRevision = 0
     @State private var presentedSheet: TodaySheet?
     @State private var showsProUpgrade = false
     @State private var visitFollowUp: TodayVisitFollowUp?
 
     var body: some View {
+        let refresh = ClockRefresh(dates: scheduledRefreshDates, revision: clockRevision)
         NavigationStack(path: $path) {
             Group {
                 switch model.loadState {
@@ -34,7 +36,7 @@ struct TodayView: View {
                     }
                 }
             }
-            .navigationTitle(Text(todayTitle))
+            .navigationTitle(Text(TodayGreeting(at: scheduleNow ?? appClock.now(), calendar: calendar).title))
             .toolbarTitleDisplayMode(
                 dynamicTypeSize.isAccessibilitySize ? .inline : .inlineLarge
             )
@@ -86,10 +88,10 @@ struct TodayView: View {
                 if access == .pro { showsProUpgrade = false }
             }
             .onChange(of: workflowActions?.pendingVisitFollowUps) { _, _ in reloadFollowUp() }
-            .onChange(of: calendar) { _, _ in reloadFollowUp() }
+            .onChange(of: calendar) { _, _ in refreshClock() }
             .onAppear(perform: reload)
-            .task(id: scheduledStartDates) {
-                await updateScheduleClock(at: scheduledStartDates)
+            .task(id: refresh) {
+                await updateScheduleClock(at: refresh.dates)
             }
             .onReceive(
                 ModelSaveChanges.publisher(in: context.container, entities: [
@@ -100,16 +102,14 @@ struct TodayView: View {
             ) {
                 reload()
             }
-            .onReturnFromBackground(reload)
+            .onReturnFromBackground(refreshClock)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                refreshClock()
+            }
             .alert(item: $model.alert) {
                 Alert(title: Text($0.title), message: Text($0.message))
             }
         }
-    }
-
-    private var todayTitle: LocalizedStringResource {
-        guard model.showsGreeting else { return "Today" }
-        return TodayGreeting(at: scheduleNow ?? appClock.now(), calendar: calendar).title
     }
 
     private var showsProInvitation: Bool {
@@ -158,7 +158,7 @@ struct TodayView: View {
             )
             stopSection(
                 model.remainingStops.filter { $0.id.state == .completed },
-                title: "Completed Today"
+                title: "Completed Stops"
             )
             if showsProInvitation {
                 Section { proInvitation }
@@ -335,7 +335,12 @@ struct TodayView: View {
         }
     }
 
-    private var scheduledStartDates: [Date] {
+    private struct ClockRefresh: Equatable {
+        let dates: [Date]
+        let revision: Int
+    }
+
+    private var scheduledRefreshDates: [Date] {
         let now = appClock.now()
         var dates = model.remainingStops
             .filter { $0.id.state != .completed }
@@ -343,19 +348,18 @@ struct TodayView: View {
         if case .openAppointment(let appointment) = model.primaryAction {
             dates.append(appointment.startDate)
         }
-        if model.showsGreeting,
-           let nextGreeting = TodayGreeting(at: now, calendar: calendar).nextChange(after: now, calendar: calendar) {
+        if let nextGreeting = TodayGreeting(at: now, calendar: calendar).nextChange(after: now, calendar: calendar) {
             dates.append(nextGreeting)
         }
-        dates.append(CalendarRules.dayInterval(containing: now, calendar: .autoupdatingCurrent).end)
+        dates.append(CalendarRules.dayInterval(containing: now, calendar: calendar).end)
         return Set(dates).sorted()
     }
 
     private func updateScheduleClock(at dates: [Date]) async {
-        guard model.loadState == .loaded else { return }
-        let dayEnd = CalendarRules.dayInterval(containing: appClock.now(), calendar: .autoupdatingCurrent).end
-        scheduleNow = appClock.now()
-        for date in Set(dates).sorted() {
+        let now = appClock.now()
+        let dayEnd = CalendarRules.dayInterval(containing: now, calendar: calendar).end
+        scheduleNow = now
+        for date in dates {
             let delay = date.timeIntervalSince(appClock.now())
             guard delay > 0 else { continue }
             do {
@@ -541,8 +545,13 @@ struct TodayView: View {
     private func reload() {
         let now = appClock.now()
         scheduleNow = now
-        model.load(in: context, now: now, calendar: .autoupdatingCurrent, locale: locale)
+        model.load(in: context, now: now, calendar: calendar, locale: locale)
         reloadFollowUp()
+    }
+
+    private func refreshClock() {
+        reload()
+        clockRevision += 1
     }
 
     private func handleSheetDismissal() {

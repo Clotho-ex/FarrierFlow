@@ -160,7 +160,7 @@ nonisolated enum TodayGreeting: Equatable {
         switch self {
         case .morning: hour = 12
         case .afternoon: hour = 17
-        case .evening: return nil
+        case .evening: return CalendarRules.dayInterval(containing: date, calendar: calendar).end
         }
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)
     }
@@ -179,19 +179,6 @@ final class TodayModel {
     private(set) var dayIsComplete = false
     private(set) var hasCompletedWork = false
     var alert: FeatureAlert?
-
-    var showsGreeting: Bool {
-        guard loadState == .loaded else { return false }
-        switch primaryAction {
-        case .openAppointment, .resumeVisit, .addClient, .addHorse:
-            return false
-        case .createInvoice, .reviewInvoice:
-            return remainingAppointments.allSatisfy { $0.state == .completed }
-        case .scheduleAppointment:
-            if case .noStops = emptyState { return true }
-            return dayIsComplete
-        }
-    }
 
     func load(in context: ModelContext, now: Date, calendar: Calendar, locale: Locale = .current) {
         loadState = .loading
@@ -294,17 +281,17 @@ final class TodayModel {
         if remainingStops.contains(where: {
             $0.id.state != .completed && $0.id.startDate <= now
         }) {
-            return "Remaining Today"
+            return "Remaining Stops"
         }
         switch primaryAction {
         case .openAppointment(let appointment):
             return remainingStops.contains {
                 $0.id.state != .completed && $0.id.startDate <= appointment.startDate
-            } ? "Other Stops" : "Later Today"
+            } ? "Other Stops" : "Upcoming Stops"
         case .resumeVisit:
             return "Other Stops"
         default:
-            return "Today’s Stops"
+            return "Scheduled Stops"
         }
     }
 

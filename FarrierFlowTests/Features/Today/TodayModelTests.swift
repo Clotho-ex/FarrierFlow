@@ -65,9 +65,9 @@ struct TodayModelTests {
         #expect(String(localized: featured.heading(at: featuredStart)) == "Due Now")
         #expect(String(localized: featured.heading(at: groupedStart)) == "Due Now")
 
-        #expect(String(localized: model.remainingSectionTitle(at: groupedStart.addingTimeInterval(-1))) == "Later Today")
-        #expect(String(localized: model.remainingSectionTitle(at: groupedStart)) == "Remaining Today")
-        #expect(String(localized: model.remainingSectionTitle(at: groupedStart.addingTimeInterval(1))) == "Remaining Today")
+        #expect(String(localized: model.remainingSectionTitle(at: groupedStart.addingTimeInterval(-1))) == "Upcoming Stops")
+        #expect(String(localized: model.remainingSectionTitle(at: groupedStart)) == "Remaining Stops")
+        #expect(String(localized: model.remainingSectionTitle(at: groupedStart.addingTimeInterval(1))) == "Remaining Stops")
         #expect(model.remainingStops == originalStops)
         #expect(!context.hasChanges)
 

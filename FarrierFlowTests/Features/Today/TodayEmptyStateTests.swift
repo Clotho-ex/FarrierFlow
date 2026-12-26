@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct TodayEmptyStateTests {
     @Test
-    func completedDayGreetingUsesTheLocalHourAndSchedulesOnlyTheNextBoundary() throws {
+    func greetingsUseTheLocalHourAndRefreshAtEachBoundary() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
         let morning = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 11, minute: 59)))
@@ -19,7 +19,9 @@ struct TodayEmptyStateTests {
         #expect(TodayGreeting(at: afternoon, calendar: calendar) == .afternoon)
         #expect(TodayGreeting(at: afternoon, calendar: calendar).nextChange(after: afternoon, calendar: calendar) == evening)
         #expect(TodayGreeting(at: evening, calendar: calendar) == .evening)
-        #expect(TodayGreeting(at: evening, calendar: calendar).nextChange(after: evening, calendar: calendar) == nil)
+        let midnight = CalendarRules.dayInterval(containing: evening, calendar: calendar).end
+        #expect(TodayGreeting(at: evening, calendar: calendar).nextChange(after: evening, calendar: calendar) == midnight)
+        #expect(TodayGreeting(at: midnight, calendar: calendar) == .morning)
     }
 
     @Test
@@ -49,7 +51,6 @@ struct TodayEmptyStateTests {
         try DomainGraphValidator.save(context)
         model.load(in: context, now: .now, calendar: .current)
         #expect(model.emptyState == .noAppointments)
-        #expect(!model.showsGreeting)
         #expect(model.primaryAction == .scheduleAppointment)
         #expect(try context.fetchCount(FetchDescriptor<Service>()) == 0)
         #expect(!context.hasChanges)
@@ -93,13 +94,11 @@ struct TodayEmptyStateTests {
         let zoneLabel = barnZone.abbreviation(for: tomorrow) ?? barnZone.identifier
         #expect(date.dateTimeWithZone.hasSuffix(zoneLabel))
         #expect(!model.dayIsComplete)
-        #expect(model.showsGreeting)
         #expect(model.remainingStops.isEmpty)
 
         model.load(in: graph.container.mainContext, now: tomorrow, calendar: calendar)
         #expect(model.emptyState == nil)
         #expect(model.featuredStop?.id.startDate == tomorrow)
-        #expect(!model.showsGreeting)
     }
 
     @Test
@@ -167,7 +166,6 @@ struct TodayEmptyStateTests {
         let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: now))
         model.load(in: context, now: tomorrow, calendar: .current)
         #expect(!model.dayIsComplete)
-        #expect(model.showsGreeting)
         #expect(model.primaryAction == .createInvoice(candidate))
     }
 
