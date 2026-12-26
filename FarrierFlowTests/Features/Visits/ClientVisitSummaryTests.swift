@@ -637,6 +637,30 @@ struct ClientVisitSummaryTests {
     }
 
     @Test(arguments: ["bold", "italic", "underline"])
+    func savedFormattingChangesTheRenderedNoteCard(_ style: String) throws {
+        let note = "Front feet balanced. Check again in six weeks."
+        let formatting = try #require(WorkNoteFormatting.data(
+            for: note,
+            spans: [.init(location: 0, length: 19, bold: style == "bold", italic: style == "italic",
+                          underline: style == "underline")]
+        ))
+
+        func render(_ formatting: Data?) throws -> Data {
+            let text = WorkNoteText.attributedNote(note, formatting: formatting, font: .systemFont(ofSize: 17))
+            let size = CGSize(width: 300, height: 80)
+            let image = UIGraphicsImageRenderer(size: size).image { _ in
+                text.draw(with: CGRect(origin: .zero, size: size), options: .usesLineFragmentOrigin, context: nil)
+            }
+            let pixels = try #require(image.cgImage?.dataProvider?.data)
+            return pixels as Data
+        }
+
+        let plain = try render(nil)
+        let styled = try render(formatting)
+        #expect(styled != plain)
+    }
+
+    @Test(arguments: ["bold", "italic", "underline"])
     func pdfRendersFormattingAndListMarkersOnlyForIncludedNotes(_ style: String) throws {
         let graph = try Graph()
         let writer = ModelContext(graph.container)

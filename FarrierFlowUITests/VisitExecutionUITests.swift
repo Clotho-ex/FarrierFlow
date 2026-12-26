@@ -105,7 +105,7 @@ final class VisitExecutionUITests: XCTestCase {
 
     @MainActor
     func testPendingVisitPreservesCollapsedDraftPhotosAndCompletionAcrossRelaunch() {
-        let app = launch()
+        let app = launch(now: "2026-10-22T18:00:00Z")
         defer { app.terminate() }
         openPendingVisit(in: app)
         let summary = app.staticTexts["visit-progress-summary"]
@@ -203,6 +203,16 @@ final class VisitExecutionUITests: XCTestCase {
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: completed)
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed)
         XCTAssertTrue(app.buttons["appointment-row-Oak Ridge Farm"].exists)
+        appointment.tap()
+        let viewVisit = app.buttons["visit-view-action"]
+        reveal(viewVisit, in: app)
+        viewVisit.press(forDuration: 0.1)
+        let done = app.buttons["visit-detail-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let savedNote = app.staticTexts["Gate code 1428; rear shoe checked."]
+        reveal(savedNote, in: app)
+        capture("Formatted Work Note on completed Visit card", in: app)
+        done.tap()
         app.selectFarrierFlowTab("Home")
         XCTAssertTrue(app.homeNavigationBar.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Next Appointment"].exists)
@@ -493,12 +503,13 @@ final class VisitExecutionUITests: XCTestCase {
     @MainActor
     private func launch(
         largestText: Bool = false, scenario: String = "app-store-showcase",
-        forcesCameraUnavailable: Bool = false, appearance: String? = nil
+        forcesCameraUnavailable: Bool = false, appearance: String? = nil, now: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitExecution-\(UUID())"
         app.launchEnvironment["FARRIERFLOW_UI_TEST_SCENARIO"] = scenario
+        app.launchEnvironment["FARRIERFLOW_UI_TEST_NOW"] = now
         if forcesCameraUnavailable { app.launchEnvironment["FARRIERFLOW_UI_TEST_CAMERA_UNAVAILABLE"] = "1" }
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

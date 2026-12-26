@@ -256,11 +256,12 @@ struct ClientVisitSummaryView: View {
     private func notes(for horse: ClientVisitSummarySource.Horse) -> some View {
         if let note = horse.workNotes.flatMap(TextNormalization.optional) {
             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-                Text(WorkNoteFormatting.display(note, formatting: horse.workNoteFormatting, font: .subheadline))
-                    .font(.subheadline)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("visit-summary-note-preview-\(horse.name)")
+                RecordNoteView(
+                    title: horse.wasServiced ? "Work Notes" : "Reason",
+                    note: note,
+                    formatting: horse.workNoteFormatting,
+                    noteIdentifier: "visit-summary-note-preview-\(horse.name)"
+                )
                 Toggle("Include Notes", isOn: Binding(get: { model.selection.noteIDs.contains(horse.id) }, set: {
                     if $0 { model.selection.noteIDs.insert(horse.id) } else { model.selection.noteIDs.remove(horse.id) }
                 }))

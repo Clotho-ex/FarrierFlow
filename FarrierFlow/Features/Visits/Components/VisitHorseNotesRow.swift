@@ -32,8 +32,7 @@ struct VisitHorseNotesRow: View {
                     } else {
                         Text(title)
                         if !isExpanded {
-                            Text(WorkNoteFormatting.display(note, formatting: formatting, font: .subheadline))
-                                .lineLimit(2)
+                            WorkNoteText(note: note, formatting: formatting, compact: true)
                                 .foregroundStyle(ColorTokens.textSecondary)
                         }
                     }
@@ -53,7 +52,8 @@ struct VisitHorseNotesRow: View {
                             else { focusedHorseID = horseID }
                         }
                 } else {
-                    Text(WorkNoteFormatting.display(note, formatting: formatting))
+                    WorkNoteText(note: note, formatting: formatting)
+                        .foregroundStyle(ColorTokens.textSecondary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -104,7 +104,7 @@ private struct VisitRichWorkNote: View {
     var body: some View {
         RichTextEditor(
             document: Binding(
-                get: { WorkNoteFormatting.display(note, formatting: formatting) },
+                get: { WorkNoteFormatting.editorDocument(note, formatting: formatting) },
                 set: { draft in
                     onChange(String(draft.characters), WorkNoteFormatting.data(for: draft, context: fontContext))
                 }

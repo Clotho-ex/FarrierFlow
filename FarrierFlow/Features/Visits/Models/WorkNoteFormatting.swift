@@ -58,17 +58,17 @@ nonisolated enum WorkNoteFormatting {
         return (trimmed, data(for: trimmed, spans: adjusted))
     }
 
-    static func display(_ text: String, formatting: Data?, font: Font = .body) -> AttributedString {
+    static func editorDocument(_ text: String, formatting: Data?) -> AttributedString {
         var result = AttributedString(text)
         for span in spans(in: formatting, for: text) {
             guard let range = Range(span.range, in: text),
                   let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
             if span.bold || span.italic {
-                var face = font
-                if span.bold { face = face.bold() }
-                if span.italic { face = face.italic() }
-                result[lower..<upper].swiftUI.font = face
+                var font = Font.body
+                if span.bold { font = font.bold() }
+                if span.italic { font = font.italic() }
+                result[lower..<upper].swiftUI.font = font
             }
             if span.underline { result[lower..<upper].swiftUI.underlineStyle = .single }
         }

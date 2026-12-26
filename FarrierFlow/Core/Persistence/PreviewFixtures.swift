@@ -653,7 +653,14 @@ enum UITestFixtures {
         if let visit = try correction.existingModel(Visit.self, for: visitID) {
             for member in visit.visitHorses {
                 switch member.horse?.name {
-                case "Milo": member.workNotes = "Front feet balanced. Check again in six weeks."
+                case "Milo":
+                    let note = "Front feet balanced. Check again in six weeks."
+                    member.workNotes = note
+                    member.workNoteFormatting = WorkNoteFormatting.data(for: note, spans: [
+                        .init(location: 0, length: 5, bold: true, italic: false, underline: false),
+                        .init(location: 6, length: 4, bold: false, italic: true, underline: false),
+                        .init(location: 11, length: 8, bold: false, italic: false, underline: true)
+                    ])
                 case "Peanut" where singleClient: member.workNotes = nil
                 default: member.workNotes = "OTHER_HORSE_NOTE"
                 }

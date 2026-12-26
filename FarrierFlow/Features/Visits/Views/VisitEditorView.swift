@@ -398,7 +398,7 @@ struct VisitEditorView: View {
             )
             .id(horse.id)
             .visitCardRowInsets()
-            .listRowSeparator(isExpanded ? .visible : .hidden, edges: .bottom)
+            .listRowSeparator(isExpanded && model.mode == .correction ? .visible : .hidden, edges: .bottom)
             if isExpanded {
                 horseControls(horse, showsEmptyPhotos: showsEmptyPhotos)
             }
@@ -459,7 +459,7 @@ struct VisitEditorView: View {
             isNotServiced: horse.outcome == .notServiced
         )
         .visitCardRowInsets()
-        .listRowSeparator(.hidden, edges: .top)
+        .listRowSeparator(.hidden, edges: model.mode == .inProgress ? .all : .top)
         let recordablePlan = horse.plannedServiceIsArchived ? nil : plan
         VisitHorseOutcomeRow(
             horse: horse, plannedService: recordablePlan,
@@ -475,7 +475,7 @@ struct VisitEditorView: View {
             onUndoServiced: model.mode == .inProgress ? { requestUndoServiced(horse) } : nil
         )
         .visitCardRowInsets()
-        .listRowSeparator(.hidden, edges: .bottom)
+        .listRowSeparator(.hidden, edges: model.mode == .inProgress ? .all : .bottom)
         .disabled(!subscription.allowsMutations)
     }
 
