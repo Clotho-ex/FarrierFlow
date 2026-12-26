@@ -56,18 +56,20 @@ final class InvoiceDetailModel {
         }
     }
 
-    func markUnpaid(in context: ModelContext) {
+    func markUnpaid(in context: ModelContext) -> Bool {
         do {
             try InvoicePaymentUseCase.markUnpaid(
                 invoiceID: invoiceID,
                 in: context
             )
             load(in: context)
+            return true
         } catch {
             alert = FeatureAlert(
                 title: "Couldn’t Mark Invoice Unpaid",
                 message: "The invoice remains unchanged. Try again."
             )
+            return false
         }
     }
 

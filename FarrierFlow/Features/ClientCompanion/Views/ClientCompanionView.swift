@@ -313,9 +313,17 @@ struct ClientJoinView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { code = ""; dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Join") { Task { if await model.join(code) { code = ""; dismiss() } } }
-                            .farrierFlowToolbarAction()
-                            .disabled(!ClientInvitation.isValid(code.trimmingCharacters(in: .whitespacesAndNewlines)) || model.isBusy)
+                        Button("Join") {
+                            Task {
+                                if await model.join(code) {
+                                    ActionCompletionFeedback.play()
+                                    code = ""
+                                    dismiss()
+                                }
+                            }
+                        }
+                        .farrierFlowToolbarAction()
+                        .disabled(!ClientInvitation.isValid(code.trimmingCharacters(in: .whitespacesAndNewlines)) || model.isBusy)
                     }
                 }
         }.onDisappear { code = "" }

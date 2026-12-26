@@ -326,7 +326,7 @@ final class VisitCompletionUITests: XCTestCase {
 
         expandHorse(graph.servicedHorseName, in: app)
         tapAfterBringingIntoView(
-            app.buttons["visit-add-service-\(graph.servicedHorseName)"],
+            app.buttons["visit-mark-serviced-\(graph.servicedHorseName)"],
             in: app
         )
         XCTAssertTrue(app.navigationBars["Add Service"].waitForExistence(timeout: 3))
@@ -347,6 +347,11 @@ final class VisitCompletionUITests: XCTestCase {
         focusAndType("64.50", in: app.textFields["service-price-field"])
         app.buttons["Save"].tap()
 
+        let serviced = app.buttons["visit-horse-toggle-\(graph.servicedHorseName)"]
+        XCTAssertTrue(serviced.waitForExistence(timeout: 3))
+        XCTAssertEqual(serviced.value as? String, "Collapsed")
+        XCTAssertTrue(serviced.label.contains("Serviced, Service: \(serviceName)"), serviced.label)
+        expandHorse(graph.servicedHorseName, in: app)
         let firstWorkItem = app.buttons[
             "visit-work-item-\(graph.servicedHorseName)-\(serviceName)"
         ]
@@ -505,6 +510,7 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertTrue(servicePicker.waitForExistence(timeout: 3))
         servicePicker.buttons["Cancel"].tap()
         XCTAssertTrue(servicePicker.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["visit-horse-toggle-\(graph.servicedHorseName)"].value as? String, "Expanded")
         assertOutcome(.pending, for: graph.servicedHorseName, in: app)
         XCTAssertFalse(complete.exists)
 
@@ -522,7 +528,7 @@ final class VisitCompletionUITests: XCTestCase {
         app.alerts.buttons["OK"].tap()
 
         app.buttons["photograph-add-menu"].tap()
-        app.buttons["Photo Library"].tap()
+        app.buttons["photograph-add-library-option"].tap()
         let pickerCancel = app.navigationBars.matching(identifier: "Photos").buttons["Cancel"].firstMatch
         XCTAssertTrue(pickerCancel.waitForExistence(timeout: 5))
         pickerCancel.tap()
@@ -574,6 +580,7 @@ final class VisitCompletionUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Horse 4-1"]
         XCTAssertTrue(bringIntoView(record, in: app))
         record.tap()
+        expandHorse("Horse 4-1", in: app)
         let work = app.buttons["visit-work-item-Horse 4-1-Trim"]
         XCTAssertTrue(work.waitForExistence(timeout: 3))
         app.buttons["visit-actions-menu"].tap()

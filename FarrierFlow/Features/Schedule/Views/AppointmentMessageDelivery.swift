@@ -10,9 +10,12 @@ struct AppointmentMessageShareSheet: UIViewControllerRepresentable {
 
     func makeController() -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: [bodyText], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, error in
+        controller.completionWithItemsHandler = { _, completed, _, error in
             let didFail = error != nil
-            Task { @MainActor in completion(didFail) }
+            Task { @MainActor in
+                if completed, !didFail { ActionCompletionFeedback.play() }
+                completion(didFail)
+            }
         }
         return controller
     }
@@ -42,6 +45,7 @@ struct AppointmentSMSComposer: UIViewControllerRepresentable {
         init(completion: @escaping @MainActor (MessageComposeResult) -> Void) { self.completion = completion }
         func messageComposeViewController(_ controller: MFMessageComposeViewController,
                                           didFinishWith result: MessageComposeResult) {
+            if result == .sent { ActionCompletionFeedback.play() }
             completion(result)
         }
     }
@@ -72,7 +76,9 @@ struct AppointmentEmailComposer: UIViewControllerRepresentable {
         init(completion: @escaping @MainActor (Bool) -> Void) { self.completion = completion }
         func mailComposeController(_ controller: MFMailComposeViewController,
                                    didFinishWith result: MFMailComposeResult, error: Error?) {
-            completion(AppointmentEmailComposer.didFail(result: result, error: error))
+            let didFail = AppointmentEmailComposer.didFail(result: result, error: error)
+            if !didFail, result == .sent || result == .saved { ActionCompletionFeedback.play() }
+            completion(didFail)
         }
     }
 }

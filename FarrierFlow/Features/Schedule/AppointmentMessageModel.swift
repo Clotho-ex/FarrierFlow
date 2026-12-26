@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import SwiftUI
 
 nonisolated enum AppointmentMessageKind: String, CaseIterable, Identifiable {
     case confirmation, preparation, runningLate
@@ -200,17 +201,84 @@ nonisolated enum AppointmentMessageText {
         }
     }
 
+    @MainActor
     static func emailHTML(body: String, locale: Locale) -> String {
+        emailHTML(body: AttributedString(body), locale: locale)
+    }
+
+    @MainActor
+    static func emailHTML(body: AttributedString, locale: Locale) -> String {
         let prefixes = [dateLabel(locale: locale), horsesLabel(locale: locale), arrivalLabel(locale: locale)]
-        let lines = body.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n").map { line in
-                let escaped = line.replacingOccurrences(of: "&", with: "&amp;")
-                    .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-                    .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
-                return prefixes.contains(where: { line.hasPrefix($0 + " ") }) ? "<strong>\(escaped)</strong>" : escaped
-            }
+        let lines = body.characters.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { line in
+            let styled = body[line.startIndex..<line.endIndex]
+            let html = styled.runs.map { run in
+                emailHTML(run: run, text: String(styled[run.range].characters))
+            }.joined()
+            let isField = prefixes.contains { line.starts(with: $0 + " ") }
+            return isField ? "<strong>\(html)</strong>" : html
+        }
         // Format the edited text itself; never reinsert facts the farrier removed.
         return "<html><head><meta charset=\"utf-8\"></head><body><div dir=\"auto\" style=\"font-family:-apple-system,sans-serif;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere\">\(lines.joined(separator: "\n"))</div></body></html>"
+    }
+
+    @MainActor
+    private static func emailHTML(run: AttributedString.Runs.Run, text: String) -> String {
+        var html = text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
+        if #available(iOS 26, *) {
+            let font = run.swiftUI.font?.resolve(in: EnvironmentValues().fontResolutionContext)
+            if run.swiftUI.underlineStyle != nil { html = "<u>\(html)</u>" }
+            if font?.isItalic == true { html = "<em>\(html)</em>" }
+            if font?.isBold == true { html = "<strong>\(html)</strong>" }
+        }
+        return html
+    }
+}
+
+@available(iOS 26, *)
+enum AppointmentMessageListStyle: Equatable {
+    case bullets, numbers
+
+    func apply(to draft: inout AttributedString, selection: inout AttributedTextSelection) {
+        let ranges: [Range<AttributedString.Index>]
+        switch selection.indices(in: draft) {
+        case .insertionPoint(let point): ranges = [point..<point]
+        case .ranges(let selected): ranges = Array(selected.ranges)
+        }
+
+        let characters = draft.characters
+        let lineOffsets = Set(ranges.flatMap { range in
+            let previousNewline = characters[..<range.lowerBound].lastIndex(where: \.isNewline)
+            let first = previousNewline.map { characters.index(after: $0) } ?? characters.startIndex
+            let next = characters[range].indices.compactMap { index -> AttributedString.Index? in
+                let next = characters.index(after: index)
+                return characters[index].isNewline && next < range.upperBound ? next : nil
+            }
+            return ([first] + next).map { characters.distance(from: characters.startIndex, to: $0) }
+        }).sorted()
+        let caretAtLineStart = ranges.first.flatMap { range -> Int? in
+            guard range.isEmpty, let start = lineOffsets.first,
+                  characters.distance(from: characters.startIndex, to: range.lowerBound) == start else { return nil }
+            return start
+        }
+
+        draft.transform(updating: &selection) { draft in
+            for (number, offset) in lineOffsets.enumerated().reversed() {
+                let start = draft.characters.index(draft.startIndex, offsetBy: offset)
+                let existing = String(draft.characters[start...].prefix(12))
+                let oldMarker = existing.range(of: #"^(?:• |[0-9]+\. )"#, options: .regularExpression)
+                    .map { existing[$0].count } ?? 0
+                let end = draft.characters.index(start, offsetBy: oldMarker)
+                let marker = self == .bullets ? "• " : "\(number + 1). "
+                draft.replaceSubrange(start..<end, with: AttributedString(marker))
+            }
+        }
+        if let caretAtLineStart {
+            let markerLength = self == .bullets ? 2 : 3
+            selection = AttributedTextSelection(insertionPoint:
+                draft.characters.index(draft.startIndex, offsetBy: caretAtLineStart + markerLength))
+        }
     }
 }
 
@@ -222,7 +290,11 @@ final class AppointmentMessageModel {
     private(set) var isLoading = true
     private(set) var needsReload = false
     var options = AppointmentMessageOptions()
-    var body = ""
+    var formattedBody = AttributedString()
+    var body: String {
+        get { String(formattedBody.characters) }
+        set { formattedBody = AttributedString(newValue) }
+    }
     var alert: FeatureAlert?
     private var initializedArrival = false
     private var initializedRecipient = false
@@ -250,7 +322,7 @@ final class AppointmentMessageModel {
             && options.horseIDs.isSubset(of: Set(availableHorses.map(\.id)))
     }
     var hasDraft: Bool { generatedSource != nil }
-    var hasManualEdits: Bool { body != generatedBody }
+    var hasManualEdits: Bool { formattedBody != AttributedString(generatedBody) }
     var preview: AppointmentMessageDraftSnapshot? {
         guard let generatedSource, let generatedOptions else { return nil }
         return AppointmentMessageDraftSnapshot(source: generatedSource, options: generatedOptions)
@@ -368,7 +440,7 @@ final class AppointmentMessageModel {
         }
         guard validateArrival(now: now) else { return nil }
         return AppointmentMessagePayload(body: body, phone: selectedClient?.phone, email: selectedClient?.email,
-            subject: generatedEmailSubject, htmlBody: AppointmentMessageText.emailHTML(body: body, locale: generatedLocale))
+            subject: generatedEmailSubject, htmlBody: AppointmentMessageText.emailHTML(body: formattedBody, locale: generatedLocale))
     }
 
     private func acceptRefresh(_ latest: AppointmentMessageSource) -> Bool {

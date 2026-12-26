@@ -117,7 +117,9 @@ struct InvoiceDetailView: View {
             case .markUnpaid:
                 Button("Mark Unpaid", role: .destructive) {
                     guard subscription.allowsMutations else { return }
-                    model.markUnpaid(in: context)
+                    if model.markUnpaid(in: context) {
+                        ActionCompletionFeedback.play()
+                    }
                 }
                 .accessibilityIdentifier("invoice-mark-unpaid-confirmation")
                 Button("Cancel", role: .cancel) { }
@@ -574,7 +576,10 @@ private struct PaymentRecordingView: View {
                             in: context,
                             analyticsClient: analyticsClient
                         )
-                        if model.didRecord { onRecorded() }
+                        if model.didRecord {
+                            ActionCompletionFeedback.play()
+                            onRecorded()
+                        }
                     }
                     .farrierFlowToolbarAction()
                     .disabled(!subscription.allowsMutations || !model.canConfirm)

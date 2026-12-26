@@ -256,6 +256,7 @@ final class SharedVisitPublicationModel {
                 throw ClientSharingError.invalidResponse
             }
             published = true
+            if !Task.isCancelled { ActionCompletionFeedback.play() }
             message = nil
             derivatives = [:]
             do { try await access.transport.cleanup(access.journal.workspaceID) }

@@ -3,6 +3,7 @@ import SwiftUI
 struct VisitHorseExecutionHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     let horse: VisitHorseDraft
     let information: VisitHorseContext?
     let showsClient: Bool
@@ -17,17 +18,24 @@ struct VisitHorseExecutionHeader: View {
                 }
             } label: {
                 HStack(spacing: SpacingTokens.compact) {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: SpacingTokens.compact) {
+                    VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                        let titleLayout = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SpacingTokens.tight))
+                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SpacingTokens.compact))
+                        titleLayout {
                             name
+                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                             if showsStatus { status }
                         }
-                        Spacer(minLength: SpacingTokens.compact)
-                    } else {
-                        name
-                        Spacer(minLength: SpacingTokens.compact)
-                        if showsStatus { status }
+                        if let serviceNames {
+                            Text("\(serviceLabel): \(serviceNames)")
+                                .font(Typography.recordMetadata)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(ColorTokens.textSecondary)
@@ -64,12 +72,6 @@ struct VisitHorseExecutionHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
             }
-            if !isExpanded, horse.hasRecordedOutcome, horse.outcome == .serviced {
-                Text(horse.workItems.map(\.serviceNameSnapshot).joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(ColorTokens.textSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            }
         }
     }
 
@@ -87,7 +89,16 @@ struct VisitHorseExecutionHeader: View {
     }
 
     private var showsStatus: Bool {
-        horse.outcome != .serviced || !horse.hasRecordedOutcome
+        !isExpanded || horse.outcome != .serviced || !horse.hasRecordedOutcome
+    }
+
+    private var serviceLabel: String {
+        horse.workItems.count == 1 ? String(localized: "Service", locale: locale) : String(localized: "Services", locale: locale)
+    }
+
+    private var serviceNames: String? {
+        guard !isExpanded, horse.outcome == .serviced, horse.hasRecordedOutcome else { return nil }
+        return horse.workItems.map(\.serviceNameSnapshot).formatted(.list(type: .and).locale(locale))
     }
 
     private var status: some View {
@@ -100,7 +111,10 @@ struct VisitHorseExecutionHeader: View {
     }
 
     private var accessibilityLabel: String {
-        var parts = [horse.horseName, String(localized: statusTitle)]
+        var localizedStatus = statusTitle
+        localizedStatus.locale = locale
+        var parts = [horse.horseName, String(localized: localizedStatus)]
+        if let serviceNames { parts.append("\(serviceLabel): \(serviceNames)") }
         if let client = information?.clientName {
             parts.append(String(localized: "Client, \(client)"))
         }

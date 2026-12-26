@@ -33,6 +33,10 @@ final class VisitWorkflowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["visit-work-items-empty-Burger"].exists)
         capture("Planned service before edits", in: app)
         planned.tap()
+        let horse = app.buttons["visit-horse-toggle-Burger"]
+        reveal(horse, in: app)
+        XCTAssertEqual(horse.value as? String, "Collapsed")
+        XCTAssertTrue(horse.label.contains("Serviced, Service: Brushing"), horse.label)
         XCTAssertEqual(app.staticTexts["visit-progress-summary"].label, "1 service recorded")
         XCTAssertFalse(app.staticTexts["visit-pending-outcomes"].exists)
         XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
@@ -93,6 +97,7 @@ final class VisitWorkflowUITests: XCTestCase {
         reveal(record, in: app)
         record.tap()
         assertTotal("visit-draft-total", contains: "$100.00", in: app)
+        expandHorse(in: app)
         let work = app.buttons["visit-work-item-Burger-Brushing"]
         reveal(work, in: app)
         work.tap()
@@ -292,10 +297,18 @@ final class VisitWorkflowUITests: XCTestCase {
 
     @MainActor
     private func setNote(_ text: String, in app: XCUIApplication) {
+        expandHorse(in: app)
         let toggle = app.buttons["visit-work-notes-toggle-Burger"]
         reveal(toggle, in: app)
         toggle.tap()
         replaceText(text, in: app.descendants(matching: .any)["visit-work-notes-Burger"].firstMatch, app: app)
+    }
+
+    @MainActor
+    private func expandHorse(in app: XCUIApplication) {
+        let horse = app.buttons["visit-horse-toggle-Burger"]
+        reveal(horse, in: app)
+        if horse.value as? String == "Collapsed" { horse.tap() }
     }
 
     @MainActor

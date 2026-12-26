@@ -286,6 +286,7 @@ struct PreviousBusinessView: View {
             }
             do {
                 try await workspace.importArchive(archive)
+                ActionCompletionFeedback.play()
                 didImport = true
             } catch {
                 reportError(error, title: "Couldn’t Import Records",

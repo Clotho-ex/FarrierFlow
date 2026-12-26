@@ -85,7 +85,7 @@ struct ClientVisitSummaryView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    if model.hasUnsavedChanges { _ = saveChoices() }
+                    if model.hasUnsavedChanges { saveChoices() }
                     else { previewRequest = model.request }
                 } label: {
                     ZStack {
@@ -292,10 +292,10 @@ struct ClientVisitSummaryView: View {
         model.load(in: context.container, library: library, now: appClock.now(), locale: locale, preferences: .standard)
     }
 
-    private func saveChoices() -> Bool {
+    private func saveChoices() {
         let saved = model.save(in: .standard)
         showsSaveFailure = !saved
-        return saved
+        if saved { ActionCompletionFeedback.play() }
     }
 }
 

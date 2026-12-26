@@ -110,6 +110,7 @@ struct SyncInvoiceRecoveryView: View {
         guard let model, let settings, let account = backupSync?.session?.accountID else { failed = true; return }
         do {
             try await model.confirm(accountID: account, settings: settings)
+            ActionCompletionFeedback.play()
             dismiss()
         } catch is CancellationError { }
         catch {

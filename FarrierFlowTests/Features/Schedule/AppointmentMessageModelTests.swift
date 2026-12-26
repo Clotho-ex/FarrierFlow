@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import FarrierFlow
 
@@ -53,6 +54,67 @@ struct AppointmentMessageModelTests {
         let text = AppointmentMessageText.build(source: source, options: options, calendar: phoneCalendar, locale: graph.locale)
         #expect(text.contains("6:00") && text.contains("EDT"))
         #expect(!text.contains("10:00"))
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func handoffKeepsStyledMailAndReadablePlainText() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        #expect(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
+        var draft = AttributedString("Bring & check <boots>")
+        draft.swiftUI.font = .body.bold().italic()
+        draft.swiftUI.underlineStyle = .single
+        model.formattedBody = draft
+
+        #expect(model.hasManualEdits)
+        let payload = try #require(model.prepareShare(in: graph.context, now: graph.now))
+        #expect(payload.body == "Bring & check <boots>")
+        #expect(payload.htmlBody.contains("<strong><em><u>Bring &amp; check &lt;boots&gt;</u></em></strong>"))
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func formattingWithoutChangingWordsProtectsTheDraftFromAutomaticReplacement() throws {
+        let graph = try Graph()
+        let model = graph.model()
+        model.selectRecipient(.client(graph.alex.persistentModelID))
+        try #require(model.generateDraft(now: graph.now, calendar: graph.calendar, locale: graph.locale))
+        let originalText = model.body
+        model.formattedBody.swiftUI.underlineStyle = .single
+        let formattedDraft = model.formattedBody
+
+        model.options.kind = .preparation
+        model.refreshDraftIfUnedited(now: graph.now, calendar: graph.calendar, locale: graph.locale)
+
+        #expect(model.hasManualEdits)
+        #expect(model.needsDraftUpdate)
+        #expect(model.body == originalText)
+        #expect(model.formattedBody == formattedDraft)
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func changingListStylesReplacesMarkersWithoutChangingText() {
+        var draft = AttributedString("Bring boots\nOpen the gate\nThank you.")
+        var selection = AttributedTextSelection(range: draft.startIndex..<draft.endIndex)
+        AppointmentMessageListStyle.numbers.apply(to: &draft, selection: &selection)
+        #expect(String(draft.characters) == "1. Bring boots\n2. Open the gate\n3. Thank you.")
+
+        selection = AttributedTextSelection(range: draft.startIndex..<draft.endIndex)
+        AppointmentMessageListStyle.bullets.apply(to: &draft, selection: &selection)
+        #expect(String(draft.characters) == "• Bring boots\n• Open the gate\n• Thank you.")
+    }
+
+    @Test
+    @available(iOS 26, *)
+    func startingAListPlacesTheCursorAfterTheMarker() {
+        var draft = AttributedString()
+        var selection = AttributedTextSelection(insertionPoint: draft.startIndex)
+        AppointmentMessageListStyle.bullets.apply(to: &draft, selection: &selection)
+        draft.replaceSelection(&selection, withCharacters: "Bring boots")
+        #expect(String(draft.characters) == "• Bring boots")
     }
 
     @Test

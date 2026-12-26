@@ -340,6 +340,7 @@ struct SyncConflictReviewView: View {
         guard let account = backupSync?.session?.accountID else { loadState = .failed; return }
         do {
             try model.resolve(choices, accountID: account, locale: locale)
+            ActionCompletionFeedback.play()
             backupSync?.runtime?.requestSync()
             dismiss()
         } catch SyncConflictResolutionError.changedSinceReview {

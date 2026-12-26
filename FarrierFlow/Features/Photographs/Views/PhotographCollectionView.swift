@@ -7,6 +7,8 @@ import UIKit
 struct PhotographCollectionView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.backupSync) private var backupSync
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var toolbarGlass
     @State private var model: PhotographCollectionModel
     @State private var pickerItem: PhotosPickerItem?
     @State private var showsPhotoPicker = false
@@ -46,20 +48,22 @@ struct PhotographCollectionView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if subscription.allowsMutations {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if isSelecting {
-                            Button("Cancel", action: endSelection)
-                                .farrierFlowToolbarAction(tint: ColorTokens.textPrimary)
-                                .disabled(model.isProcessing)
-                                .accessibilityIdentifier("photograph-cancel-selection")
-                        } else {
-                            if !model.items.isEmpty {
-                                Button("Select") { isSelecting = true }
-                                    .farrierFlowToolbarAction(tint: ColorTokens.textPrimary)
-                                    .disabled(model.loadState != .loaded || model.isProcessing)
-                                    .accessibilityIdentifier("photograph-select-action")
+                    if #available(iOS 26, *) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            glassToolbarControls
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            HStack(spacing: SpacingTokens.compact) {
+                                if isSelecting || !model.items.isEmpty {
+                                    selectionModeButton
+                                }
+                                if !isSelecting {
+                                    addMenu.farrierFlowToolbarAction()
+                                        .transition(reduceMotion ? .identity : .opacity)
+                                }
                             }
-                            addMenu.farrierFlowToolbarAction()
                         }
                     }
                 }
@@ -67,6 +71,7 @@ struct PhotographCollectionView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSelecting, subscription.allowsMutations {
                     selectionControls
+                        .transition(reduceMotion ? .identity : .opacity)
                 }
             }
             .task {
@@ -97,7 +102,7 @@ struct PhotographCollectionView: View {
                     defer { pickerItem = nil }
                     if let data = try? await item.loadTransferable(type: Data.self) {
                         guard subscription.allowsMutations else { return }
-                        await model.add(sourceData: data)
+                        if await model.add(sourceData: data) { ActionCompletionFeedback.play() }
                     } else {
                         model.alert = FeatureAlert(
                             title: "Couldn’t Import Photo",
@@ -110,7 +115,7 @@ struct PhotographCollectionView: View {
                 CameraCaptureView { data in
                     Task {
                         guard subscription.allowsMutations else { return }
-                        await model.add(sourceData: data)
+                        if await model.add(sourceData: data) { ActionCompletionFeedback.play() }
                     }
                 } onFailure: {
                     model.alert = FeatureAlert(
@@ -146,16 +151,15 @@ struct PhotographCollectionView: View {
                 Button("Delete", role: .destructive) {
                     guard subscription.allowsMutations else { return }
                     Task {
-                        if await model.delete(ids: ids) { endSelection() }
+                        if await model.delete(ids: ids) {
+                            endSelection()
+                            ActionCompletionFeedback.play()
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { ids in
-                if ids.count == 1 {
-                    Text("You can’t recover this photo after deleting it.")
-                } else {
-                    Text("You can’t recover these photos after deleting them.")
-                }
+            } message: { _ in
+                Text("This cannot be undone")
             }
             .tint(.primary)
             .alert(item: $model.alert) {
@@ -198,6 +202,48 @@ struct PhotographCollectionView: View {
         }
     }
 
+    @available(iOS 26, *)
+    private var glassToolbarControls: some View {
+        GlassEffectContainer(spacing: SpacingTokens.compact) {
+            HStack(spacing: SpacingTokens.compact) {
+                if isSelecting || !model.items.isEmpty {
+                    selectionModeButton
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("select", in: toolbarGlass)
+                }
+                if !isSelecting {
+                    addMenu
+                        .buttonStyle(.plain)
+                        .farrierFlowToolbarAction()
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffectID("add", in: toolbarGlass)
+                        .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+                        .transition(reduceMotion ? .identity : .opacity)
+                }
+            }
+        }
+    }
+
+    private var selectionModeButton: some View {
+        Button {
+            if isSelecting {
+                endSelection()
+            } else {
+                withAnimation(selectionAnimation) { isSelecting = true }
+            }
+        } label: {
+            Text(isSelecting ? "Cancel" : "Select")
+                .contentTransition(reduceMotion ? .identity : .opacity)
+                .padding(.horizontal, SpacingTokens.related)
+                .frame(minHeight: SpacingTokens.minimumTouchTarget)
+                .contentShape(.capsule)
+        }
+        .farrierFlowToolbarAction(tint: ColorTokens.textPrimary)
+        .disabled(model.isProcessing || (!isSelecting && model.loadState != .loaded))
+        .accessibilityIdentifier("photograph-select-action")
+    }
+
     @ViewBuilder
     private var selectionControls: some View {
         if #available(iOS 26, *) {
@@ -226,17 +272,26 @@ struct PhotographCollectionView: View {
     }
 
     private var selectionStatus: some View {
-        Group {
-            if selectedIDs.isEmpty {
+        let isEmpty = selectedIDs.isEmpty
+        return ZStack(alignment: .leading) {
+            if isEmpty {
                 Text("Select photos")
+                    .transition(reduceMotion ? .identity : .push(from: .bottom))
             } else {
                 Text("\(selectedIDs.count) selected")
+                    .rollingStateText(value: selectedIDs.count)
+                    .transition(reduceMotion ? .identity : .push(from: .bottom))
             }
         }
         .font(.subheadline)
         .foregroundStyle(ColorTokens.textPrimary)
+        .clipped()
         .padding(.horizontal, SpacingTokens.related)
         .padding(.vertical, SpacingTokens.compact)
+        .animation(selectionAnimation, value: isEmpty)
+        .accessibilityRepresentation {
+            Text(isEmpty ? "Select photos" : "\(selectedIDs.count) selected")
+        }
         .accessibilityIdentifier("photograph-selection-status")
     }
 
@@ -255,10 +310,16 @@ struct PhotographCollectionView: View {
         .accessibilityIdentifier("photograph-delete-selection")
     }
 
+    private var selectionAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.25)
+    }
+
     private func endSelection() {
-        isSelecting = false
-        selectedIDs.removeAll()
-        pendingDeletion = nil
+        withAnimation(selectionAnimation) {
+            isSelecting = false
+            selectedIDs.removeAll()
+            pendingDeletion = nil
+        }
     }
 
     private var emptyPhotos: some View {
@@ -335,9 +396,13 @@ struct PhotographCollectionView: View {
         Menu {
             addPhotoOptions
         } label: {
-            Label("Add Photo", systemImage: "plus")
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .medium))
+                .frame(width: SpacingTokens.minimumTouchTarget, height: SpacingTokens.minimumTouchTarget)
+                .contentShape(.circle)
         }
         .disabled(!model.canAdd)
+        .accessibilityLabel("Add Photo")
         .accessibilityIdentifier("photograph-add-menu")
         .accessibilityValue(addMenuAccessibilityValue)
     }
@@ -355,6 +420,7 @@ struct PhotographCollectionView: View {
         } label: {
             Label("Photo Library", systemImage: "photo.on.rectangle")
         }
+        .accessibilityIdentifier("photograph-add-library-option")
     }
 
     private var addMenuAccessibilityValue: String {

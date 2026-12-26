@@ -208,8 +208,12 @@ struct BackupSyncView: View {
         .alert("Start a New Business?", isPresented: $confirmsSeparateBusiness) {
             Button("Start New Business") {
                 guard let model, let workspace else { return }
-                do { try workspace.startSeparateBusiness(backup: model) }
-                catch { separateBusinessFailed = true }
+                do {
+                    try workspace.startSeparateBusiness(backup: model)
+                    ActionCompletionFeedback.play()
+                } catch {
+                    separateBusinessFailed = true
+                }
             }
             Button("Cancel", role: .cancel) { }
         } message: {

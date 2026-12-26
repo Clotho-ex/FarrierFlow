@@ -149,6 +149,7 @@ final class ClientSharingModel {
             try Task.checkCancellation()
             guard epoch == generation else { return }
             _ = try backup.sharingAccess()
+            ActionCompletionFeedback.play()
             invitation = result
             available = false // Reload the authoritative pending state after the once-only share flow.
             message = nil
@@ -164,6 +165,7 @@ final class ClientSharingModel {
         do {
             let access = try backup.sharingAccess()
             try await access.transport.revoke(current.id)
+            if !Task.isCancelled { ActionCompletionFeedback.play() }
             connections = []; publications = []; invitation = nil
             do { try await access.transport.cleanup(access.journal.workspaceID) }
             catch { message = String(localized: "Access was removed. Unused photo cleanup will be retried."); return }
@@ -180,6 +182,7 @@ final class ClientSharingModel {
         do {
             let access = try backup.sharingAccess()
             try await access.transport.unpublish(publication, connection: current.id)
+            if !Task.isCancelled { ActionCompletionFeedback.play() }
             publications.removeAll { $0.id == publication.id }
             do { try await access.transport.cleanup(access.journal.workspaceID) }
             catch { message = String(localized: "Summary removed. Unused photo cleanup will be retried.") }

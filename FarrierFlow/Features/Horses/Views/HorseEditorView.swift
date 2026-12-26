@@ -250,6 +250,7 @@ struct HorseEditorView: View {
         // Creation must share the parent's cached inverse relationships; moves need a fresh read.
         let savingContext = model.horseID == nil ? context : ModelContext(context.container)
         if let id = model.save(in: savingContext, analyticsClient: analyticsClient, confirming: relocation) {
+            ActionCompletionFeedback.play()
             createdHorseID?.wrappedValue = id
             dismiss()
         }

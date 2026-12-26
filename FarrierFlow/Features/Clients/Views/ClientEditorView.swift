@@ -199,6 +199,7 @@ struct ClientEditorView: View {
             in: context,
             analyticsClient: analyticsClient
         ) {
+            ActionCompletionFeedback.play()
             createdClientID?.wrappedValue = id
             dismiss()
         }

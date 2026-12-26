@@ -12,6 +12,7 @@ struct AddServicePickerView: View {
     let replacingWorkItemID: UUID?
     let excludingServiceID: PersistentIdentifier?
     let onSuccessfulReplacement: (() -> Void)?
+    let onServiceAdded: (() -> Void)?
 
     @State private var showsSelectionError = false
     @State private var showsServiceEditor = false
@@ -22,13 +23,15 @@ struct AddServicePickerView: View {
         visitHorseID: PersistentIdentifier,
         replacingWorkItemID: UUID? = nil,
         excludingServiceID: PersistentIdentifier? = nil,
-        onSuccessfulReplacement: (() -> Void)? = nil
+        onSuccessfulReplacement: (() -> Void)? = nil,
+        onServiceAdded: (() -> Void)? = nil
     ) {
         self.model = model
         self.visitHorseID = visitHorseID
         self.replacingWorkItemID = replacingWorkItemID
         self.excludingServiceID = excludingServiceID
         self.onSuccessfulReplacement = onSuccessfulReplacement
+        self.onServiceAdded = onServiceAdded
     }
 
     var body: some View {
@@ -133,11 +136,7 @@ struct AddServicePickerView: View {
             return
         }
 
-        if let onSuccessfulReplacement {
-            onSuccessfulReplacement()
-        } else {
-            dismiss()
-        }
+        finishSelection()
     }
 
     private func addCreatedServiceIfNeeded() {
@@ -156,7 +155,15 @@ struct AddServicePickerView: View {
             return
         }
 
-        if let onSuccessfulReplacement { onSuccessfulReplacement() }
-        else { dismiss() }
+        finishSelection()
+    }
+
+    private func finishSelection() {
+        if let onSuccessfulReplacement {
+            onSuccessfulReplacement()
+        } else {
+            onServiceAdded?()
+            dismiss()
+        }
     }
 }

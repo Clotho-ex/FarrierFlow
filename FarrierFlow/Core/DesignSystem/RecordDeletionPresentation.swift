@@ -76,6 +76,7 @@ private struct RecordDeletionPresentation: ViewModifier {
             defer { isDeleting = false }
             if await controller.delete(impact, using: library) {
                 alert = nil
+                ActionCompletionFeedback.play()
                 onDelete()
             } else {
                 alert = controller.alert

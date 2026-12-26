@@ -19,10 +19,11 @@ struct VisitEditorView: View {
     @State private var showsDiscardVisitConfirmation = false
     @State private var showsApplyWork = false
     @State private var expandedHorseID: PersistentIdentifier?
+    @State private var servicedHorseToReveal: PersistentIdentifier?
     @State private var didChooseInitialHorse = false
     @State private var addPhotosHorse: VisitPhotoHorseChoice?
     @State private var deletion = RecordDeletionController()
-    @State private var addServiceHorse: VisitHorseDraft?
+    @State private var servicePickerTarget: ServicePickerTarget?
     @State private var workItemEditorTarget: WorkItemEditorTarget?
     @State private var undoServicedHorseID: PersistentIdentifier?
     @State private var expandedWorkNotesID: PersistentIdentifier?
@@ -67,7 +68,16 @@ struct VisitEditorView: View {
                             }
                         }
                     case .loaded:
-                        editorForm
+                        ScrollViewReader { scrollView in
+                            editorForm
+                                .task(id: servicedHorseToReveal) {
+                                    guard let horseID = servicedHorseToReveal else { return }
+                                    await Task.yield()
+                                    guard !Task.isCancelled else { return }
+                                    withAnimation(outcomeAnimation) { scrollView.scrollTo(horseID) }
+                                    servicedHorseToReveal = nil
+                                }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -163,9 +173,10 @@ struct VisitEditorView: View {
         ), presenting: undoServicedHorseID) { horseID in
             Button("Undo Serviced", role: .destructive) {
                 guard subscription.allowsMutations else { return }
-                _ = withAnimation(outcomeAnimation) {
+                let undone = withAnimation(outcomeAnimation) {
                     model.undoServicedOutcome(for: horseID, confirmsRemovingRecordedWork: true)
                 }
+                if undone { ActionCompletionFeedback.play() }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
@@ -177,6 +188,7 @@ struct VisitEditorView: View {
                 guard subscription.allowsMutations else { return }
                 Task {
                     if await deletion.delete(impact, using: photographLibrary) {
+                        ActionCompletionFeedback.play()
                         onScheduledVisitDeleted?()
                         dismiss()
                     } else {
@@ -230,11 +242,12 @@ struct VisitEditorView: View {
             .environment(\.defaultMinListRowHeight, SpacingTokens.minimumTouchTarget)
             .farrierFlowScrollBackground()
             .scrollDismissesKeyboard(.interactively)
-            .sheet(item: $addServiceHorse) { horse in
+            .sheet(item: $servicePickerTarget) { target in
                 NavigationStack {
                     AddServicePickerView(
                         model: model,
-                        visitHorseID: horse.id
+                        visitHorseID: target.id,
+                        onServiceAdded: target.marksServiced ? { didMarkServiced(target.id) } : nil
                     )
                 }
             }
@@ -349,7 +362,8 @@ struct VisitEditorView: View {
     }
 
     private func horseSection(_ horse: VisitHorseDraft, showsClient: Bool, showsEmptyPhotos: Bool) -> some View {
-        Section {
+        let isExpanded = expandedHorseID == horse.id
+        return Section {
             VisitHorseExecutionHeader(
                 horse: horse, information: model.horseContext[horse.id],
                 showsClient: showsClient,
@@ -361,12 +375,15 @@ struct VisitEditorView: View {
                     }
                 )
             )
-            if expandedHorseID == horse.id {
+            .id(horse.id)
+            .visitCardRowInsets()
+            .listRowSeparator(isExpanded ? .visible : .hidden, edges: .bottom)
+            if isExpanded {
                 horseControls(horse, showsEmptyPhotos: showsEmptyPhotos)
             }
         }
         .listRowBackground(ColorTokens.recordSurface)
-        .listRowSeparator(.hidden)
+        .listRowSeparatorTint(ColorTokens.border)
     }
 
     @ViewBuilder
@@ -374,9 +391,13 @@ struct VisitEditorView: View {
         let plan = pendingPlan(for: horse)
         if horse.outcome != .notServiced || !horse.workItems.isEmpty {
             visitWorkItems(for: horse, plan: plan)
+                .visitCardRowInsets()
+                .listRowSeparator(.hidden)
         }
         if subscription.allowsMutations, horse.outcome != .notServiced {
             addServiceAction(for: horse)
+                .visitCardRowInsets()
+                .listRowSeparator(.hidden)
         }
         VisitPhotographsRow(
             visitHorseID: horse.id,
@@ -390,6 +411,7 @@ struct VisitEditorView: View {
                 id: horse.id, name: horse.horseName, clientName: model.horseContext[horse.id]?.clientName
             )
         }
+        .listRowSeparator(.hidden)
         VisitHorseNotesRow(
             isExpanded: Binding(
                 get: { expandedWorkNotesID == horse.id },
@@ -409,6 +431,8 @@ struct VisitEditorView: View {
             horseID: horse.id, horseName: horse.horseName,
             isNotServiced: horse.outcome == .notServiced
         )
+        .visitCardRowInsets()
+        .listRowSeparator(.hidden, edges: .top)
         let recordablePlan = horse.plannedServiceIsArchived ? nil : plan
         VisitHorseOutcomeRow(
             horse: horse, plannedService: recordablePlan,
@@ -416,12 +440,15 @@ struct VisitEditorView: View {
             onOutcomeSelected: { outcome in
                 guard subscription.allowsMutations else { return }
                 dismissWorkNotes()
-                _ = withAnimation(outcomeAnimation) {
+                let updated = withAnimation(outcomeAnimation) {
                     model.requestOutcomeChange(for: horse.id, to: outcome)
                 }
+                if updated { ActionCompletionFeedback.play() }
             },
             onUndoServiced: model.mode == .inProgress ? { requestUndoServiced(horse) } : nil
         )
+        .visitCardRowInsets()
+        .listRowSeparator(.hidden, edges: .bottom)
         .disabled(!subscription.allowsMutations)
     }
 
@@ -438,6 +465,7 @@ struct VisitEditorView: View {
             guard subscription.allowsMutations else { return }
             dismissWorkNotes()
             if model.completeVisit(at: appClock.now(), analyticsClient: analyticsClient) {
+                ActionCompletionFeedback.play()
                 workflowActions?.queueVisitFollowUp(visitID: model.visitID, in: context.container)
                 onCompleted?(model.visitID)
                 dismiss()
@@ -492,9 +520,13 @@ struct VisitEditorView: View {
             guard subscription.allowsMutations else { return }
             dismissWorkNotes()
             if isCorrection {
-                if model.saveCorrection() { dismiss() }
+                if model.saveCorrection() {
+                    ActionCompletionFeedback.play()
+                    dismiss()
+                }
             } else {
-                _ = withAnimation(outcomeAnimation) { model.saveProgress() }
+                let saved = withAnimation(outcomeAnimation) { model.saveProgress() }
+                if saved { ActionCompletionFeedback.play() }
             }
         } label: {
             Label(isCorrection ? "Save Changes" : "Save Progress", systemImage: "checkmark")
@@ -511,9 +543,10 @@ struct VisitEditorView: View {
         if model.undoingServicedRequiresConfirmation(for: horse) {
             undoServicedHorseID = horse.id
         } else {
-            _ = withAnimation(outcomeAnimation) {
+            let undone = withAnimation(outcomeAnimation) {
                 model.undoServicedOutcome(for: horse.id)
             }
+            if undone { ActionCompletionFeedback.play() }
         }
     }
 
@@ -547,16 +580,33 @@ struct VisitEditorView: View {
         guard subscription.allowsMutations else { return }
         dismissWorkNotes()
         if let plan, model.eligibleServices(for: horse.id).contains(plan) {
-            let recorded = withAnimation(outcomeAnimation) { model.confirmPlannedService(for: horse.id) }
+            let recorded = withAnimation(outcomeAnimation) {
+                guard model.confirmPlannedService(for: horse.id) else { return false }
+                didMarkServiced(horse.id)
+                return true
+            }
             if recorded { return }
         }
-        addServiceHorse = horse
+        servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: true)
+    }
+
+    private func didMarkServiced(_ horseID: PersistentIdentifier) {
+        guard model.mode == .inProgress,
+              let updated = model.draft?.horses.first(where: { $0.id == horseID }),
+              updated.outcome == .serviced, updated.hasRecordedOutcome else { return }
+        withAnimation(outcomeAnimation) {
+            if expandedHorseID == horseID {
+                expandedHorseID = nil
+                servicedHorseToReveal = horseID
+            }
+        }
+        ActionCompletionFeedback.play()
     }
 
     private func addServiceAction(for horse: VisitHorseDraft) -> some View {
         Button {
             dismissWorkNotes()
-            addServiceHorse = horse
+            servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: false)
         } label: {
             Label("Add Service", systemImage: "plus")
                 .font(Typography.recordMetadata.weight(.semibold))
@@ -573,7 +623,7 @@ struct VisitEditorView: View {
             let amount = MoneyFormatter.currency(
                 minorUnits: plan.defaultAmountMinorUnits, currencyCode: plan.currencyCode, locale: locale
             ) ?? String(localized: "Unavailable", locale: locale)
-            RecordDetailField("Planned") {
+            RecordDetailField("Planned Service") {
                 serviceAndPrice(name: plan.name, amount: amount)
             }
             if horse.plannedServiceIsArchived {
@@ -720,6 +770,11 @@ struct VisitEditorView: View {
             "Review the Visit details before completing it."
         }
     }
+}
+
+private struct ServicePickerTarget: Identifiable {
+    let id: PersistentIdentifier
+    let marksServiced: Bool
 }
 
 private struct WorkItemEditorTarget: Identifiable {

@@ -10,7 +10,8 @@ struct InvoiceShareSheet: UIViewControllerRepresentable {
             activityItems: [url],
             applicationActivities: nil
         )
-        controller.completionWithItemsHandler = { _, completed, _, _ in
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            if completed, error == nil { ActionCompletionFeedback.play() }
             completion(completed)
         }
         return controller

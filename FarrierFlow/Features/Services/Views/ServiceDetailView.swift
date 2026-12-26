@@ -96,7 +96,9 @@ struct ServiceDetailView: View {
                             if service.isArchived {
                                 Button("Reactivate Service", systemImage: "arrow.counterclockwise") {
                                     guard subscription.allowsMutations else { return }
-                                    _ = model.reactivate(in: ModelContext(context.container))
+                                    if model.reactivate(in: ModelContext(context.container)) {
+                                        ActionCompletionFeedback.play()
+                                    }
                                 }
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction(tint: ColorTokens.textSecondary)
@@ -104,7 +106,10 @@ struct ServiceDetailView: View {
                             } else {
                                 Button("Archive Service", systemImage: "archivebox") {
                                     guard subscription.allowsMutations else { return }
-                                    if model.archive(in: ModelContext(context.container), locale: locale) { dismiss() }
+                                    if model.archive(in: ModelContext(context.container), locale: locale) {
+                                        ActionCompletionFeedback.play()
+                                        dismiss()
+                                    }
                                 }
                                 .labelStyle(.iconOnly)
                                 .farrierFlowToolbarAction(tint: ColorTokens.textSecondary)
@@ -128,8 +133,12 @@ struct ServiceDetailView: View {
                     Button("Delete", role: .destructive) {
                         guard subscription.allowsMutations else { return }
                         Task {
-                            if await deletion.delete(impact, using: photographLibrary) { dismiss() }
-                            else { model.alert = deletion.alert }
+                            if await deletion.delete(impact, using: photographLibrary) {
+                                ActionCompletionFeedback.play()
+                                dismiss()
+                            } else {
+                                model.alert = deletion.alert
+                            }
                         }
                     }
                     .accessibilityIdentifier("service-delete-confirmation")
@@ -151,6 +160,7 @@ struct ServiceDetailView: View {
             ServiceArchiveReviewSheet(model: model) {
                 guard subscription.allowsMutations else { return }
                 dismissesAfterArchive = model.confirmArchive(in: ModelContext(context.container), locale: locale)
+                if dismissesAfterArchive { ActionCompletionFeedback.play() }
             }
             .dynamicTypeSize(dynamicTypeSize)
         }

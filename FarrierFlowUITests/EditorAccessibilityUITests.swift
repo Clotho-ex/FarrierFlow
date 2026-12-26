@@ -222,6 +222,15 @@ final class EditorAccessibilityUITests: XCTestCase {
         let record = app.buttons["visit-record-planned-Atlas"]
         XCTAssertTrue(revealElement(record, in: app))
         record.tap()
+        let atlas = app.buttons["visit-horse-toggle-Atlas"]
+        guard atlas.waitForExistence(timeout: 5) else {
+            XCTFail("Expected the collapsed horse card to stay visible after recording service.")
+            return
+        }
+        XCTAssertTrue(atlas.isHittable)
+        XCTAssertEqual(atlas.value as? String, "Collapsed")
+        XCTAssertTrue(atlas.label.contains("Serviced, Service: Next Appointment Trim"), atlas.label)
+        atlas.tap()
         XCTAssertTrue(revealElement(app.buttons["visit-work-item-Atlas-Next Appointment Trim"], in: app))
     }
 

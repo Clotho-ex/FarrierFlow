@@ -24,11 +24,16 @@ final class VisitExecutionUITests: XCTestCase {
         reveal(plan, in: app)
         plan.tap()
         assertOutcome("Serviced", horse: "Milo", in: app)
+        let milo = app.buttons["visit-horse-toggle-Milo"]
+        XCTAssertEqual(milo.value as? String, "Collapsed")
+        XCTAssertTrue(milo.label.contains("Service: Front Shoes"), milo.label)
+        XCTAssertFalse(recordedWork.exists)
         XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(save.isHittable)
         XCTAssertLessThan(actions.frame.midX, save.frame.midX)
         capture("Visit action group with Save", in: app)
 
+        expand("Milo", in: app)
         reveal(undoServiced, in: app)
         undoServiced.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5))
@@ -50,6 +55,7 @@ final class VisitExecutionUITests: XCTestCase {
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5))
 
+        expand("Milo", in: app)
         reveal(undoServiced, in: app)
         undoServiced.tap()
         let confirmation = app.alerts["Undo Serviced?"]
@@ -306,6 +312,7 @@ final class VisitExecutionUITests: XCTestCase {
         let planned = app.buttons["visit-record-planned-Milo"]
         reveal(planned, in: app)
         planned.tap()
+        expand("Milo", in: app)
         for service in ["Trim", "Full Set"] {
             let add = app.buttons["visit-add-service-Milo"]
             reveal(add, in: app)
@@ -424,6 +431,19 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertEqual(try photoFlowCanvasBrightness(app.screenshot()), galleryBrightness, accuracy: 0.08)
         capture("Light Photos after dismissing its photo viewer", in: app)
 
+        let selectionMode = app.buttons["photograph-select-action"]
+        XCTAssertTrue(selectionMode.isHittable)
+        selectionMode.tap()
+        let status = app.staticTexts["photograph-selection-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(selectionMode.label, "Cancel")
+        XCTAssertEqual(status.label, "Select photos")
+        thumbnail.tap()
+        XCTAssertEqual(status.label, "1 selected")
+        selectionMode.tap()
+        XCTAssertTrue(app.buttons["photograph-add-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(status.waitForNonExistence(timeout: 5))
+
         app.navigationBars["Photos"].buttons.firstMatch.tap()
         XCTAssertTrue(gallery.waitForExistence(timeout: 5))
         XCTAssertEqual(try photoFlowCanvasBrightness(app.screenshot()), visitBrightness, accuracy: 0.08)
@@ -531,6 +551,7 @@ final class VisitExecutionUITests: XCTestCase {
     private func notesEditor(_ name: String, in app: XCUIApplication) -> XCUIElement {
         let editor = app.descendants(matching: .any)["visit-work-notes-\(name)"].firstMatch
         if !editor.exists {
+            expand(name, in: app)
             let toggle = app.buttons["visit-work-notes-toggle-\(name)"]
             reveal(toggle, in: app)
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()

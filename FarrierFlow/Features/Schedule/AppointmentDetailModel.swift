@@ -158,6 +158,7 @@ final class AppointmentDetailModel {
                 in: container,
                 analyticsClient: analyticsClient
             )
+            ActionCompletionFeedback.play()
             visitPresentation = .editor(visitID)
         } catch {
             alert = FeatureAlert(

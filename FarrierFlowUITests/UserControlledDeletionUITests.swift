@@ -125,7 +125,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         let alert = app.alerts["Delete Photo?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertFalse(app.navigationBars["Milo · 1 of 1"].exists)
-        XCTAssertTrue(alert.staticTexts["You can’t recover this photo after deleting it."].exists)
+        XCTAssertTrue(alert.staticTexts["This cannot be undone"].exists)
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(cancel.isHittable)
         XCTAssertTrue(alert.buttons["Delete"].isHittable)
@@ -203,6 +203,7 @@ final class UserControlledDeletionUITests: XCTestCase {
         delete.tap()
         let alert = app.alerts["Delete Selected Photos?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts["This cannot be undone"].exists)
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         XCTAssertEqual(status.label, "2 selected")
@@ -223,12 +224,29 @@ final class UserControlledDeletionUITests: XCTestCase {
         let photo = app.buttons["Photo 1 of 10"]
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(photo.frame.width, app.frame.width * 0.60)
-        app.buttons["photograph-select-action"].tap()
+        let selectionMode = app.buttons["photograph-select-action"]
+        let add = app.buttons["photograph-add-menu"]
+        XCTAssertTrue(selectionMode.isHittable && add.isHittable)
+        XCTAssertEqual(selectionMode.label, "Select")
+        selectionMode.press(forDuration: 0.12)
+        XCTAssertFalse(add.exists)
+        let status = app.staticTexts["photograph-selection-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(selectionMode.label, "Cancel")
+        XCTAssertEqual(status.label, "Select photos")
         photo.tap()
         XCTAssertEqual(photo.value as? String, "Selected")
-        XCTAssertEqual(app.staticTexts["photograph-selection-status"].label, "1 selected")
+        XCTAssertEqual(status.label, "1 selected")
         XCTAssertTrue(app.buttons["photograph-delete-selection"].isHittable)
         capture(app, "Photo selection at largest text size")
+
+        photo.tap()
+        XCTAssertEqual(status.label, "Select photos")
+        selectionMode.press(forDuration: 0.12)
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertTrue(add.isHittable)
+        XCTAssertEqual(selectionMode.label, "Select")
+        XCTAssertFalse(status.exists)
     }
 
     @MainActor

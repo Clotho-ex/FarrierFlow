@@ -200,6 +200,40 @@ final class AppointmentMessageUITests: XCTestCase {
     }
 
     @MainActor
+    func testWritingToolbarAndSwipeDismissKeepTheDraft() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Requires the rich-text editor on iOS 26 or later.") }
+        let app = launch(singleClient: true)
+        defer { app.terminate() }
+        openMessage(in: app)
+        let draft = app.textViews["appointment-message-body"]
+        reveal(draft, in: app)
+        let bold = app.buttons["appointment-message-format-bold"].firstMatch
+        XCTAssertFalse(bold.exists)
+
+        draft.tap()
+        XCTAssertTrue(bold.waitForExistence(timeout: 5), app.debugDescription)
+        for control in ["format-bold", "format-italic", "format-underline", "format-bullets", "format-numbers", "keyboard-done"] {
+            XCTAssertTrue(app.buttons["appointment-message-\(control)"].firstMatch.isHittable, control)
+        }
+        let keyboard = app.keyboards.firstMatch
+        let softwareKeyboardWasVisible = keyboard.exists && keyboard.frame.minY < app.frame.maxY
+        app.buttons["appointment-message-format-bullets"].firstMatch.tap()
+        XCTAssertTrue(bold.isHittable)
+        if softwareKeyboardWasVisible { XCTAssertTrue(keyboard.frame.minY < app.frame.maxY) }
+        let formatted = draft.value as? String ?? ""
+        XCTAssertTrue(formatted.contains("• "))
+        capture("Message keyboard formatting controls")
+
+        let dragStart = draft.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.25))
+        let dragEnd = dragStart.withOffset(CGVector(dx: 0, dy: 170))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        XCTAssertTrue(bold.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(!keyboard.exists || keyboard.frame.minY >= app.frame.maxY)
+        XCTAssertEqual(draft.value as? String, formatted)
+        capture("Message draft after swipe down")
+    }
+
+    @MainActor
     func testAppointmentOpensEditableMessageDraft() {
         let app = launch()
         defer { app.terminate() }

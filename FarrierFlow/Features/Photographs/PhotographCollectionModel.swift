@@ -67,7 +67,7 @@ final class PhotographCollectionModel {
         }
     }
 
-    func add(sourceData: Data) async {
+    func add(sourceData: Data) async -> Bool {
         guard canAdd else {
             if availableCount >= PhotographConstants.maximumPhotographsPerVisitHorse {
                 alert = FeatureAlert(
@@ -75,7 +75,7 @@ final class PhotographCollectionModel {
                     message: "This horse already has 16 photos. Delete one before adding another."
                 )
             }
-            return
+            return false
         }
         isProcessing = true
         defer { isProcessing = false }
@@ -83,9 +83,11 @@ final class PhotographCollectionModel {
         do {
             _ = try await library.add(sourceData: sourceData, to: visitHorseID)
             load()
+            return true
         } catch {
             Self.logger.error("Failed to add photograph: \(error, privacy: .public)")
             alert = addErrorAlert(for: error)
+            return false
         }
     }
 

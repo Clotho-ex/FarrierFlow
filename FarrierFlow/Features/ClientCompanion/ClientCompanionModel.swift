@@ -353,8 +353,13 @@ final class ClientCompanionModel {
         isBusy = true
         clear()
         defer { isBusy = false }
-        do { try await transport.leave(connection); await refresh() }
-        catch { message = String(localized: "Couldn’t remove this connection. Try again.") }
+        do {
+            try await transport.leave(connection)
+            if active, !Task.isCancelled { ActionCompletionFeedback.play() }
+            await refresh()
+        } catch {
+            message = String(localized: "Couldn’t remove this connection. Try again.")
+        }
     }
     func hasMoreRecentHistory(for horse: SharedHorse) -> Bool {
         !historyPosition(for: horse).cursors.isEmpty

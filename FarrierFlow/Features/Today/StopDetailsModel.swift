@@ -57,8 +57,10 @@ final class StopDetailsModel {
             guard visit.completedAt == nil else { throw VisitStartError.visitAlreadyExists }
             return visit.persistentModelID
         }
-        return try VisitStartUseCase.start(appointmentID: appointmentID, now: now,
+        let visitID = try VisitStartUseCase.start(appointmentID: appointmentID, now: now,
             in: container, analyticsClient: analyticsClient)
+        ActionCompletionFeedback.play()
+        return visitID
     }
 
     private func apply(_ stop: TodayStopSummary, in context: ModelContext) throws {

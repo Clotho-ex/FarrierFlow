@@ -84,6 +84,7 @@ struct ExistingHorsePickerView: View {
     private func move(confirming relocation: HorseRelocationConfirmation? = nil) {
         guard subscription.allowsMutations else { return }
         if model.move(to: destinationBarnID, in: ModelContext(context.container), confirming: relocation) {
+            ActionCompletionFeedback.play()
             dismiss()
         }
     }

@@ -94,6 +94,7 @@ struct BarnEditorView: View {
                             in: context,
                             analyticsClient: analyticsClient
                         ) {
+                            ActionCompletionFeedback.play()
                             createdBarnID?.wrappedValue = id
                             dismiss()
                         }

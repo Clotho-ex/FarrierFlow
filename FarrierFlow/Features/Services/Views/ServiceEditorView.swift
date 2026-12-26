@@ -48,6 +48,7 @@ struct ServiceEditorView: View {
                             in: context,
                             analyticsClient: analyticsClient
                         ) {
+                            ActionCompletionFeedback.play()
                             createdServiceID?.wrappedValue = id
                             dismiss()
                         }

@@ -286,6 +286,7 @@ struct InvoiceCreationView: View {
             locale: locale,
             analyticsClient: analyticsClient
         ) else { return }
+        ActionCompletionFeedback.play()
         onGenerated(invoiceID)
     }
 

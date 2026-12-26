@@ -213,9 +213,12 @@ struct VisitSummaryShareSheet: UIViewControllerRepresentable {
         let controller = UIActivityViewController(
             activityItems: [VisitSummaryShareItem(document: document)], applicationActivities: nil
         )
-        controller.completionWithItemsHandler = { _, _, _, error in
+        controller.completionWithItemsHandler = { _, completed, _, error in
             let didFail = error != nil
-            Task { @MainActor in completion(didFail) }
+            Task { @MainActor in
+                if completed, !didFail { ActionCompletionFeedback.play() }
+                completion(didFail)
+            }
         }
         return controller
     }
