@@ -186,6 +186,8 @@ enum UITestFixtures {
         switch scenario {
         case .visitWorkflow:
             try seedVisitWorkflow(in: container, now: now)
+        case .activeVisitPhoto:
+            try seedVisitWorkflow(in: container, now: now, activePhotoRootURL: photographRootURL)
         case .appStoreShowcase:
             try seedAppStoreShowcase(
                 in: container,
@@ -251,7 +253,9 @@ enum UITestFixtures {
         try DomainGraphValidator.save(context)
     }
 
-    private static func seedVisitWorkflow(in container: ModelContainer, now: Date) throws {
+    private static func seedVisitWorkflow(
+        in container: ModelContainer, now: Date, activePhotoRootURL: URL? = nil
+    ) throws {
         try seedOwnerIdentity(in: container)
         let context = container.mainContext
         guard try context.fetchCount(FetchDescriptor<Client>()) == 0 else { return }
@@ -276,6 +280,12 @@ enum UITestFixtures {
         appointment.appointmentHorses.append(member)
         horse.appointmentHorses.append(member)
         try DomainGraphValidator.save(context)
+        if let activePhotoRootURL {
+            let visitID = try VisitStartUseCase.start(
+                appointmentID: appointment.persistentModelID, now: now, in: container
+            )
+            try seedPhotograph(visitID: visitID, horseName: horse.name, rootURL: activePhotoRootURL, in: container)
+        }
     }
 
     private static func seedClientDirectory(in container: ModelContainer) throws {

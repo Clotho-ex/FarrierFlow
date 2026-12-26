@@ -58,6 +58,9 @@ struct PhotographFullImageView: View {
             }
             .navigationTitle("\(horseName) · \(position) of \(total)")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.black, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
@@ -67,7 +70,8 @@ struct PhotographFullImageView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        // Apply the dark canvas styling within the viewer, without asking the presenter to change appearance.
+        .environment(\.colorScheme, .dark)
         .task(id: reloadToken) {
             guard item.availability == .available else {
                 loadFinished = true

@@ -188,6 +188,7 @@ enum ScreenshotFixtureStage: String {
 
 enum UITestScenario: String {
     case visitWorkflow = "visit-workflow"
+    case activeVisitPhoto = "active-visit-photo"
     case appStoreShowcase = "app-store-showcase"
     case todayStops = "today-stops"
     case todayStopsBoundary = "today-stops-boundary"

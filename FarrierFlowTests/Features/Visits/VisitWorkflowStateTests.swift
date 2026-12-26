@@ -124,6 +124,52 @@ struct VisitWorkflowStateTests {
     }
 
     @Test
+    func undoingEitherOutcomeRestoresPendingAndKeepsThePlanAndNotes() throws {
+        let graph = try makeGraph(planned: true)
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let horse = try #require(model.draft?.horses.first)
+        model.setWorkNotes("Use the west gate.", for: horse.id)
+        let original = try #require(model.draft)
+
+        try #require(model.confirmPlannedService(for: horse.id))
+        #expect(model.draft?.recordedTotal == .available(minorUnits: 10_000, currencyCode: "USD"))
+        try #require(model.undoServicedOutcome(for: horse.id))
+        #expect(model.draft == original)
+        #expect(model.draft?.recordedTotal == VisitRecordedTotal.none)
+
+        try #require(model.requestOutcomeChange(for: horse.id, to: .notServiced))
+        try #require(model.requestOutcomeChange(for: horse.id, to: .pending))
+        #expect(model.draft == original)
+        #expect(!model.canComplete)
+    }
+
+    @Test
+    func clearingSavedServiceRequiresConfirmationAndPersistsOnlyWhenSaved() throws {
+        let graph = try makeGraph(planned: true)
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let horse = try #require(model.draft?.horses.first)
+        try #require(model.confirmPlannedService(for: horse.id))
+        try #require(model.saveProgress())
+        model.load()
+        let savedHorse = try #require(model.draft?.horses.first)
+        #expect(model.undoingServicedRequiresConfirmation(for: savedHorse))
+        #expect(!model.undoServicedOutcome(for: horse.id))
+        #expect(model.draft?.horses.first == savedHorse)
+
+        try #require(model.undoServicedOutcome(for: horse.id, confirmsRemovingRecordedWork: true))
+        #expect(model.draft?.horses.first?.outcome == .pending)
+        #expect(model.isDirty)
+        #expect(try ModelContext(graph.container).fetchCount(FetchDescriptor<WorkItem>()) == 1)
+        try #require(model.saveProgress())
+        let reopened = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: ModelContext(graph.container))
+        #expect(reopened.horses.first?.workItems.isEmpty == true)
+        #expect(reopened.horses.first?.plannedService?.id == graph.serviceID)
+        #expect(reopened.horses.first?.outcome == .pending)
+    }
+
+    @Test
     func confirmingAPlanRecordsWorkOnceWithoutChangingTheAppointmentPlan() throws {
         let graph = try makeGraph(planned: true)
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)

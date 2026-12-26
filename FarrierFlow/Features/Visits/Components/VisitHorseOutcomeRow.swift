@@ -7,9 +7,16 @@ struct VisitHorseOutcomeRow: View {
     let plannedService: ServiceChoice?
     let onMarkServiced: () -> Void
     let onOutcomeSelected: (VisitOutcome) -> Void
+    let onUndoServiced: (() -> Void)?
 
     var body: some View {
-        if horse.workItems.isEmpty {
+        if horse.outcome == .serviced, let onUndoServiced {
+            Button(action: onUndoServiced) {
+                actionLabel("Undo Serviced")
+            }
+            .farrierFlowBorderedAction()
+            .accessibilityIdentifier("visit-undo-serviced-\(horse.horseName)")
+        } else if horse.workItems.isEmpty {
             if horse.outcome == .notServiced {
                 outcomeAction("Undo Not Serviced", outcome: .pending)
             } else {

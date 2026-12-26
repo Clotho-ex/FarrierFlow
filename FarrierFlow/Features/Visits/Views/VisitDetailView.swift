@@ -196,7 +196,7 @@ struct VisitDetailView: View {
                             addPhotosHorse = horse
                         }
                     }
-                    .listRowBackground(ColorTokens.recordSurface)
+                    .listRowBackground(Color.clear)
                     .visitCardRowInsets()
                 }
                 ForEach(detail.horses) { horse in

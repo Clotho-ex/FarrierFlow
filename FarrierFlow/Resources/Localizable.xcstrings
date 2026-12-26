@@ -7430,6 +7430,9 @@
     "This photo couldn’t be opened." : {
       "comment" : "A stored visit photograph that cannot be read or decoded."
     },
+    "This removes the recorded services for this horse." : {
+      "comment" : "Confirmation before undoing a serviced outcome with saved or multiple work items in an active visit."
+    },
     "This record is no longer available." : {
       "comment" : "Record deletion warning, recovery guidance or invoice-preserving visit context.",
       "localizations" : {
@@ -7569,6 +7572,12 @@
     },
     "Undo Not Serviced" : {
       "comment" : "Returns an individual horse to an unresolved visit outcome."
+    },
+    "Undo Serviced" : {
+      "comment" : "Reopens one horse in an active visit and removes the work recorded for that horse."
+    },
+    "Undo Serviced?" : {
+      "comment" : "Confirmation title before removing saved or multiple recorded services from a horse in an active visit."
     },
     "Unlock your device, then try again." : {
       "comment" : "Recovery guidance when protected Photograph data cannot be accessed."

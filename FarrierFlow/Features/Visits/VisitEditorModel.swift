@@ -234,6 +234,31 @@ final class VisitEditorModel {
         return true
     }
 
+    func undoingServicedRequiresConfirmation(for horse: VisitHorseDraft) -> Bool {
+        let savedWork = lastSavedDraft?.horses.first { $0.id == horse.id }?.workItems ?? []
+        return horse.workItems.count > 1 || !savedWork.isEmpty
+    }
+
+    @discardableResult
+    func undoServicedOutcome(
+        for visitHorseID: PersistentIdentifier,
+        confirmsRemovingRecordedWork: Bool = false
+    ) -> Bool {
+        guard mode == .inProgress, loadState == .loaded,
+              var updatedDraft = draft,
+              let index = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID })
+        else { return false }
+        let horse = updatedDraft.horses[index]
+        guard horse.outcome == .serviced,
+              confirmsRemovingRecordedWork || !undoingServicedRequiresConfirmation(for: horse)
+        else { return false }
+
+        updatedDraft.horses[index].workItems.removeAll()
+        updatedDraft.horses[index].outcome = .pending
+        draft = updatedDraft
+        return true
+    }
+
     func setWorkNotes(_ workNotes: String, for visitHorseID: PersistentIdentifier) {
         guard var updatedDraft = draft,
               let index = updatedDraft.horses.firstIndex(where: { $0.id == visitHorseID })

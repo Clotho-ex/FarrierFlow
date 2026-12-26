@@ -4,6 +4,7 @@ import UIKit
 
 struct VisitEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appClock) private var appClock
     @Environment(\.appWorkflowActions) private var workflowActions
     @Environment(\.analyticsClient) private var analyticsClient
@@ -23,6 +24,7 @@ struct VisitEditorView: View {
     @State private var deletion = RecordDeletionController()
     @State private var addServiceHorse: VisitHorseDraft?
     @State private var workItemEditorTarget: WorkItemEditorTarget?
+    @State private var undoServicedHorseID: PersistentIdentifier?
     @State private var expandedWorkNotesID: PersistentIdentifier?
     @State private var workNotesKeyboardWasShown = false
     @FocusState private var focusedWorkNotesID: PersistentIdentifier?
@@ -47,6 +49,7 @@ struct VisitEditorView: View {
     }
 
     var body: some View {
+        let showsSave = model.isDirty
         NavigationStack {
             VStack(spacing: 0) {
                 Group {
@@ -97,36 +100,18 @@ struct VisitEditorView: View {
                     .tint(ColorTokens.textSecondary)
                     .accessibilityIdentifier("visit-close")
                 }
-                if subscription.allowsMutations, model.mode == .inProgress, model.loadState == .loaded {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            if let address = model.serviceLocationAddress,
-                               let url = ServiceLocationDirections.url(for: address) {
-                                Link("Directions", destination: url)
+                if subscription.allowsMutations, model.loadState == .loaded {
+                    if model.mode == .inProgress {
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            visitActionsMenu
+                            if showsSave {
+                                visitSaveAction
                             }
-                            if model.canApplyWorkToHorses {
-                                Button("Apply Work to Horses", systemImage: "rectangle.on.rectangle") {
-                                    dismissWorkNotes()
-                                    showsApplyWork = true
-                                }
-                                .accessibilityIdentifier("visit-apply-work-action")
-                            }
-                            if model.hasScheduledAppointment {
-                                Divider()
-                                Button("Delete Visit", systemImage: "trash", role: .destructive) {
-                                    requestDeletion()
-                                }
-                            }
-                        } label: {
-                            Label("Actions", systemImage: "ellipsis")
                         }
-                        .farrierFlowToolbarAction()
-                        .accessibilityIdentifier("visit-actions-menu")
-                    }
-                }
-                if subscription.allowsMutations, model.loadState == .loaded, model.isDirty {
-                    ToolbarItem(placement: .confirmationAction) {
-                        visitSaveAction
+                    } else if showsSave {
+                        ToolbarItem(placement: .confirmationAction) {
+                            visitSaveAction
+                        }
                     }
                 }
             }
@@ -171,6 +156,20 @@ struct VisitEditorView: View {
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Undo Serviced?", isPresented: Binding(
+            get: { undoServicedHorseID != nil },
+            set: { if !$0 { undoServicedHorseID = nil } }
+        ), presenting: undoServicedHorseID) { horseID in
+            Button("Undo Serviced", role: .destructive) {
+                guard subscription.allowsMutations else { return }
+                _ = withAnimation(outcomeAnimation) {
+                    model.undoServicedOutcome(for: horseID, confirmsRemovingRecordedWork: true)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the recorded services for this horse.")
         }
         .alert("Delete Visit?", isPresented: $showsDiscardVisitConfirmation,
                presenting: deletion.impact) { impact in
@@ -223,7 +222,7 @@ struct VisitEditorView: View {
                             addPhotosHorse = horse
                         }
                     }
-                    .listRowBackground(ColorTokens.recordSurface)
+                    .listRowBackground(Color.clear)
                     .visitCardRowInsets()
                 }
             }
@@ -411,13 +410,18 @@ struct VisitEditorView: View {
             isNotServiced: horse.outcome == .notServiced
         )
         let recordablePlan = horse.plannedServiceIsArchived ? nil : plan
-        VisitHorseOutcomeRow(horse: horse, plannedService: recordablePlan) {
-            markServiced(horse, recording: recordablePlan)
-        } onOutcomeSelected: { outcome in
-            guard subscription.allowsMutations else { return }
-            dismissWorkNotes()
-            model.requestOutcomeChange(for: horse.id, to: outcome)
-        }
+        VisitHorseOutcomeRow(
+            horse: horse, plannedService: recordablePlan,
+            onMarkServiced: { markServiced(horse, recording: recordablePlan) },
+            onOutcomeSelected: { outcome in
+                guard subscription.allowsMutations else { return }
+                dismissWorkNotes()
+                _ = withAnimation(outcomeAnimation) {
+                    model.requestOutcomeChange(for: horse.id, to: outcome)
+                }
+            },
+            onUndoServiced: model.mode == .inProgress ? { requestUndoServiced(horse) } : nil
+        )
         .disabled(!subscription.allowsMutations)
     }
 
@@ -451,6 +455,37 @@ struct VisitEditorView: View {
         .accessibilityIdentifier("visit-complete")
     }
 
+    private var outcomeAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.25)
+    }
+
+    private var visitActionsMenu: some View {
+        Menu {
+            if let address = model.serviceLocationAddress,
+               let url = ServiceLocationDirections.url(for: address) {
+                Link("Directions", destination: url)
+            }
+            if model.canApplyWorkToHorses {
+                Button("Apply Work to Horses", systemImage: "rectangle.on.rectangle") {
+                    dismissWorkNotes()
+                    showsApplyWork = true
+                }
+                .accessibilityIdentifier("visit-apply-work-action")
+            }
+            if model.hasScheduledAppointment {
+                Divider()
+                Button("Delete Visit", systemImage: "trash", role: .destructive) {
+                    requestDeletion()
+                }
+            }
+        } label: {
+            Label("Actions", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+        }
+        .farrierFlowToolbarAction()
+        .accessibilityIdentifier("visit-actions-menu")
+    }
+
     private var visitSaveAction: some View {
         let isCorrection = model.mode == .correction
         return Button {
@@ -459,7 +494,7 @@ struct VisitEditorView: View {
             if isCorrection {
                 if model.saveCorrection() { dismiss() }
             } else {
-                model.saveProgress()
+                _ = withAnimation(outcomeAnimation) { model.saveProgress() }
             }
         } label: {
             Label(isCorrection ? "Save Changes" : "Save Progress", systemImage: "checkmark")
@@ -468,6 +503,18 @@ struct VisitEditorView: View {
         .farrierFlowToolbarAction()
         .disabled(isCorrection ? !model.canSaveCorrection : !model.canSaveProgress)
         .accessibilityIdentifier(isCorrection ? "visit-save-correction" : "visit-save-progress")
+    }
+
+    private func requestUndoServiced(_ horse: VisitHorseDraft) {
+        guard subscription.allowsMutations else { return }
+        dismissWorkNotes()
+        if model.undoingServicedRequiresConfirmation(for: horse) {
+            undoServicedHorseID = horse.id
+        } else {
+            _ = withAnimation(outcomeAnimation) {
+                model.undoServicedOutcome(for: horse.id)
+            }
+        }
     }
 
     private func requestDeletion() {
@@ -499,9 +546,9 @@ struct VisitEditorView: View {
     private func markServiced(_ horse: VisitHorseDraft, recording plan: ServiceChoice?) {
         guard subscription.allowsMutations else { return }
         dismissWorkNotes()
-        if let plan, model.eligibleServices(for: horse.id).contains(plan),
-           model.confirmPlannedService(for: horse.id) {
-            return
+        if let plan, model.eligibleServices(for: horse.id).contains(plan) {
+            let recorded = withAnimation(outcomeAnimation) { model.confirmPlannedService(for: horse.id) }
+            if recorded { return }
         }
         addServiceHorse = horse
     }

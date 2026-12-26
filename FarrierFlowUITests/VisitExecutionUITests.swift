@@ -1,9 +1,67 @@
+import CoreImage
 import XCTest
 
 final class VisitExecutionUITests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+    }
+
+    @MainActor
+    func testBothWorkOutcomesCanBeUndoneInTheVisit() {
+        let app = launch(appearance: "light")
+        defer { app.terminate() }
+        openPendingVisit(in: app)
+        expand("Milo", in: app)
+        let actions = app.buttons["visit-actions-menu"]
+        let save = app.buttons["visit-save-progress"]
+        let plan = app.buttons["visit-record-planned-Milo"]
+        let undoServiced = app.buttons["visit-undo-serviced-Milo"]
+        let recordedWork = app.buttons["visit-work-item-Milo-Front Shoes"]
+        XCTAssertTrue(actions.isHittable)
+        let cleanActionsPosition = actions.frame.midX
+
+        reveal(plan, in: app)
+        plan.tap()
+        assertOutcome("Serviced", horse: "Milo", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(save.isHittable)
+        XCTAssertLessThan(actions.frame.midX, save.frame.midX)
+        capture("Visit action group with Save", in: app)
+
+        reveal(undoServiced, in: app)
+        undoServiced.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(recordedWork.exists)
+        XCTAssertTrue(plan.exists)
+        XCTAssertEqual(actions.frame.midX, cleanActionsPosition, accuracy: 1)
+        capture("Visit action group after Undo Serviced", in: app)
+
+        performOutcomeAction("Mark Not Serviced", setting: "Not Serviced", horse: "Milo", in: app)
+        XCTAssertTrue(save.isHittable)
+        performOutcomeAction("Undo Not Serviced", setting: "In Progress", horse: "Milo", in: app)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(actions.frame.midX, cleanActionsPosition, accuracy: 1)
+        XCTAssertTrue(app.navigationBars["Visit"].isHittable)
+
+        reveal(plan, in: app)
+        plan.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+
+        reveal(undoServiced, in: app)
+        undoServiced.tap()
+        let confirmation = app.alerts["Undo Serviced?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(recordedWork.exists)
+        undoServiced.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Undo Serviced"].firstMatch.tap()
+        XCTAssertTrue(recordedWork.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(save.isHittable)
     }
 
     @MainActor
@@ -340,6 +398,39 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoViewerDoesNotDarkenActiveVisitOrGallery() throws {
+        let app = launch(scenario: "active-visit-photo", appearance: "light")
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+        let gallery = app.buttons["visit-photographs-Burger"]
+        reveal(gallery, in: app)
+        let visitBrightness = try photoFlowCanvasBrightness(app.screenshot())
+        XCTAssertGreaterThan(visitBrightness, 0.7)
+
+        gallery.tap()
+        let thumbnail = app.buttons["Photo 1 of 1"]
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 5))
+        let galleryBrightness = try photoFlowCanvasBrightness(app.screenshot())
+        XCTAssertGreaterThan(galleryBrightness, 0.7)
+        thumbnail.tap()
+        let photo = app.images["visit-photo-zoom-image"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertLessThan(try photoFlowCanvasBrightness(app.screenshot(), height: 0.12), 0.2)
+        capture("Dark photo viewer over light Visit", in: app)
+
+        app.buttons["Done"].tap()
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(thumbnail.isHittable)
+        XCTAssertEqual(try photoFlowCanvasBrightness(app.screenshot()), galleryBrightness, accuracy: 0.08)
+        capture("Light Photos after dismissing its photo viewer", in: app)
+
+        app.navigationBars["Photos"].buttons.firstMatch.tap()
+        XCTAssertTrue(gallery.waitForExistence(timeout: 5))
+        XCTAssertEqual(try photoFlowCanvasBrightness(app.screenshot()), visitBrightness, accuracy: 0.08)
+        capture("Light active Visit after returning from Photos", in: app)
+    }
+
+    @MainActor
     func testNativeDeleteVisitReturnsToScheduleAndKeepsOtherAppointments() {
         let app = launch()
         defer { app.terminate() }
@@ -353,7 +444,7 @@ final class VisitExecutionUITests: XCTestCase {
             "Removes the booking from Schedule."
         ].exists)
         XCTAssertTrue(alert.buttons["Cancel"].isHittable)
-        alert.buttons["Delete Visit"].firstMatch.tap()
+        alert.buttons["visit-delete-confirmation"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Appointment Unavailable"].exists)
         app.terminate()
@@ -365,7 +456,10 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(largestText: Bool = false, scenario: String = "app-store-showcase", forcesCameraUnavailable: Bool = false) -> XCUIApplication {
+    private func launch(
+        largestText: Bool = false, scenario: String = "app-store-showcase",
+        forcesCameraUnavailable: Bool = false, appearance: String? = nil
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["FARRIERFLOW_UI_TEST_STORE"] = "VisitExecution-\(UUID())"
@@ -376,9 +470,26 @@ final class VisitExecutionUITests: XCTestCase {
             app.launchEnvironment["FARRIERFLOW_UI_TEST_DYNAMIC_TYPE_SIZE"] = "accessibility5"
             app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = "dark"
         }
+        if let appearance { app.launchEnvironment["FARRIERFLOW_UI_TEST_COLOR_SCHEME"] = appearance }
         app.launch()
-        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
         return app
+    }
+
+    @MainActor
+    private func photoFlowCanvasBrightness(_ screenshot: XCUIScreenshot, height: CGFloat = 0.34) throws -> Double {
+        let image = try XCTUnwrap(CIImage(image: screenshot.image))
+        // Sample the open canvas inside the left screen edge, outside the grouped content rows.
+        let sample = CGRect(x: image.extent.width * 0.02, y: image.extent.height * height, width: 4, height: 4)
+        let filter = try XCTUnwrap(CIFilter(name: "CIAreaAverage"))
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(CIVector(cgRect: sample), forKey: kCIInputExtentKey)
+        let average = try XCTUnwrap(filter.outputImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext().render(average, toBitmap: &pixel, rowBytes: 4,
+                           bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8,
+                           colorSpace: CGColorSpaceCreateDeviceRGB())
+        return pixel.prefix(3).map(Double.init).reduce(0, +) / (255 * 3)
     }
 
     @MainActor
