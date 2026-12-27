@@ -61,6 +61,21 @@ struct BackupSyncRuntimeTests {
     }
 
     @Test
+    func invalidCloudResponseSurfacesItsReasonUntilSyncRecovers() async throws {
+        let fixture = try makeFixture()
+        await fixture.transport.setBootstrapFailure(.invalidResponse)
+        try fixture.runtime.connect(accountID: UUID())
+        await fixture.runtime.waitUntilIdle()
+        #expect(fixture.runtime.state == .failed(.cloudResponse))
+
+        await fixture.transport.setBootstrapFailure(nil)
+        fixture.runtime.requestSync()
+        await fixture.runtime.waitUntilIdle()
+        #expect(fixture.runtime.state == .upToDate)
+        #expect(fixture.runtime.state.failure == nil)
+    }
+
+    @Test
     func unchangedManualSyncChecksRecordsWithoutRewritingUnchangedCheckpoints() async throws {
         let fixture = try makeFixture()
         try fixture.runtime.connect(accountID: UUID())
@@ -503,6 +518,8 @@ struct BackupSyncRuntimeTests {
 private actor RuntimeRecordTransport: SyncTransport {
     private var bootstrapUnavailable = false
     func setBootstrapUnavailable(_ value: Bool) { bootstrapUnavailable = value }
+    private var bootstrapFailure: SyncTransportError?
+    func setBootstrapFailure(_ value: SyncTransportError?) { bootstrapFailure = value }
     let workspaceID = UUID()
     private(set) var bootstrapCount = 0
     private(set) var batches: [SyncBatch] = []
@@ -521,6 +538,7 @@ private actor RuntimeRecordTransport: SyncTransport {
 
     func bootstrap(deviceID: UUID) async throws -> SyncWorkspaceInfo {
         bootstrapCount += 1
+        if let bootstrapFailure { throw bootstrapFailure }
         if bootstrapUnavailable { throw URLError(.notConnectedToInternet) }
         if primaryDevice == nil { primaryDevice = deviceID }
         return .init(workspaceID: workspaceID, deviceID: deviceID, invoicingDeviceID: primaryDevice,

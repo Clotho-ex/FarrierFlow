@@ -33,12 +33,6 @@ nonisolated struct VisitWorkRecipient: Identifiable, Equatable {
     }
 }
 
-nonisolated struct VisitBatchWorkReceipt: Identifiable, Equatable {
-    let id: UUID
-    let recipients: [VisitWorkRecipient]
-    var horseCount: Int { recipients.count }
-}
-
 nonisolated struct VisitServiceRemovalReceipt: Identifiable, Equatable {
     let id: UUID
     let recipient: VisitWorkRecipient
@@ -73,14 +67,8 @@ final class VisitEditorModel {
     var draft: VisitDraft?
     private var backgroundSaveErrorPending = false
     private var didCompleteVisit = false
-    private var draftBatchWork: DraftBatchWork?
     private var draftServiceRemoval: DraftServiceRemoval?
     var alert: FeatureAlert?
-
-    private struct DraftBatchWork {
-        let receipt: VisitBatchWorkReceipt
-        let copiedWork: [PersistentIdentifier: [WorkItemDraft]]
-    }
 
     private struct DraftServiceRemoval {
         let receipt: VisitServiceRemovalReceipt
@@ -138,16 +126,7 @@ final class VisitEditorModel {
         return VisitHorseRecordingIdentity.choices(in: draft, contexts: horseContext)
     }
 
-    var lastBatchWorkReceipt: VisitBatchWorkReceipt? { draftBatchWork?.receipt }
     var lastServiceRemovalReceipt: VisitServiceRemovalReceipt? { draftServiceRemoval?.receipt }
-
-    var canUndoLastBatchWork: Bool {
-        guard mode == .inProgress, loadState == .loaded, let draft, let batch = draftBatchWork else { return false }
-        return batch.copiedWork.allSatisfy { id, work in
-            guard let horse = draft.horses.first(where: { $0.id == id }) else { return false }
-            return horse.outcome == .serviced && horse.workItems == work
-        }
-    }
 
     var canUndoLastServiceRemoval: Bool {
         guard loadState == .loaded, let draft, let removal = draftServiceRemoval,
@@ -157,12 +136,8 @@ final class VisitEditorModel {
     }
 
     func authorizeHorseEdit(_ visitHorseID: PersistentIdentifier) -> Bool {
-        authorizeHorseEdits([visitHorseID])
-    }
-
-    private func authorizeHorseEdits(_ visitHorseIDs: [PersistentIdentifier]) -> Bool {
         let reviewed = recordingIdentities
-        guard visitHorseIDs.allSatisfy({ reviewed[$0]?.isAmbiguous == false }) else {
+        guard reviewed[visitHorseID]?.isAmbiguous == false else {
             alert = unresolvedHorseAlert
             return false
         }
@@ -173,7 +148,7 @@ final class VisitEditorModel {
                 throw DraftSaveError.changedSinceEditing
             }
             try Self.validateHorseEdits(
-                visitHorseIDs, reviewed: reviewed, current: VisitHorseRecordingIdentity.choices(for: visit)
+                [visitHorseID], reviewed: reviewed, current: VisitHorseRecordingIdentity.choices(for: visit)
             )
             return true
         } catch {
@@ -222,24 +197,6 @@ final class VisitEditorModel {
         return VisitRules.correctionViolation(in: draft) == nil
     }
 
-    var batchWorkSourceChoices: [VisitBatchWorkChoice] {
-        batchWorkSourceChoices(locale: .current)
-    }
-
-    func batchWorkSourceChoices(locale: Locale) -> [VisitBatchWorkChoice] {
-        guard mode == .inProgress, loadState == .loaded, let draft else { return [] }
-        return VisitBatchWorkChoice.sources(in: draft, contexts: horseContext, locale: locale)
-    }
-
-    var canApplyWorkToHorses: Bool {
-        guard mode == .inProgress, loadState == .loaded, let draft else { return false }
-        let identities = recordingIdentities
-        guard draft.horses.contains(where: {
-            identities[$0.id]?.isAmbiguous == false && VisitRules.batchTargetViolation(for: $0) == nil
-        }) else { return false }
-        return batchWorkSourceChoices.contains(where: \.isSelectable)
-    }
-
     init(
         visitID: PersistentIdentifier,
         in container: ModelContainer,
@@ -284,7 +241,6 @@ final class VisitEditorModel {
             }
             draft = loadedDraft
             lastSavedDraft = loadedDraft
-            draftBatchWork = nil
             draftServiceRemoval = nil
             horseContext = Self.contexts(for: visit)
             alert = nil
@@ -362,135 +318,6 @@ final class VisitEditorModel {
         draft = updatedDraft
     }
 
-    func batchWorkTargetChoices(
-        for sourceID: PersistentIdentifier, locale: Locale = .current
-    ) -> [VisitBatchWorkChoice] {
-        guard
-            mode == .inProgress,
-            loadState == .loaded,
-            let draft,
-            draft.horses.contains(where: {
-                $0.id == sourceID && VisitRules.batchSourceViolation(for: $0) == nil
-            })
-        else {
-            return []
-        }
-        return VisitBatchWorkChoice.targets(in: draft, excluding: sourceID, contexts: horseContext, locale: locale)
-    }
-
-    @discardableResult
-    func applyRecordedWork(
-        from sourceID: PersistentIdentifier,
-        to targetIDs: [PersistentIdentifier]
-    ) -> Bool {
-        guard mode == .inProgress, loadState == .loaded, let draft,
-              targetIDs.isEmpty || authorizeHorseEdits(targetIDs) else {
-            return false
-        }
-        return applyRecordedWork(from: sourceID, to: targetIDs, in: draft)
-    }
-
-    @discardableResult
-    func applyReviewedWork(
-        from source: VisitBatchWorkChoice, to targets: [VisitBatchWorkChoice], locale: Locale
-    ) -> Bool {
-        guard mode == .inProgress, loadState == .loaded, let draft, let lastSavedDraft else { return false }
-        guard !targets.isEmpty else {
-            alert = batchWorkAlert(for: .targetSelectionRequired)
-            return false
-        }
-
-        do {
-            let reading = ModelContext(context.container)
-            guard let visit = try reading.existingModel(Visit.self, for: visitID), visit.completedAt == nil else {
-                throw DraftSaveError.changedSinceEditing
-            }
-            let saved = try VisitSaveUseCase.loadDraftForMutationReconciliation(visitID: visitID, in: reading)
-            let refreshed = try DraftSaveRules.merge(original: lastSavedDraft, proposed: draft, current: saved)
-            let contexts = Self.contexts(for: visit)
-            let validSources = VisitBatchWorkChoice.sources(in: refreshed, contexts: contexts, locale: locale)
-                .filter(\.isSelectable)
-            let validTargets = VisitBatchWorkChoice.targets(
-                in: refreshed, excluding: source.id, contexts: contexts, locale: locale
-            ).filter(\.isSelectable)
-
-            self.draft = refreshed
-            self.lastSavedDraft = saved
-            horseContext = contexts
-            guard validSources.contains(source), targets.allSatisfy(validTargets.contains) else {
-                alert = FeatureAlert(
-                    title: "Work Choices Changed",
-                    message: "Choose the source and horses again. No work was copied."
-                )
-                return false
-            }
-            return applyRecordedWork(from: source.id, to: targets.map(\.id), in: refreshed)
-        } catch {
-            alert = DraftSaveRules.changedAlert
-            return false
-        }
-    }
-
-    private func applyRecordedWork(
-        from sourceID: PersistentIdentifier, to targetIDs: [PersistentIdentifier], in draft: VisitDraft
-    ) -> Bool {
-        switch VisitRules.applyingRecordedWork(
-            from: sourceID,
-            to: targetIDs,
-            in: draft
-        ) {
-        case let .success(updatedDraft):
-            let identities = VisitHorseRecordingIdentity.choices(in: draft, contexts: horseContext)
-            var copiedWork: [PersistentIdentifier: [WorkItemDraft]] = [:]
-            let recipients = targetIDs.compactMap { id -> VisitWorkRecipient? in
-                guard let horse = updatedDraft.horses.first(where: { $0.id == id }) else { return nil }
-                copiedWork[id] = horse.workItems
-                invalidateServiceRemoval(for: id)
-                return VisitWorkRecipient(
-                    id: id, horseName: horse.horseName, stableDetails: identities[id]?.stableDetails ?? []
-                )
-            }
-            self.draft = updatedDraft
-            draftBatchWork = DraftBatchWork(
-                receipt: VisitBatchWorkReceipt(id: UUID(), recipients: recipients), copiedWork: copiedWork
-            )
-            alert = nil
-            return true
-        case let .failure(violation):
-            alert = batchWorkAlert(for: violation)
-            return false
-        }
-    }
-
-    @discardableResult
-    func undoBatchWork(id: UUID) -> Bool {
-        guard canUndoLastBatchWork, let batch = draftBatchWork, batch.receipt.id == id,
-              var updatedDraft = draft else { return false }
-        let horseIDs = Array(batch.copiedWork.keys)
-        do {
-            try validateDraftWorkUndo(horseIDs)
-        } catch {
-            alert = DraftSaveRules.changedAlert
-            return false
-        }
-
-        // The batch can only apply to pending horses with no recorded work.
-        for index in updatedDraft.horses.indices where batch.copiedWork[updatedDraft.horses[index].id] != nil {
-            invalidateServiceRemoval(for: updatedDraft.horses[index].id)
-            updatedDraft.horses[index].outcome = .pending
-            updatedDraft.horses[index].workItems.removeAll()
-        }
-        draft = updatedDraft
-        draftBatchWork = nil
-        alert = nil
-        return true
-    }
-
-    func dismissBatchWorkReceipt(id: UUID) {
-        guard draftBatchWork?.receipt.id == id else { return }
-        draftBatchWork = nil
-    }
-
     @discardableResult
     func undoServiceRemoval(id: UUID) -> Bool {
         guard canUndoLastServiceRemoval, let removal = draftServiceRemoval, removal.receipt.id == id,
@@ -498,7 +325,7 @@ final class VisitEditorModel {
               let index = updatedDraft.horses.firstIndex(where: { $0.id == removal.receipt.recipient.id })
         else { return false }
         do {
-            try validateDraftWorkUndo([removal.receipt.recipient.id], restoring: removal.removedWork)
+            try validateServiceRemovalUndo(for: removal.receipt.recipient.id, restoring: removal.removedWork)
         } catch DraftWorkUndoError.serviceUnavailable {
             alert = FeatureAlert(
                 title: "Service Unavailable",
@@ -528,24 +355,22 @@ final class VisitEditorModel {
         }
     }
 
-    private func validateDraftWorkUndo(_ horseIDs: [PersistentIdentifier], restoring work: WorkItemDraft? = nil) throws {
+    private func validateServiceRemovalUndo(for horseID: PersistentIdentifier, restoring work: WorkItemDraft) throws {
         let reading = ModelContext(context.container)
         guard let lastSavedDraft, let visit = try reading.existingModel(Visit.self, for: visitID),
               (visit.completedAt == nil) == (mode == .inProgress) else {
             throw DraftSaveError.changedSinceEditing
         }
         try Self.validateHorseEdits(
-            horseIDs, reviewed: recordingIdentities, current: VisitHorseRecordingIdentity.choices(for: visit)
+            [horseID], reviewed: recordingIdentities, current: VisitHorseRecordingIdentity.choices(for: visit)
         )
         let saved = try VisitSaveUseCase.loadDraftForMutationReconciliation(visitID: visitID, in: reading)
-        guard horseIDs.allSatisfy({ horseID in
-            guard let savedHorse = saved.horses.first(where: { $0.id == horseID }),
-                  let original = lastSavedDraft.horses.first(where: { $0.id == horseID }) else { return false }
-            return savedHorse.outcome == original.outcome && savedHorse.workItems == original.workItems
-        }) else {
+        guard let savedHorse = saved.horses.first(where: { $0.id == horseID }),
+              let original = lastSavedDraft.horses.first(where: { $0.id == horseID }),
+              savedHorse.outcome == original.outcome, savedHorse.workItems == original.workItems else {
             throw DraftSaveError.changedSinceEditing
         }
-        if let work, work.persistentID == nil {
+        if work.persistentID == nil {
             guard let serviceID = work.serviceID, let service = try reading.existingModel(Service.self, for: serviceID),
                   !service.isArchived else {
                 throw DraftWorkUndoError.serviceUnavailable
@@ -719,7 +544,6 @@ final class VisitEditorModel {
 
     func discardUnsavedChanges() {
         draft = lastSavedDraft
-        draftBatchWork = nil
         draftServiceRemoval = nil
     }
 
@@ -761,7 +585,6 @@ final class VisitEditorModel {
             let savedDraft = try completing(reconciled, completedAt, context)
             self.draft = savedDraft
             lastSavedDraft = savedDraft
-            draftBatchWork = nil
             draftServiceRemoval = nil
             didCompleteVisit = true
             alert = nil
@@ -824,7 +647,6 @@ final class VisitEditorModel {
             let savedDraft = try saving(reconciled, context)
             self.draft = savedDraft
             lastSavedDraft = savedDraft
-            draftBatchWork = nil
             draftServiceRemoval = nil
             backgroundSaveErrorPending = false
             alert = nil
@@ -891,32 +713,5 @@ final class VisitEditorModel {
             title: "Couldn’t Save Progress",
             message: "Your changes are still in the visit. Try saving again."
         )
-    }
-
-    private func batchWorkAlert(
-        for violation: VisitBatchWorkViolation
-    ) -> FeatureAlert {
-        let message: LocalizedStringResource
-        switch violation {
-        case .targetSelectionRequired:
-            message = "Select at least one untouched horse."
-        case .sourceHorseUnavailable,
-             .sourceMustBeServiced,
-             .sourceRequiresRecordedWork,
-             .invalidSourceWork,
-             .sourceContainsDeletedService,
-             .sourceContainsArchivedService:
-            message = "The source horse no longer has eligible recorded work."
-        case .duplicateTarget,
-             .sourceSelectedAsTarget,
-             .targetHorseUnavailable,
-             .targetMustBePending,
-             .targetHasWorkNotes,
-             .targetHasRecordedWork:
-            message = "One or more selected horses already has an outcome or recorded work."
-        case .invalidResult:
-            message = "Review the Visit details and try again."
-        }
-        return FeatureAlert(title: "Couldn’t Apply Work", message: message)
     }
 }

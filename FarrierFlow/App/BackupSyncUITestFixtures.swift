@@ -27,7 +27,7 @@ enum BackupSyncUITestFixtures {
             return model
         }
         guard scenario == "app-store-showcase", let state,
-              ["connected", "foreground-resume", "invoicing-phone", "pending", "unconfirmed", "history", "recovery", "offline", "conflicts",
+              ["connected", "foreground-resume", "invoicing-phone", "pending", "unconfirmed", "history", "recovery", "offline", "sync-failed", "conflicts",
                "appointment-conflict"].contains(state) else { return nil }
         let account = UUID(), workspace = UUID()
         let store = SyncJournalStore(container: container)
@@ -63,7 +63,7 @@ enum BackupSyncUITestFixtures {
                 try DomainGraphValidator.save(container.mainContext)
                 try store.receive(.init(workspaceID: workspace, revision: 2, mutations: mutations))
             }
-            let runtime = BackupSyncRuntime(container: container, transport: OfflineUITestTransport(),
+            let runtime = BackupSyncRuntime(container: container, transport: UnavailableUITestSyncTransport(),
                 photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
                     fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Conflicts-\(account)"))), deviceID: device)
             try runtime.refreshStatus()
@@ -72,8 +72,9 @@ enum BackupSyncUITestFixtures {
                 preferences: preferences, connected: { _ in }, stopped: { runtime.stop() })
             return BackupSyncModel(session: session, runtime: runtime, preferences: preferences)
         }
-        if state == "offline" {
-            let runtime = BackupSyncRuntime(container: container, transport: OfflineUITestTransport(),
+        if state == "offline" || state == "sync-failed" {
+            let failure: any Error = state == "offline" ? URLError(.notConnectedToInternet) : SyncTransportError.invalidResponse
+            let runtime = BackupSyncRuntime(container: container, transport: UnavailableUITestSyncTransport(failure: failure),
                 photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
                     fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Offline-\(account)"))), deviceID: device)
             let session = CloudAccountSession(authentication: DeletionUITestAuthentication(account: account),
@@ -118,7 +119,7 @@ enum BackupSyncUITestFixtures {
             if state == "pending" { try store.recordCloudDeletion(intent, status: .pending(intent.operationID)) }
         }
         // Match a running app after deletion, when its runtime still exists but the local journal is fenced.
-        let runtime = state == "pending" ? BackupSyncRuntime(container: container, transport: OfflineUITestTransport(),
+        let runtime = state == "pending" ? BackupSyncRuntime(container: container, transport: UnavailableUITestSyncTransport(),
             photoTransport: RecoveryUITestPhotos(), library: .init(container: container,
                 fileStore: .init(rootURL: FileManager.default.temporaryDirectory.appending(path: "UI-Deletion-\(account)"))),
             deviceID: device) : nil
@@ -195,13 +196,19 @@ enum BackupSyncUITestFixtures {
     }
 }
 
-private actor OfflineUITestTransport: SyncTransport {
+private actor UnavailableUITestSyncTransport: SyncTransport {
+    private let failure: any Error
+
+    init(failure: any Error = URLError(.notConnectedToInternet)) {
+        self.failure = failure
+    }
+
     func bootstrap(deviceID: UUID) async throws -> SyncWorkspaceInfo {
         try await Task.sleep(for: .seconds(2))
-        throw URLError(.notConnectedToInternet)
+        throw failure
     }
-    func push(_ batch: SyncBatch) throws -> SyncPushReceipt { throw URLError(.notConnectedToInternet) }
-    func pull(workspaceID: UUID, cursor: Int64) throws -> SyncPullPage { throw URLError(.notConnectedToInternet) }
+    func push(_ batch: SyncBatch) throws -> SyncPushReceipt { throw failure }
+    func pull(workspaceID: UUID, cursor: Int64) throws -> SyncPullPage { throw failure }
 }
 
 nonisolated private struct DeletionUITestAuthentication: CloudAccountAuthentication {

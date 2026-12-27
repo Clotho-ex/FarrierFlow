@@ -145,21 +145,28 @@ final class BackupSyncUITests: XCTestCase {
     }
 
     @MainActor
+    func testBackupSettingsHierarchyInDarkMode() {
+        verifySettingsHierarchy(dark: true, accessibility: false)
+    }
+
+    @MainActor
     func testBackupSettingsHierarchyRemainsReadableInDarkModeAtAccessibilityXXXL() {
         verifySettingsHierarchy(dark: true, accessibility: true)
     }
 
     @MainActor
-    func testBackupInvoicingPhoneRowRemainsCompact() {
+    func testBackupIdentifiesTheInvoicingPhoneInOneRow() {
         let app = openCloudFixture(state: "invoicing-phone")
         defer { app.terminate() }
         let device = app.descendants(matching: .any)["backup-sync-invoicing-device"].firstMatch
         let signOut = app.buttons["backup-sync-sign-out"]
         for _ in 0..<8 where !device.isHittable { app.swipeUp() }
         XCTAssertTrue(device.isHittable)
-        XCTAssertEqual(device.label, "This iPhone")
-        XCTAssertLessThan(device.frame.height, signOut.frame.height)
-        attachHistoryScreenshot(app, name: "Compact This iPhone row in Backup & Sync")
+        let description = "\(device.label) \(device.value as? String ?? "")"
+        XCTAssertTrue(description.contains("Invoicing iPhone"))
+        XCTAssertTrue(description.contains("This iPhone"))
+        XCTAssertLessThan(device.frame.maxY, signOut.frame.minY)
+        attachHistoryScreenshot(app, name: "Invoicing iPhone and backup spacing")
     }
 
     @MainActor
@@ -217,6 +224,7 @@ final class BackupSyncUITests: XCTestCase {
     private func verifySettingsHierarchy(dark: Bool, accessibility: Bool) {
         let app = openCloudFixture(state: "connected", dark: dark, accessibility: accessibility)
         defer { app.terminate() }
+        let appearance = dark ? (accessibility ? "Dark XXXL" : "Dark") : "Light"
         let backup = app.staticTexts["backup-sync-backup-heading"]
         XCTAssertTrue(backup.waitForExistence(timeout: 3))
         guard backup.exists else { return }
@@ -228,6 +236,7 @@ final class BackupSyncUITests: XCTestCase {
         XCTAssertTrue(status.label.contains("No successful sync yet"), status.label)
         let form = app.collectionViews.firstMatch
         let help = form.descendants(matching: .any)["backup-sync-faq"].firstMatch
+        let privacy = form.descendants(matching: .any)["backup-sync-privacy"].firstMatch
         let retry = app.buttons["backup-sync-retry"]
         for _ in 0..<8 where !retry.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable)
@@ -235,7 +244,7 @@ final class BackupSyncUITests: XCTestCase {
         // Native accessibility frames can differ from 44 by floating-point rounding.
         XCTAssertGreaterThanOrEqual(retry.frame.height, 44 - 0.001)
         XCTAssertTrue(app.staticTexts["backup-sync-protection-explanation"].exists)
-        attachHistoryScreenshot(app, name: "Backup settings \(dark ? "Dark XXXL" : "Light")")
+        attachHistoryScreenshot(app, name: "Backup settings \(appearance)")
 
         let signOut = app.buttons["backup-sync-sign-out"]
         for _ in 0..<10 where !signOut.isHittable { app.swipeUp() }
@@ -252,21 +261,37 @@ final class BackupSyncUITests: XCTestCase {
 
         let delete = app.buttons["backup-sync-delete"]
         for _ in 0..<10 where !delete.isHittable { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts["backup-sync-danger-heading"].exists)
+        let dangerHeading = app.staticTexts["backup-sync-danger-heading"]
+        XCTAssertTrue(dangerHeading.exists)
         XCTAssertTrue(delete.isHittable)
         guard delete.exists else { return }
         XCTAssertGreaterThanOrEqual(delete.frame.height, 44 - 0.001)
         if !accessibility {
-            XCTAssertLessThan(delete.frame.height, 52)
+            // Form includes card insets in the focus frame of a single-action row.
+            XCTAssertEqual(delete.frame.height, signOut.frame.height, accuracy: 0.5)
             XCTAssertGreaterThan(delete.frame.width, app.frame.width * 0.8)
         }
         let deletionHint = app.staticTexts["backup-sync-delete-hint"]
         for _ in 0..<8 where !deletionHint.isHittable { app.swipeUp() }
         XCTAssertTrue(deletionHint.isHittable)
-        attachHistoryScreenshot(app, name: "Account and danger zones \(dark ? "Dark XXXL" : "Light")")
+        if !accessibility {
+            XCTAssertLessThanOrEqual(dangerHeading.frame.maxY, delete.frame.minY + 0.001)
+            XCTAssertLessThanOrEqual(delete.frame.maxY, deletionHint.frame.minY + 0.001)
+            deletionHint.tap()
+            XCTAssertFalse(app.alerts["Delete Cloud Account?"].exists)
+        }
+        attachHistoryScreenshot(app, name: "Account and danger zones \(appearance)")
         for _ in 0..<8 where !help.isHittable { form.swipeUp() }
         XCTAssertTrue(help.isHittable, app.debugDescription)
-        attachHistoryScreenshot(app, name: "Scrollable Help \(dark ? "Dark XXXL" : "Light")")
+        XCTAssertGreaterThanOrEqual(help.frame.height, 44 - 0.001)
+        if !accessibility {
+            for _ in 0..<6 where !privacy.isHittable { form.swipeUp() }
+            XCTAssertTrue(privacy.isHittable)
+            XCTAssertGreaterThanOrEqual(privacy.frame.height, 44 - 0.001)
+            XCTAssertLessThan(help.frame.height, 60)
+            XCTAssertLessThan(privacy.frame.height, 60)
+        }
+        attachHistoryScreenshot(app, name: "Scrollable Help \(appearance)")
     }
 
     @MainActor
@@ -293,6 +318,20 @@ final class BackupSyncUITests: XCTestCase {
     @MainActor
     func testOfflineRetryKeepsTheSyncActionInPlace() {
         verifyOfflineRetryPosition(accessibility: false)
+    }
+
+    @MainActor
+    func testFailedSyncShowsWhyAndOffersRetry() {
+        let app = openCloudFixture(state: "sync-failed")
+        defer { app.terminate() }
+        let status = app.descendants(matching: .any)["backup-sync-status"].firstMatch
+        let expected = NSPredicate(format: "label CONTAINS %@", "couldn’t verify the backup service’s response")
+        let reasonShown = XCTNSPredicateExpectation(predicate: expected, object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [reasonShown], timeout: 8), .completed)
+        let retry = app.buttons["backup-sync-retry"]
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(retry.label.contains("Try Again"), retry.label)
+        attachHistoryScreenshot(app, name: "Backup sync failure reason")
     }
 
     @MainActor

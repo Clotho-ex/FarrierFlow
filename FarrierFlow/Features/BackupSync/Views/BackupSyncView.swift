@@ -8,10 +8,18 @@ private enum BackupSyncLayout {
     static let rowGap: CGFloat = 8
     static let contentGap: CGFloat = 12
     static let sectionGap: CGFloat = 28
+    static let cardInset = SpacingTokens.related
+    static let cardRadius: CGFloat = 24
     static let symbolSide: CGFloat = 24
     static let symbolFont: Font = .system(size: 19, weight: .semibold)
-    static let backupRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: SpacingTokens.standard,
-                                           bottom: SpacingTokens.tight, trailing: SpacingTokens.standard)
+    static let backupRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: cardInset,
+                                           bottom: SpacingTokens.tight, trailing: cardInset)
+    static let statusRowInsets = EdgeInsets(top: cardInset, leading: cardInset,
+                                           bottom: SpacingTokens.tight, trailing: cardInset)
+    static let actionRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: cardInset,
+                                           bottom: cardInset, trailing: cardInset)
+    static let helpRowInsets = EdgeInsets(top: SpacingTokens.tight, leading: SpacingTokens.standard,
+                                         bottom: SpacingTokens.tight, trailing: SpacingTokens.standard)
 }
 
 enum BackupSyncRoute: Hashable { case account }
@@ -297,29 +305,20 @@ struct BackupSyncView: View {
 
     private func dangerSection(_ model: BackupSyncModel) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: SpacingTokens.related) {
-                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
-                    Text(BackupSyncCopy.dangerZone)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("backup-sync-danger-heading")
-                    Text(BackupSyncCopy.deleteHint)
-                        .font(.subheadline)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("backup-sync-delete-hint")
-                }
+            VStack {
                 Button(role: .destructive) { confirmsCloudDeletion = true } label: {
                     borderedActionLabel(BackupSyncCopy.deleteCloudAccount, systemImage: "trash")
-                        .foregroundStyle(ColorTokens.textPrimary)
                 }
-                .farrierFlowBorderedAction(tint: ColorTokens.destructive)
+                .buttonStyle(BackupSyncDestructiveButtonStyle())
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("backup-sync-delete")
             }
-            .listRowInsets(EdgeInsets(top: SpacingTokens.related, leading: SpacingTokens.standard,
-                                     bottom: SpacingTokens.related, trailing: SpacingTokens.standard))
-            .listRowBackground(ColorTokens.destructiveTint)
+            .backupSyncCard(fill: ColorTokens.BackupSync.dangerFill)
+        } header: {
+            zoneHeading(BackupSyncCopy.dangerZone, identifier: "backup-sync-danger-heading")
+        } footer: {
+            Text(BackupSyncCopy.deleteHint)
+                .accessibilityIdentifier("backup-sync-delete-hint")
         }
     }
 
@@ -328,39 +327,30 @@ struct BackupSyncView: View {
         let faqURL = URL(string: "https://farrierflow.vercel.app/support/#backup-sync")
         let privacyURL = URL(string: "https://farrierflow.vercel.app/privacy/")
         if let faqURL {
-            Link(destination: faqURL) { helpLinkLabel(BackupSyncCopy.faq) }
+            helpLink(BackupSyncCopy.faq, to: faqURL)
                 .accessibilityIdentifier("backup-sync-faq")
         }
         if let privacyURL {
-            Link(destination: privacyURL) { helpLinkLabel("Privacy Policy") }
+            helpLink("Privacy Policy", to: privacyURL)
+                .accessibilityIdentifier("backup-sync-privacy")
         }
     }
 
-    private func helpLinkLabel(_ title: LocalizedStringResource) -> some View {
-        HStack(spacing: BackupSyncLayout.rowGap) {
-            Text(title)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: BackupSyncLayout.contentGap)
-            Image(systemName: "arrow.up.right")
-                .font(BackupSyncLayout.symbolFont)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                .accessibilityHidden(true)
+    private func helpLink(_ title: LocalizedStringResource, to url: URL) -> some View {
+        Link(destination: url) {
+            ExternalLinkLabel { Text(title).foregroundStyle(ColorTokens.brandActionText) }
+                .frame(minHeight: SpacingTokens.minimumTouchTarget)
+                .contentShape(Rectangle())
         }
-        .foregroundStyle(ColorTokens.brandActionText)
-        .padding(.vertical, BackupSyncLayout.rowGap)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
+        .listRowInsets(BackupSyncLayout.helpRowInsets)
     }
 
     private func accountSection(_ model: BackupSyncModel) -> some View {
         Section {
             VStack(alignment: .leading, spacing: SpacingTokens.compact) {
-                if let runtime = model.runtime, runtime.invoicingGeneration > 0 {
+                if let runtime = model.runtime, runtime.invoicingGeneration > 0, runtime.invoicingDeviceID != nil {
                     BackupDeviceRow(isThisIPhone: runtime.isInvoicingPhone)
                     if !runtime.isInvoicingPhone {
-                        BackupSyncCardDivider()
                         Button { confirmsInvoicingTakeover = true } label: {
                             rowActionLabel(BackupSyncCopy.takeOverInvoicing, symbol: "iphone.gen3")
                         }
@@ -376,16 +366,13 @@ struct BackupSyncView: View {
                         systemImage: "rectangle.portrait.and.arrow.right"
                     )
                 }
-                .farrierFlowBorderedAction(tint: ColorTokens.destructive)
+                .buttonStyle(BackupSyncDestructiveButtonStyle())
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("backup-sync-sign-out")
             }
-            .listRowInsets(BackupSyncLayout.backupRowInsets)
-            .listRowBackground(ColorTokens.surface)
+            .backupSyncCard()
         } header: {
             zoneHeading(BackupSyncCopy.accountZone, identifier: "backup-sync-account-heading")
-        } footer: {
-            Text(BackupSyncCopy.signOutHint)
         }
     }
 
@@ -484,16 +471,18 @@ struct BackupSyncView: View {
     private func protectionSection(_ model: BackupSyncModel) -> some View {
         let status = model.protectionStatus
         let needsReview = (status?.conflictCount ?? 0) > 0
-        let state: BackupSyncRunState = needsReview ? .needsReview : (model.runtime?.state ?? .pending)
+        let runtimeState = model.runtime?.state ?? .pending
+        let state: BackupSyncRunState = needsReview && runtimeState.failure == nil ? .needsReview : runtimeState
         return Section {
             BackupSummaryStatusRow(
                 title: statusMessage(state),
                 tone: statusTone(state),
                 systemImage: statusSystemImage(state),
-                lastSuccessfulSync: status?.lastRecordSync
+                lastSuccessfulSync: status?.lastRecordSync,
+                failureMessage: state.failure.map(BackupSyncCopy.failureMessage)
             )
             .accessibilityIdentifier("backup-sync-status")
-            .listRowInsets(BackupSyncLayout.backupRowInsets)
+            .listRowInsets(BackupSyncLayout.statusRowInsets)
             .listRowSeparator(status == nil ? .hidden : .automatic, edges: .bottom)
             if let status {
                 if status.pendingBillingHoldCount > 0 {
@@ -513,7 +502,7 @@ struct BackupSyncView: View {
                 .farrierFlowBorderedAction()
                 .disabled(model.runtime?.state == .syncingRecords || model.runtime?.state == .syncingPhotos)
                 .accessibilityIdentifier("backup-sync-retry")
-                .listRowInsets(BackupSyncLayout.backupRowInsets)
+                .listRowInsets(BackupSyncLayout.actionRowInsets)
                 .listRowSeparator(.hidden, edges: .top)
             }
         } header: {
@@ -554,8 +543,7 @@ struct BackupSyncView: View {
             reviewChangesLabel
         }
         .farrierFlowStandardPrimaryAction()
-        .listRowInsets(EdgeInsets(top: 0, leading: SpacingTokens.standard,
-                                  bottom: 0, trailing: SpacingTokens.standard))
+        .listRowInsets(BackupSyncLayout.actionRowInsets)
         .accessibilityIdentifier("backup-sync-review")
     }
 
@@ -568,7 +556,7 @@ struct BackupSyncView: View {
 
     private func syncActionLabel(_ state: BackupSyncRunState) -> some View {
         borderedActionLabel(
-            state == .failed ? BackupSyncCopy.tryAgain : BackupSyncCopy.syncNow,
+            state.failure != nil ? BackupSyncCopy.tryAgain : BackupSyncCopy.syncNow,
             systemImage: "arrow.triangle.2.circlepath",
             isProgressing: state == .syncingRecords || state == .syncingPhotos
         )
@@ -585,7 +573,7 @@ struct BackupSyncView: View {
                     .controlSize(.small)
                     .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
                     .accessibilityHidden(true)
-            } else {
+            } else if !dynamicTypeSize.isAccessibilitySize {
                 Image(systemName: systemImage)
                     .font(BackupSyncLayout.symbolFont)
                     .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
@@ -712,6 +700,7 @@ private struct BackupSummaryStatusRow: View {
     let tone: StatusTone
     let systemImage: String
     let lastSuccessfulSync: Date?
+    let failureMessage: LocalizedStringResource?
 
     var body: some View {
         HStack(alignment: .top, spacing: BackupSyncLayout.rowGap) {
@@ -737,6 +726,12 @@ private struct BackupSummaryStatusRow: View {
                 .font(.headline)
                 .foregroundStyle(ColorTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                if let failureMessage {
+                    Text(failureMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(lastSuccessfulSync.map(lastSyncMessage) ?? BackupSyncCopy.noSyncYet)
                     .rollingStateText(value: lastSuccessfulSync)
                     .font(.subheadline)
@@ -764,25 +759,15 @@ private struct BackupSummaryStatusRow: View {
 private struct BackupDeviceRow: View {
     let isThisIPhone: Bool
 
-    private var tone: StatusTone { isThisIPhone ? .success : .warning }
-
     var body: some View {
-        HStack(spacing: SpacingTokens.compact) {
-            Image(systemName: "iphone.gen3")
-                .font(BackupSyncLayout.symbolFont)
-                .foregroundStyle(ColorTokens.textSecondary)
-                .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                .accessibilityHidden(true)
+        LabeledContent {
             Text(isThisIPhone ? BackupSyncCopy.invoicingHere : BackupSyncCopy.invoicingElsewhere)
                 .rollingStateText(value: isThisIPhone)
-                .foregroundStyle(ColorTokens.textPrimary)
+                .foregroundStyle(ColorTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: isThisIPhone ? "checkmark.circle" : "exclamationmark.triangle")
-                .font(BackupSyncLayout.symbolFont)
-                .foregroundStyle(tone.emphasis)
-                .frame(width: BackupSyncLayout.symbolSide, height: BackupSyncLayout.symbolSide)
-                .accessibilityHidden(true)
+        } label: {
+            Text(BackupSyncCopy.invoicingTitle)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, SpacingTokens.tight)
         .accessibilityElement(children: .combine)
@@ -856,7 +841,34 @@ private struct BackupSyncCardDivider: View {
     }
 }
 
+private struct BackupSyncDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = isEnabled && configuration.isPressed
+        let shape = Capsule(style: .continuous)
+        return configuration.label
+            .padding(.vertical, 7)
+            .padding(.horizontal, SpacingTokens.related)
+            .foregroundStyle(pressed ? Color.white : ColorTokens.BackupSync.dangerText)
+            .background(pressed ? ColorTokens.BackupSync.dangerPressedFill : ColorTokens.BackupSync.controlFill, in: shape)
+            .overlay {
+                shape.strokeBorder(pressed ? ColorTokens.BackupSync.dangerPressedFill : ColorTokens.BackupSync.controlBorder)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.55)
+    }
+}
+
 extension View {
+    fileprivate func backupSyncCard(fill: Color = ColorTokens.surface) -> some View {
+        padding(BackupSyncLayout.cardInset)
+            .background(fill, in: .rect(cornerRadius: BackupSyncLayout.cardRadius))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+    }
+
     fileprivate func backupSyncAppleAction() -> some View {
         frame(maxWidth: .infinity)
             .frame(height: 50)
@@ -943,12 +955,46 @@ enum BackupSyncCopy {
     static let dangerZone = LocalizedStringResource("backupSync.zone.danger", defaultValue: "Danger Zone")
     static let helpZone = LocalizedStringResource("backupSync.zone.help", defaultValue: "Help")
     static let attentionZone = LocalizedStringResource("backupSync.zone.attention", defaultValue: "Needs Attention")
-    static let signOutHint = LocalizedStringResource("backupSync.zone.signOutHint", defaultValue: "Signing out pauses backup on this iPhone.")
     static let deleteHint = LocalizedStringResource("backupSync.zone.deleteHint", defaultValue: "Deletes the cloud copy. Keeps records on this iPhone.")
     static let statusTitle = LocalizedStringResource("backupSync.statusTitle", defaultValue: "Status")
     static let noSyncYet = LocalizedStringResource("backupSync.noSyncYet", defaultValue: "No successful sync yet")
     static let faq = LocalizedStringResource("backupSync.faq", defaultValue: "Backup & Sync FAQ")
     static let syncFailed = LocalizedStringResource("backupSync.syncFailed", defaultValue: "Sync Failed")
+
+    static func failureMessage(_ failure: BackupSyncFailure) -> LocalizedStringResource {
+        switch failure {
+        case .accountAccess:
+            "The backup service couldn’t verify your access. Try again."
+        case .differentAccount:
+            "This backup belongs to a different account. Sign in with the account that set it up."
+        case .cloudResponse:
+            "FarrierFlow couldn’t verify the backup service’s response. Try again."
+        case .cloudRejected:
+            "The backup service rejected the request. Try again. If it keeps failing, open Help below."
+        case .cloudUnavailable:
+            "The backup service is temporarily unavailable. Try again in a few minutes."
+        case .recordValidation:
+            "FarrierFlow couldn’t verify some records. Open Help below if the problem continues."
+        case .unreadableData:
+            "FarrierFlow couldn’t read the data needed for backup. Open Help below if the problem continues."
+        case .localStatus:
+            "FarrierFlow couldn’t read the local backup status. Try again."
+        case .deviceLocked:
+            "Unlock this iPhone so FarrierFlow can access your photos, then try again."
+        case .storageFull:
+            "There isn’t enough space on this iPhone to sync photos. Free some space and try again."
+        case .timedOut:
+            "The backup request timed out. Try again when your connection is stable."
+        case .secureConnection:
+            "FarrierFlow couldn’t connect securely to the backup service. Try again on another network."
+        case .records:
+            "FarrierFlow couldn’t finish syncing records. Try again."
+        case .photos:
+            "FarrierFlow couldn’t finish syncing photos. Try again."
+        case .invoicing:
+            "FarrierFlow couldn’t confirm which iPhone can create invoices. Try again."
+        }
+    }
     static let relatedChangesTitle = LocalizedStringResource("backupSync.review.relatedChanges.title", defaultValue: "Related Records")
     static let relatedChangesExplanation = LocalizedStringResource("backupSync.review.relatedChanges.explanation", defaultValue: "Keeping an iPhone version can also keep the location of a linked appointment or horse.")
     static let invoiceRecoveryTitle = LocalizedStringResource("backupSync.recovery.title", defaultValue: "Review Invoice History")
@@ -991,7 +1037,6 @@ enum BackupSyncCopy {
     static let invoicingTitle = LocalizedStringResource("backupSync.invoicing.title", defaultValue: "Invoicing iPhone")
     static let invoicingHere = LocalizedStringResource("backupSync.invoicing.here", defaultValue: "This iPhone")
     static let invoicingElsewhere = LocalizedStringResource("backupSync.invoicing.elsewhere", defaultValue: "Another iPhone")
-    static let invoicingExplanation = LocalizedStringResource("backupSync.invoicing.explanation", defaultValue: "Only one iPhone creates invoices, so offline invoice numbers do not collide. A replacement iPhone can take over while online.")
     static let takeOverInvoicing = LocalizedStringResource("backupSync.invoicing.takeOver", defaultValue: "Make This My Invoicing iPhone")
     static let takeOverConfirmation = LocalizedStringResource("backupSync.invoicing.confirmation", defaultValue: "The other iPhone stops invoicing at its next sync. Offline invoice numbers stay.")
     static let continueLocally = LocalizedStringResource("backupSync.continueLocally", defaultValue: "Continue Without Signing In")

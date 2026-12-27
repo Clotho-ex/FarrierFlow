@@ -1,16 +1,31 @@
 import Foundation
 import Observation
+import OSLog
+import Supabase
 import SwiftData
 import Synchronization
 
 nonisolated enum BackupSyncRunState: Equatable, Sendable {
     case localOnly, pending, syncingRecords, syncingPhotos, upToDate
-    case waitingForConnection, waitingForSavedChanges, needsReview, missingPhotos, updateRequired, failed
+    case waitingForConnection, waitingForSavedChanges, needsReview, missingPhotos, updateRequired
+    case failed(BackupSyncFailure)
+
+    var failure: BackupSyncFailure? {
+        if case .failed(let reason) = self { return reason }
+        return nil
+    }
+}
+
+nonisolated enum BackupSyncFailure: Equatable, Sendable {
+    case accountAccess, differentAccount, cloudResponse, cloudRejected, cloudUnavailable
+    case recordValidation, unreadableData, localStatus, deviceLocked, storageFull, timedOut, secureConnection
+    case records, photos, invoicing
 }
 
 @MainActor
 @Observable
 final class BackupSyncRuntime {
+    private static let logger = Logger(subsystem: "com.farrierflow.yusufcan.FarrierFlow", category: "BackupSync")
     private let container: ModelContainer
     private let deviceID: UUID
     private let store: SyncJournalStore
@@ -63,13 +78,7 @@ final class BackupSyncRuntime {
             } catch {
                 guard self.epoch == generation, self.accountID != nil else { return }
                 if self.runningID == id { self.runningID = nil }
-                self.requested = false
-                if error is URLError { self.state = .waitingForConnection }
-                else if error as? SyncGraphError == .unsavedChanges { self.state = .waitingForSavedChanges }
-                else if error as? SyncJournalError == .unresolvedConflicts { self.state = .needsReview }
-                else if case SyncTransportError.updateRequired = error { self.state = .updateRequired }
-                else { self.state = .failed }
-                do { try self.refreshStatus() } catch { self.state = .failed }
+                self.handleFailure(error, fallback: .invoicing)
             }
         }
         tasks.withLock { $0[id] = task }
@@ -306,7 +315,9 @@ final class BackupSyncRuntime {
             let hasLocalChanges = (status?.pendingRecordCount ?? 0) > 0
             let needsIdleRetry = runningID == nil && status?.isActiveDataProtected != true
             if hasLocalChanges || needsIdleRetry, changed || !identifiers.isEmpty { scheduleSync() }
-        } catch { state = .failed }
+        } catch {
+            state = .failed(.localStatus)
+        }
     }
 
     private func run(generation: UUID, id: UUID) async {
@@ -340,18 +351,77 @@ final class BackupSyncRuntime {
                 else { state = status?.isActiveDataProtected == true ? .upToDate : .pending }
             } catch {
                 guard epoch == generation, accountID != nil else { return }
-                if error is CancellationError { return }
-                requested = false
-                if error is URLError { state = .waitingForConnection }
-                else if error as? SyncJournalError == .unresolvedConflicts { state = .needsReview }
-                else if error as? SyncGraphError == .unsavedChanges { state = .waitingForSavedChanges }
-                else if case SyncTransportError.updateRequired = error { state = .updateRequired }
-                else { state = .failed }
-                do { try refreshStatus() }
-                catch { state = .failed }
+                handleFailure(error, fallback: state == .syncingPhotos ? .photos : .records)
                 return
             }
         }
+    }
+
+    private func handleFailure(_ error: any Error, fallback: BackupSyncFailure) {
+        guard !(error is CancellationError), !Task.isCancelled else { return }
+        requested = false
+        let urlCode = (error as? URLError)?.code
+        if urlCode == .notConnectedToInternet || urlCode == .networkConnectionLost || urlCode == .dataNotAllowed {
+            state = .waitingForConnection
+        } else if error as? SyncJournalError == .unresolvedConflicts {
+            state = .needsReview
+        } else if error as? SyncGraphError == .unsavedChanges {
+            state = .waitingForSavedChanges
+        } else if case SyncTransportError.updateRequired = error {
+            state = .updateRequired
+        } else {
+            state = .failed(failureReason(for: error, fallback: fallback))
+        }
+
+        do { try refreshStatus() }
+        catch {
+            // Keep the sync failure visible even if refreshing backup counts also fails.
+            Self.logger.error("Could not refresh protection status after a failed sync.")
+        }
+    }
+
+    private func failureReason(for error: any Error, fallback: BackupSyncFailure) -> BackupSyncFailure {
+        if error as? SyncJournalError == .accountMismatch { return .differentAccount }
+        if let error = error as? URLError {
+            switch error.code {
+            case .timedOut: return .timedOut
+            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+                return .secureConnection
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+                return .cloudUnavailable
+            default: return fallback
+            }
+        }
+        if let error = error as? AuthError {
+            switch error {
+            case .sessionMissing: return .accountAccess
+            case .api(_, _, _, let response): return response.statusCode >= 500 ? .cloudUnavailable : .accountAccess
+            default: return fallback
+            }
+        }
+        if let error = error as? PostgrestError {
+            switch error.code {
+            case "42501", "PGRST301", "PGRST302", "PGRST303": return .accountAccess
+            case "PGRST000", "PGRST001", "PGRST002", "PGRST003": return .cloudUnavailable
+            default: return .cloudRejected
+            }
+        }
+        if let error = error as? HTTPError {
+            switch error.response.statusCode {
+            case 401, 403: return .accountAccess
+            case 429, 500...599: return .cloudUnavailable
+            default: return .cloudRejected
+            }
+        }
+        if error as? SyncTransportError == .invalidResponse { return .cloudResponse }
+        if error is DecodingError { return .unreadableData }
+        if error is DomainGraphViolation || error is SyncGraphError || error is SyncIdentityError {
+            return .recordValidation
+        }
+        if error as? PhotographLibraryError == .protectedDataUnavailable { return .deviceLocked }
+        if error as? PhotographLibraryError == .insufficientStorage { return .storageFull }
+        return fallback
     }
 
     private func check(_ generation: UUID) throws {

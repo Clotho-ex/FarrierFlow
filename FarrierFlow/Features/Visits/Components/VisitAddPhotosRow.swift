@@ -136,7 +136,6 @@ struct VisitAddPhotosRow: View {
             }
         }
         .farrierFlowBorderedAction()
-        .farrierFlowCardActionShape()
         .accessibilityHint("Choose the horse for these photos.")
         .accessibilityIdentifier("visit-add-photos")
         .sheet(isPresented: $showsHorsePicker, onDismiss: completeSelection) {

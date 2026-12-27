@@ -51,7 +51,6 @@ struct VisitPhotographsRow: View {
                             .accessibilityIdentifier("visit-photographs-label-\(horseName)")
                     }
                     .farrierFlowBorderedAction()
-                    .farrierFlowCardActionShape()
                     .accessibilityHint("View or add photos for this horse")
                     .accessibilityIdentifier(identifier)
                 }

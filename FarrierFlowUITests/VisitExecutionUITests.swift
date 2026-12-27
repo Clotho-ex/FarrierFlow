@@ -85,6 +85,14 @@ final class VisitExecutionUITests: XCTestCase {
         confirmation.buttons["Undo Serviced"].firstMatch.tap()
         XCTAssertTrue(recordedWork.waitForNonExistence(timeout: 5))
         XCTAssertTrue(save.isHittable)
+
+        reveal(plan, in: app)
+        plan.tap()
+        assertOutcome("Serviced", horse: "Milo", in: app)
+        XCTAssertFalse(app.buttons["visit-overview-apply-work"].exists)
+        actions.tap()
+        XCTAssertTrue(app.buttons["Delete Visit"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Apply Work to Horses"].exists)
     }
 
     @MainActor
@@ -597,140 +605,6 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
-    func testApplyWorkMenuCancellationPreservesIndependentHorseDrafts() {
-        let app = launch()
-        defer { app.terminate() }
-        app.buttons["today-run-sheet-active"]
-            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
-        performOutcomeAction("Undo Not Serviced", setting: "In Progress", horse: "Clover", in: app)
-        XCTAssertFalse(app.buttons["visit-complete"].exists)
-        app.buttons["visit-actions-menu"].tap()
-        let apply = app.buttons["visit-apply-work-action"]
-        XCTAssertTrue(apply.waitForExistence(timeout: 3))
-        apply.tap()
-        let picker = app.navigationBars["Apply Work to Horses"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 3))
-        picker.buttons["Cancel"].tap()
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 3))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visit-work-item-Clover-")).firstMatch.exists)
-        expand("Atlas", in: app)
-        XCTAssertTrue(app.buttons["visit-work-item-Atlas-Full Set"].exists)
-        XCTAssertFalse(app.buttons["visit-work-item-Clover-Full Set"].exists)
-    }
-
-    @MainActor
-    func testApplyWorkDistinguishesSameNameHorsesAndCopiesTheReviewedPrice() {
-        verifySameNameBatchWork(largestText: false, appearance: "light")
-    }
-
-    @MainActor
-    func testApplyWorkDistinguishesSameNameHorsesAtLargestText() {
-        verifySameNameBatchWork(largestText: true, appearance: "dark")
-    }
-
-    @MainActor
-    private func verifySameNameBatchWork(largestText: Bool, appearance: String) {
-        let app = launch(
-            largestText: largestText, scenario: "same-name-batch-work",
-            appearance: appearance, now: "2026-10-22T18:00:00Z"
-        )
-        defer { app.terminate() }
-        openActiveVisit(in: app)
-        if largestText {
-            openBatchWork(in: app)
-        } else {
-            let shortcut = app.buttons["visit-overview-apply-work"]
-            reveal(shortcut, in: app)
-            shortcut.tap()
-            XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForExistence(timeout: 5))
-        }
-        let confirm = app.buttons["visit-batch-confirm"]
-        XCTAssertFalse(confirm.isEnabled)
-        XCTAssertEqual(confirm.label, "Apply Work")
-
-        let sourceOptions = app.buttons.matching(identifier: "visit-batch-source-option-Milo")
-        XCTAssertEqual(sourceOptions.count, 2)
-        let selectedPrice = sourceOptions.matching(NSPredicate(format: "label CONTAINS %@", "72.50")).firstMatch
-        XCTAssertTrue(selectedPrice.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(sourceOptions.matching(NSPredicate(format: "label CONTAINS %@", "50.00")).firstMatch.exists)
-        reveal(selectedPrice, in: app)
-        capture("Same-name batch sources show recorded prices", in: app)
-        selectedPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
-        let reviewedWork = app.descendants(matching: .any)["visit-batch-summary-Trim"].firstMatch
-        reveal(reviewedWork, in: app)
-        XCTAssertTrue(reviewedWork.label.contains("72.50"), reviewedWork.label)
-
-        let matchingTargets = app.descendants(matching: .any)["visit-batch-target-matching-horses"].firstMatch
-        reveal(matchingTargets, in: app)
-        XCTAssertTrue(matchingTargets.label.contains("Pepper"), matchingTargets.label)
-        XCTAssertTrue(matchingTargets.label.contains("2 matching records"), matchingTargets.label)
-        XCTAssertFalse(app.switches["visit-batch-target-Pepper"].exists)
-        XCTAssertTrue(matchingTargets.label.contains("Rename these horses in Clients"), matchingTargets.label)
-        capture("Batch recovery appears beside the matching targets", in: app)
-
-        let targets = app.switches.matching(identifier: "visit-batch-target-Scout")
-        let frontShoes = targets.matching(NSPredicate(format: "label CONTAINS %@", "Front Shoes")).firstMatch
-        let fullSet = targets.matching(NSPredicate(format: "label CONTAINS %@", "Full Set")).firstMatch
-        reveal(fullSet, in: app)
-        XCTAssertTrue(fullSet.isEnabled)
-        reveal(frontShoes, in: app, towardTop: true)
-        capture("Same-name batch targets show planned services", in: app)
-        frontShoes.tap()
-        if !confirm.isEnabled {
-            frontShoes.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(confirm.isEnabled, app.debugDescription)
-        XCTAssertEqual(confirm.label, "Apply to 1 Horse")
-        XCTAssertTrue(app.staticTexts["visit-batch-effect"].exists)
-        let reviewedTarget = app.descendants(matching: .any)["visit-batch-recipients"].firstMatch
-        XCTAssertTrue(reviewedTarget.label.contains("Scout"), reviewedTarget.label)
-        XCTAssertTrue(reviewedTarget.label.contains("White blaze"), reviewedTarget.label)
-        capture("Batch confirmation names the exact selected horse", in: app)
-        if !largestText {
-            reveal(selectedPrice, in: app, towardTop: true)
-            selectedPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
-            XCTAssertTrue(confirm.isEnabled)
-            XCTAssertEqual(confirm.label, "Apply to 1 Horse")
-        }
-        confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
-        XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForNonExistence(timeout: 5))
-        let receipt = app.descendants(matching: .any)["visit-batch-receipt-message"].firstMatch
-        reveal(receipt, in: app, towardTop: true)
-        XCTAssertTrue(receipt.label.contains("Marked 1 horse Serviced"), receipt.label)
-        let recipient = app.staticTexts["visit-batch-receipt-recipient"]
-        reveal(recipient, in: app)
-        XCTAssertTrue(recipient.label.contains("Scout"), recipient.label)
-        XCTAssertTrue(recipient.label.contains("White blaze"), recipient.label)
-        XCTAssertTrue(app.buttons["visit-batch-receipt-undo"].exists)
-        capture("Batch receipt confirms which action was applied", in: app)
-
-        let scouts = app.buttons.matching(identifier: "visit-horse-toggle-Scout")
-        let untouched = scouts.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Full Set")).firstMatch
-        reveal(untouched, in: app)
-        XCTAssertTrue(untouched.label.contains("In Progress"), untouched.label)
-        let serviced = scouts.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Front Shoes")).firstMatch
-        if !serviced.exists {
-            app.swipeDown(velocity: .fast)
-        }
-        reveal(serviced, in: app)
-        XCTAssertTrue(serviced.label.contains("Serviced"), serviced.label)
-        if serviced.value as? String == "Collapsed" { serviced.tap() }
-        let copiedWork = app.buttons["visit-work-item-Scout-Trim"]
-        reveal(copiedWork, in: app)
-        XCTAssertTrue(copiedWork.label.contains("72.50"), copiedWork.label)
-    }
-
-    @MainActor
-    private func openBatchWork(in app: XCUIApplication) {
-        app.buttons["visit-actions-menu"].tap()
-        let apply = app.buttons["visit-apply-work-action"]
-        XCTAssertTrue(apply.waitForExistence(timeout: 5))
-        apply.tap()
-        XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForExistence(timeout: 5), app.debugDescription)
-    }
-
-    @MainActor
     func testServiceSelectionAlwaysOpensAndRemovalUsesNativeConfirmation() {
         let app = launch()
         defer { app.terminate() }
@@ -1110,7 +984,6 @@ final class VisitExecutionUITests: XCTestCase {
             let footerButtons: [XCUIElement]
             switch navigationBar?.identifier {
             case "Visit": footerButtons = [app.buttons["visit-complete"], app.buttons["visit-save-progress"]]
-            case "Apply Work to Horses": footerButtons = [app.buttons["visit-batch-confirm"]]
             default: footerButtons = []
             }
             let footer = footerButtons.first { $0.exists && $0.frame.minY > app.frame.midY }

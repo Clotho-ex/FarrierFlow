@@ -34,6 +34,14 @@ nonisolated enum ColorTokens {
     static let destructiveTint = Color(uiColor: Palette.destructiveTint)
     static let information = Color(uiColor: Palette.information)
 
+    nonisolated enum BackupSync {
+        static let dangerFill = Color(uiColor: Palette.dynamic(light: 0xFFEBE9, dark: 0x24171C))
+        static let controlFill = Color(uiColor: Palette.dynamic(light: 0xF6F8FA, dark: 0x21262D))
+        static let controlBorder = Color(uiColor: Palette.dynamic(light: 0xD0D7DE, dark: 0x30363D))
+        static let dangerText = Color(uiColor: Palette.dynamic(light: 0xCF222E, dark: 0xF85149))
+        static let dangerPressedFill = Color(uiColor: Palette.dynamic(light: 0xA40E26, dark: 0xDA3633))
+    }
+
     // Keep the native dynamic providers available without a lossy Color-to-UIColor round trip.
     nonisolated enum Palette {
         static let brandPrimary = dynamic(
@@ -97,7 +105,7 @@ nonisolated enum ColorTokens {
             dark: blendedHex(0x416B78, with: 0xF5F1EC, amount: 0.35)
         )
 
-        private static func dynamic(
+        fileprivate static func dynamic(
             light: UInt32,
             dark: UInt32,
             increasedLight: UInt32? = nil,

@@ -129,7 +129,10 @@ struct ClientAccountDeletionView: View {
                             } else { model.cancel(client) }
                         case .failure: model.cancel(client)
                         }
-                    }.signInWithAppleButtonStyle(scheme == .dark ? .white : .black).frame(height: 50)
+                    }
+                    .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+                    .frame(height: 50)
+                    .clipShape(.capsule)
                     Text("Confirm your Apple account to request deletion.").font(.footnote)
                     Button("Delete Without Apple Confirmation", role: .destructive) { manual = true }
                         .actionConfirmation(

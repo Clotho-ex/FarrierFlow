@@ -393,103 +393,6 @@ final class VisitCompletionUITests: XCTestCase {
     }
 
     @MainActor
-    func testApplyWorkToHorsesCopiesOneSourceToTwoUntouchedTargetsAndPersists() throws {
-        continueAfterFailure = false
-        let graph = makeGraph(prefix: "Batch Work")
-        let thirdHorseName = "Batch Work Third"
-        let serviceName = "Batch Work Trim"
-        let app = launch(storeName: "VisitBatchWork-\(UUID().uuidString)")
-        createService(serviceName, price: "78.50", in: app)
-        createConnectedGraph(
-            graph,
-            in: app,
-            includesSecondaryBarn: false,
-            additionalHorseNames: [thirdHorseName]
-        )
-
-        openAppointment(at: graph.primaryBarnName, in: app)
-        app.buttons["visit-start-action"].tap()
-        addExistingService(serviceName, for: graph.servicedHorseName, in: app)
-        assertOutcome(.serviced, for: graph.servicedHorseName, in: app)
-
-        let applyWork = app.buttons["visit-apply-work-action"]
-        for _ in 0..<4 {
-            scrollForm(in: app, upward: false)
-        }
-        app.buttons["visit-actions-menu"].tap()
-        XCTAssertTrue(applyWork.waitForExistence(timeout: 3))
-        XCTAssertTrue(applyWork.isHittable)
-        applyWork.tap()
-        let applyWorkNavigationBar = app.navigationBars["Apply Work to Horses"]
-        XCTAssertTrue(applyWorkNavigationBar.waitForExistence(timeout: 3))
-        XCTAssertTrue(
-            app.descendants(matching: .any)["visit-batch-summary-\(serviceName)"]
-                .waitForExistence(timeout: 3)
-        )
-        applyWorkNavigationBar.buttons["Cancel"].tap()
-        XCTAssertTrue(applyWorkNavigationBar.waitForNonExistence(timeout: 5))
-        for horseName in [graph.notServicedHorseName, thirdHorseName] {
-            assertOutcome(.pending, for: horseName, in: app)
-        }
-
-        for _ in 0..<4 {
-            scrollForm(in: app, upward: false)
-        }
-        app.buttons["visit-actions-menu"].tap()
-        XCTAssertTrue(applyWork.waitForExistence(timeout: 3))
-        XCTAssertTrue(applyWork.isHittable)
-        applyWork.tap()
-        let secondTarget = app.descendants(matching: .any)[
-            "visit-batch-target-\(graph.notServicedHorseName)"
-        ]
-        let thirdTarget = app.descendants(matching: .any)[
-            "visit-batch-target-\(thirdHorseName)"
-        ]
-        selectBatchTarget(secondTarget, in: app)
-        selectBatchTarget(thirdTarget, in: app)
-
-        let confirm = app.buttons["visit-batch-confirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
-        XCTAssertTrue(confirm.label.contains("Apply to 2 Horses"))
-        XCTAssertTrue(confirm.isEnabled)
-        confirm.tap()
-
-        for horseName in [
-            graph.notServicedHorseName,
-            graph.servicedHorseName,
-            thirdHorseName,
-        ] {
-            assertOutcome(.serviced, for: horseName, in: app)
-            let workItem = app.buttons["visit-work-item-\(horseName)-\(serviceName)"]
-            XCTAssertTrue(bringIntoView(workItem, in: app))
-            XCTAssertTrue(workItem.waitForExistence(timeout: 3))
-            XCTAssertTrue(accessibilityText(of: workItem).filter(\.isNumber).contains("7850"))
-        }
-        XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
-        XCTAssertFalse(applyWork.exists)
-
-        saveProgress(in: app)
-        app.terminate()
-        app.launch()
-
-        openAppointment(at: graph.primaryBarnName, in: app)
-        if app.buttons["visit-resume-action"].waitForExistence(timeout: 2) {
-            app.buttons["visit-resume-action"].tap()
-        }
-        for horseName in [
-            graph.notServicedHorseName,
-            graph.servicedHorseName,
-            thirdHorseName,
-        ] {
-            assertOutcome(.serviced, for: horseName, in: app)
-            let workItem = app.buttons["visit-work-item-\(horseName)-\(serviceName)"]
-            XCTAssertTrue(bringIntoView(workItem, in: app))
-            XCTAssertTrue(workItem.waitForExistence(timeout: 3))
-        }
-        XCTAssertTrue(app.buttons["visit-complete"].isEnabled)
-    }
-
-    @MainActor
     func testPendingAndMissingServicesBlockCompletionAndDirtyCancelKeepsEditor() throws {
         let graph = makeGraph(prefix: "Draft")
         let app = launch(
@@ -677,23 +580,6 @@ final class VisitCompletionUITests: XCTestCase {
         }
         XCTFail("Expected action to open its destination")
         return false
-    }
-
-    @MainActor
-    private func selectBatchTarget(
-        _ target: XCUIElement,
-        in app: XCUIApplication
-    ) {
-        XCTAssertTrue(bringIntoView(target, in: app))
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        let selected = expectation(
-            for: NSPredicate { evaluated, _ in
-                guard let element = evaluated as? XCUIElement else { return false }
-                return (element.value as? String) == "Selected"
-            },
-            evaluatedWith: target
-        )
-        XCTAssertEqual(XCTWaiter().wait(for: [selected], timeout: 5), .completed)
     }
 
     @MainActor

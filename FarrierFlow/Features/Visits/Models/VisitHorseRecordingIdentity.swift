@@ -1,6 +1,13 @@
 import Foundation
 import SwiftData
 
+nonisolated enum VisitHorseChoiceText {
+    static func key(_ value: String, locale: Locale) -> String {
+        value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale)
+    }
+}
+
 nonisolated struct VisitHorseRecordingIdentity: Hashable {
     struct Detail: Hashable, Identifiable {
         enum Kind: Hashable {

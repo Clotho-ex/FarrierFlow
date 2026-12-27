@@ -17,7 +17,6 @@ struct VisitEditorView: View {
     @State private var model: VisitEditorModel
     @State private var showsDismissConfirmation = false
     @State private var showsDiscardVisitConfirmation = false
-    @State private var showsApplyWork = false
     @State private var expandedHorseID: PersistentIdentifier?
     @State private var servicedHorseToReveal: PersistentIdentifier?
     @State private var didChooseInitialHorse = false
@@ -183,14 +182,6 @@ struct VisitEditorView: View {
                                     scrollView.scrollTo("visit-service-removal-receipt", anchor: .top)
                                 }
                             }
-                            .task(id: model.lastBatchWorkReceipt?.id) {
-                                guard model.lastBatchWorkReceipt != nil else { return }
-                                await Task.yield()
-                                guard !Task.isCancelled else { return }
-                                withAnimation(outcomeAnimation) {
-                                    scrollView.scrollTo("visit-batch-receipt", anchor: .top)
-                                }
-                            }
                             .task(id: servicedHorseToReveal) {
                                 guard let horseID = servicedHorseToReveal else { return }
                                 await Task.yield()
@@ -243,7 +234,7 @@ struct VisitEditorView: View {
         if subscription.allowsMutations, model.loadState == .loaded {
             if model.mode == .inProgress {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    visitActionsMenu
+                    if model.hasScheduledAppointment || directionsURL != nil { visitActionsMenu }
                     if showsSave {
                         visitSaveAction
                     }
@@ -264,7 +255,6 @@ struct VisitEditorView: View {
             Form {
                 serviceRemovalReceiptSection
                 if model.mode == .inProgress {
-                    batchWorkReceiptSection
                     visitSummary(draft, sharedClientName: sharedClient)
                 } else {
                     correctionOverview(sharedClientName: sharedClient)
@@ -316,11 +306,6 @@ struct VisitEditorView: View {
                     )
                 }
             }
-            .sheet(isPresented: $showsApplyWork) {
-                NavigationStack {
-                    ApplyVisitWorkView(model: model)
-                }
-            }
         } else {
             ContentUnavailableView("Visit Unavailable", systemImage: "exclamationmark.circle")
         }
@@ -342,7 +327,6 @@ struct VisitEditorView: View {
                         if model.undoServiceRemoval(id: receipt.id) { ActionCompletionFeedback.play() }
                     }
                     .farrierFlowBorderedAction()
-                    .farrierFlowCardActionShape()
                     .accessibilityIdentifier("visit-service-removal-undo")
                 }
                 Button("Dismiss") { model.dismissServiceRemovalReceipt(id: receipt.id) }
@@ -434,67 +418,10 @@ struct VisitEditorView: View {
                         .accessibilityIdentifier("visit-completion-requirement")
                 }
                 if model.isDirty, draft.recordedTotal == .none { unsavedChangesLabel }
-                if subscription.allowsMutations, model.canApplyWorkToHorses,
-                   model.lastBatchWorkReceipt == nil {
-                    Button("Apply Work to Horses") {
-                        dismissWorkNotes()
-                        showsApplyWork = true
-                    }
-                    .farrierFlowBorderedAction()
-                    .farrierFlowCardActionShape()
-                    .accessibilityIdentifier("visit-overview-apply-work")
-                }
             }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-    }
-
-    @ViewBuilder
-    private var batchWorkReceiptSection: some View {
-        if let receipt = model.lastBatchWorkReceipt {
-            Section {
-                StatusNotice(
-                    title: Text("Work Applied"),
-                    message: Text(receipt.horseCount == 1
-                                  ? "Marked 1 horse Serviced."
-                                  : "Marked \(receipt.horseCount) horses Serviced."),
-                    tone: .success
-                )
-                .accessibilityIdentifier("visit-batch-receipt-message")
-                if let recipient = receipt.recipients.first, receipt.recipients.count == 1 {
-                    Text(verbatim: recipient.displayName(locale: locale))
-                        .font(Typography.recordMetadata)
-                        .foregroundStyle(ColorTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("visit-batch-receipt-recipient")
-                } else if !receipt.recipients.isEmpty {
-                    DisclosureGroup("Horses Marked Serviced") {
-                        ForEach(receipt.recipients) { recipient in
-                            Text(verbatim: recipient.displayName(locale: locale))
-                                .font(Typography.recordMetadata)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .accessibilityIdentifier("visit-batch-receipt-recipients")
-                }
-                if model.canUndoLastBatchWork {
-                    Button("Undo Batch Work") {
-                        let undone = withAnimation(outcomeAnimation) { model.undoBatchWork(id: receipt.id) }
-                        if undone { ActionCompletionFeedback.play() }
-                    }
-                    .farrierFlowBorderedAction()
-                    .farrierFlowCardActionShape()
-                    .accessibilityIdentifier("visit-batch-receipt-undo")
-                }
-                Button("Dismiss") { model.dismissBatchWorkReceipt(id: receipt.id) }
-                    .frame(minHeight: SpacingTokens.minimumTouchTarget)
-                    .accessibilityIdentifier("visit-batch-receipt-dismiss")
-            }
-            .listRowBackground(ColorTokens.recordSurface)
-            .listRowSeparator(.hidden)
-            .id("visit-batch-receipt")
-        }
     }
 
     @ViewBuilder
@@ -707,21 +634,17 @@ struct VisitEditorView: View {
         reduceMotion ? nil : .smooth(duration: 0.25)
     }
 
+    private var directionsURL: URL? {
+        model.serviceLocationAddress.flatMap(ServiceLocationDirections.url(for:))
+    }
+
     private var visitActionsMenu: some View {
         Menu {
-            if let address = model.serviceLocationAddress,
-               let url = ServiceLocationDirections.url(for: address) {
+            if let url = directionsURL {
                 Link("Directions", destination: url)
             }
-            if model.canApplyWorkToHorses {
-                Button("Apply Work to Horses", systemImage: "rectangle.on.rectangle") {
-                    dismissWorkNotes()
-                    showsApplyWork = true
-                }
-                .accessibilityIdentifier("visit-apply-work-action")
-            }
             if model.hasScheduledAppointment {
-                Divider()
+                if directionsURL != nil { Divider() }
                 Button("Delete Visit", systemImage: "trash", role: .destructive) {
                     requestDeletion()
                 }
@@ -842,7 +765,6 @@ struct VisitEditorView: View {
                 .visitActionLabel()
         }
         .farrierFlowBorderedAction()
-        .farrierFlowCardActionShape()
         .accessibilityLabel("Add Service for \(horse.horseName)")
         .accessibilityIdentifier("visit-add-service-\(horse.horseName)")
     }

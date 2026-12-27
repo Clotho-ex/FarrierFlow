@@ -39,7 +39,6 @@ struct VisitHorseOutcomeRow: View {
                 actionLabel("Undo Serviced")
             }
             .farrierFlowBorderedAction()
-            .farrierFlowCardActionShape()
             .accessibilityLabel(outcomeLabel("Undo Serviced"))
             .accessibilityIdentifier("visit-undo-serviced-\(horse.horseName)")
         } else if horse.workItems.isEmpty {
@@ -75,7 +74,6 @@ struct VisitHorseOutcomeRow: View {
             actionLabel(onChooseService == nil ? "Mark Serviced" : "Choose Service", fillsRowHeight: fillsRowHeight)
         }
         .farrierFlowStandardPrimaryAction()
-        .farrierFlowCardActionShape()
         .accessibilityLabel(
             onChooseService == nil
                 ? outcomeLabel("Mark Serviced")
@@ -104,7 +102,6 @@ struct VisitHorseOutcomeRow: View {
             actionLabel(title, fillsRowHeight: fillsRowHeight)
         }
         .farrierFlowBorderedAction()
-        .farrierFlowCardActionShape()
         .accessibilityLabel(outcomeLabel(title))
         .accessibilityIdentifier("visit-outcome-\(horse.horseName)")
     }

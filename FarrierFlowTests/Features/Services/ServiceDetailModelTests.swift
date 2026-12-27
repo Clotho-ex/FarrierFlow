@@ -182,7 +182,6 @@ struct ServiceDetailModelTests {
         var draft = try VisitSaveUseCase.loadDraft(visitID: visit.persistentModelID, in: context)
         #expect(draft.horses[0].workItems.count == 2)
         #expect(draft.horses[0].workItems.allSatisfy { $0.serviceID == nil })
-        #expect(VisitRules.batchSourceViolation(for: draft.horses[0]) == .sourceContainsDeletedService)
         draft.horses[0].workItems[0].amountMinorUnits = 8_000
         let saved = try completed
             ? VisitSaveUseCase.saveCorrection(draft: draft, in: context)
