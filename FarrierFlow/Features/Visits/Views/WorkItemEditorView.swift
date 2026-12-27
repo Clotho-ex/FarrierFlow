@@ -11,7 +11,7 @@ struct WorkItemEditorView: View {
     let workItem: WorkItemDraft
 
     @State private var showsRemoveConfirmation = false
-    @State private var showsUpdateError = false
+    @State private var updateError: FeatureAlert?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +53,9 @@ struct WorkItemEditorView: View {
                 .listRowBackground(ColorTokens.surface)
             }
             .farrierFlowScrollBackground()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VisitServiceHorseIdentityHeading(identity: model.recordingIdentities[visitHorseID])
+            }
             .disabled(!subscription.allowsMutations)
             .navigationTitle("Edit Visit Service")
             .navigationBarTitleDisplayMode(.inline)
@@ -65,20 +68,29 @@ struct WorkItemEditorView: View {
         }
         .actionConfirmation(
             "Remove Service?", isPresented: $showsRemoveConfirmation, actionTitle: "Remove", role: .destructive,
-            message: Text("This only removes the service from this visit.")
+            message: removalMessage
         ) {
             guard subscription.allowsMutations else { return }
             if model.removeWorkItem(workItem.id, from: visitHorseID) {
                 dismiss()
             } else {
-                showsUpdateError = true
+                updateError = model.alert ?? FeatureAlert(
+                    title: "Couldn’t Update Work Item", message: "The Service is still in the visit. Try again."
+                )
+                model.alert = nil
             }
         }
-        .alert("Couldn’t Update Work Item", isPresented: $showsUpdateError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The Service is still in the visit. Try again.")
+        .alert(item: $updateError) { error in
+            Alert(title: Text(error.title), message: Text(error.message))
         }
+    }
+
+    private var removalMessage: Text {
+        guard let identity = model.recordingIdentities[visitHorseID], !identity.details.isEmpty else {
+            return Text("This only removes the service from this visit.")
+        }
+        let context = identity.details.map { $0.text(locale: locale) }.joined(separator: "\n")
+        return Text("\(identity.name)\n\(context)\n\nThis only removes the service from this visit.")
     }
 
     private var currentFormattedAmount: String {

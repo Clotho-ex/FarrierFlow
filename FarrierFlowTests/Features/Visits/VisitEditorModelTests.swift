@@ -8,6 +8,78 @@ import Testing
 @MainActor
 struct VisitEditorModelTests {
     @Test
+    func matchingHorseRecordsCannotReceiveWorkUntilOneIsRenamed() throws {
+        let graph = try makeVisitGraph(includesDefaultService: false)
+        let edit = ModelContext(graph.container)
+        let horses = try edit.fetch(FetchDescriptor<Horse>())
+        let scout = try #require(horses.first { $0.name == "Scout" })
+        let milo = try #require(horses.first { $0.name == "Milo" })
+        scout.name = "Milo"
+        milo.safetyNotes = "No safety issues."
+        scout.safetyNotes = "No special handling."
+        let trim = ModelFixtures.makeService(name: "Trim", defaultAmountMinorUnits: 5_000, in: edit)
+        let frontShoes = ModelFixtures.makeService(name: "Front Shoes", defaultAmountMinorUnits: 13_500, in: edit)
+        let persistedAppointment = try edit.existingModel(Appointment.self, for: graph.appointmentID)
+        let appointment = try #require(persistedAppointment)
+        for member in appointment.appointmentHorses {
+            member.plannedService = member.horse?.persistentModelID == milo.persistentModelID ? frontShoes : trim
+        }
+        try DomainGraphValidator.save(edit)
+
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let draft = try #require(model.draft)
+        #expect(draft.horses.count == 2)
+        #expect(Set(draft.horses.compactMap { $0.plannedService?.name }) == ["Front Shoes", "Trim"])
+        let bothAreAmbiguous = model.recordingIdentities.values.allSatisfy { $0.isAmbiguous }
+        #expect(bothAreAmbiguous)
+        let blocked = try #require(draft.horses.first { $0.horseID == scout.persistentModelID })
+        #expect(!model.addService(trim.persistentModelID, to: blocked.id))
+        #expect(!model.requestOutcomeChange(for: blocked.id, to: .notServiced))
+        model.setWorkNotes("A note assigned without identifying the horse", for: blocked.id)
+        #expect(model.draft == draft)
+
+        var bypass = draft
+        bypass.horses[0].outcome = .notServiced
+        model.draft = bypass
+        #expect(!model.saveProgress())
+
+        scout.name = "Milo Scout"
+        try DomainGraphValidator.save(edit)
+        model.load()
+        #expect(model.draft?.horses.allSatisfy { $0.outcome == .pending } == true)
+        #expect(model.addService(trim.persistentModelID, to: blocked.id))
+        #expect(model.saveProgress())
+        model.load()
+        let persisted = try #require(model.draft)
+        let recorded = try #require(persisted.horses.first { $0.id == blocked.id })
+        let untouched = try #require(persisted.horses.first { $0.id != blocked.id })
+        #expect(recorded.horseName == "Milo Scout")
+        #expect(recorded.workItems.map(\.serviceNameSnapshot) == ["Trim"])
+        #expect(untouched.workItems.isEmpty)
+        #expect(untouched.outcome == .pending)
+    }
+
+    @Test
+    func aHorseRenameThatMakesIdentityAmbiguousInvalidatesUnsavedWork() throws {
+        let graph = try makeVisitGraph(includesDefaultService: false)
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let milo = try #require(model.draft?.horses.first { $0.horseName == "Milo" })
+        #expect(model.requestOutcomeChange(for: milo.id, to: .notServiced))
+
+        let edit = ModelContext(graph.container)
+        let horses = try edit.fetch(FetchDescriptor<Horse>())
+        let scout = try #require(horses.first { $0.name == "Scout" })
+        scout.name = "Milo"
+        try DomainGraphValidator.save(edit)
+
+        #expect(!model.saveProgress())
+        let persisted = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: ModelContext(graph.container))
+        #expect(persisted.horses.allSatisfy { $0.outcome == .pending })
+    }
+
+    @Test
     func serviceProgressSurvivesSaveAndReloadBeforeChoosingOutcomes() throws {
         let graph = try makeVisitGraph()
         let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
@@ -555,6 +627,84 @@ struct VisitEditorModelTests {
         #expect(model.isDirty)
         #expect(model.canComplete)
         #expect(model.alert == nil)
+    }
+
+    @Test
+    func undoingBatchWorkKeepsUnrelatedChangesAndStopsAfterSaving() throws {
+        let graph = try makeVisitGraph()
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let source = try #require(model.draft?.horses.first { $0.horseName == "Milo" })
+        let target = try #require(model.draft?.horses.first { $0.horseName == "Scout" })
+        #expect(model.requestOutcomeChange(for: source.id, to: .serviced))
+        #expect(model.applyRecordedWork(from: source.id, to: [target.id]))
+        let receipt = try #require(model.lastBatchWorkReceipt)
+        #expect(receipt.horseCount == 1)
+        model.setWorkNotes("An unrelated edit", for: source.id)
+        #expect(model.canUndoLastBatchWork)
+        #expect(model.undoBatchWork(id: receipt.id))
+        #expect(model.lastBatchWorkReceipt == nil)
+        let updated = try #require(model.draft)
+        #expect(updated.horses.first { $0.id == target.id } == target)
+        #expect(updated.horses.first { $0.id == source.id }?.workNotes == "An unrelated edit")
+
+        #expect(model.applyRecordedWork(from: source.id, to: [target.id]))
+        let savedReceipt = try #require(model.lastBatchWorkReceipt)
+        #expect(model.saveProgress())
+        #expect(!model.canUndoLastBatchWork)
+        #expect(!model.undoBatchWork(id: savedReceipt.id))
+    }
+
+    @Test
+    func aNewRemovedServiceCannotBeRestoredAfterItsCatalogEntryIsArchived() throws {
+        let graph = try makeVisitGraph(includesDefaultService: false)
+        let edit = ModelContext(graph.container)
+        let service = ModelFixtures.makeService(name: "Trim", in: edit)
+        try DomainGraphValidator.save(edit)
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        model.load()
+        let horse = try #require(model.draft?.horses.first { $0.horseName == "Milo" })
+        #expect(model.addService(service.persistentModelID, to: horse.id))
+        let recorded = try #require(model.draft?.horses.first { $0.id == horse.id }?.workItems.first)
+        #expect(model.removeWorkItem(recorded.id, from: horse.id))
+        let receipt = try #require(model.lastServiceRemovalReceipt)
+        let removed = try #require(model.draft)
+        service.isArchived = true
+        try DomainGraphValidator.save(edit)
+
+        #expect(!model.undoServiceRemoval(id: receipt.id))
+        #expect(model.draft == removed)
+        #expect(model.lastServiceRemovalReceipt?.id == receipt.id)
+    }
+
+    @Test
+    func reviewedBatchDoesNotCopyWorkAfterTheSourcePriceChanges() throws {
+        let graph = try makeVisitGraph()
+        let model = VisitEditorModel(visitID: graph.visitID, in: graph.container)
+        let locale = Locale(identifier: "en_US")
+        model.load()
+        let draft = try #require(model.draft)
+        let milo = try #require(draft.horses.first { $0.horseName == "Milo" })
+        #expect(model.requestOutcomeChange(for: milo.id, to: .serviced))
+        #expect(model.saveProgress())
+
+        let reviewedSource = try #require(model.batchWorkSourceChoices(locale: locale).first)
+        let reviewedTarget = try #require(model.batchWorkTargetChoices(for: reviewedSource.id, locale: locale).first)
+
+        let otherContext = ModelContext(graph.container)
+        var updated = try VisitSaveUseCase.loadDraft(visitID: graph.visitID, in: otherContext)
+        let sourceIndex = try horseIndex(named: "Milo", in: updated)
+        updated.horses[sourceIndex].workItems[0].amountMinorUnits += 500
+        _ = try VisitSaveUseCase.saveProgress(draft: updated, in: otherContext)
+
+        #expect(!model.applyReviewedWork(from: reviewedSource, to: [reviewedTarget], locale: locale))
+        #expect(model.alert?.title == "Work Choices Changed")
+        let refreshed = try #require(model.draft)
+        let target = try #require(refreshed.horses.first { $0.id == reviewedTarget.id })
+        #expect(target.outcome == .pending)
+        #expect(target.workItems.isEmpty)
+        let source = try #require(refreshed.horses.first { $0.id == reviewedSource.id })
+        #expect(source.workItems.first?.amountMinorUnits == updated.horses[sourceIndex].workItems[0].amountMinorUnits)
     }
 
     @Test

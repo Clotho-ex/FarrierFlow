@@ -12,6 +12,7 @@ final class PhotographCollectionModel {
     )
 
     @ObservationIgnored private let library: PhotographLibrary
+    @ObservationIgnored private let recordingIdentity: VisitHorseRecordingIdentity?
     let visitHorseID: PersistentIdentifier
     let horseName: String
 
@@ -20,6 +21,7 @@ final class PhotographCollectionModel {
     private(set) var loadState: PhotographCollectionLoadState = .loading
     private(set) var isProcessing = false
     private(set) var loadFailure: FeatureAlert?
+    private(set) var horseDetailsChanged = false
     var alert: FeatureAlert?
 
     var isLoading: Bool {
@@ -44,11 +46,13 @@ final class PhotographCollectionModel {
         visitHorseID: PersistentIdentifier,
         horseName: String,
         library: PhotographLibrary,
+        recordingIdentity: VisitHorseRecordingIdentity? = nil,
         itemsLoader: (@MainActor (PersistentIdentifier) throws -> [PhotographItem])? = nil
     ) {
         self.visitHorseID = visitHorseID
         self.horseName = horseName
         self.library = library
+        self.recordingIdentity = recordingIdentity
         self.itemsLoader = itemsLoader ?? { try library.items(for: $0) }
     }
 
@@ -68,7 +72,7 @@ final class PhotographCollectionModel {
     }
 
     func add(sourceData: Data) async -> Bool {
-        guard canAdd else {
+        guard canAdd, !horseDetailsChanged else {
             if availableCount >= PhotographConstants.maximumPhotographsPerVisitHorse {
                 alert = FeatureAlert(
                     title: "Photo Limit Reached",
@@ -81,9 +85,12 @@ final class PhotographCollectionModel {
         defer { isProcessing = false }
 
         do {
-            _ = try await library.add(sourceData: sourceData, to: visitHorseID)
+            _ = try await library.add(sourceData: sourceData, to: visitHorseID, recordingIdentity: recordingIdentity)
             load()
             return true
+        } catch PhotographLibraryError.horseDetailsChanged {
+            showHorseDetailsChanged()
+            return false
         } catch {
             Self.logger.error("Failed to add photograph: \(error, privacy: .public)")
             alert = addErrorAlert(for: error)
@@ -92,14 +99,17 @@ final class PhotographCollectionModel {
     }
 
     func delete(ids: Set<UUID>) async -> Bool {
-        guard !isProcessing, loadState == .loaded, !ids.isEmpty else { return false }
+        guard !isProcessing, loadState == .loaded, !ids.isEmpty, !horseDetailsChanged else { return false }
         isProcessing = true
         defer { isProcessing = false }
 
         do {
-            try await library.delete(ids: ids, from: visitHorseID)
+            try await library.delete(ids: ids, from: visitHorseID, recordingIdentity: recordingIdentity)
             load()
             return true
+        } catch PhotographLibraryError.horseDetailsChanged {
+            showHorseDetailsChanged()
+            return false
         } catch {
             Self.logger.error("Failed to delete photographs: \(error, privacy: .public)")
             load()
@@ -108,6 +118,14 @@ final class PhotographCollectionModel {
                 : FeatureAlert(title: "Couldn’t Delete Photos", message: "Try again.")
             return false
         }
+    }
+
+    private func showHorseDetailsChanged() {
+        horseDetailsChanged = true
+        alert = FeatureAlert(
+            title: "Horse Details Changed",
+            message: "Reopen Photos from the visit to verify the horse before changing photos."
+        )
     }
 
     private func addErrorAlert(for error: any Error) -> FeatureAlert {

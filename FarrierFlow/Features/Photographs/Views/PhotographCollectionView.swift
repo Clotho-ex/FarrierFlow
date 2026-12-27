@@ -8,6 +8,7 @@ struct PhotographCollectionView: View {
     @Environment(SubscriptionAccessModel.self) private var subscription
     @Environment(\.backupSync) private var backupSync
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @Namespace private var toolbarGlass
     @State private var model: PhotographCollectionModel
     @State private var pickerItem: PhotosPickerItem?
@@ -18,25 +19,44 @@ struct PhotographCollectionView: View {
     @State private var selectedIDs: Set<UUID> = []
     @State private var pendingDeletion: Set<UUID>?
     private let library: PhotographLibrary
+    private let horseContext: PhotographHorseContext?
+    private let allowsPhotoEditing: Bool
 
     init(
         visitHorseID: PersistentIdentifier,
         horseName: String,
-        library: PhotographLibrary
+        library: PhotographLibrary,
+        horseContext: PhotographHorseContext? = nil,
+        allowsPhotoEditing: Bool = true,
+        recordingIdentity: VisitHorseRecordingIdentity? = nil
     ) {
         self.library = library
+        self.horseContext = horseContext
+        self.allowsPhotoEditing = allowsPhotoEditing
         _model = State(
             initialValue: PhotographCollectionModel(
                 visitHorseID: visitHorseID,
                 horseName: horseName,
-                library: library
+                library: library, recordingIdentity: recordingIdentity
             )
         )
+    }
+
+    private var canEditPhotos: Bool {
+        allowsPhotoEditing && subscription.allowsMutations && !model.horseDetailsChanged
     }
 
     var body: some View {
         content
             .farrierFlowScreenBackground()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let horseContext {
+                    VisitPinnedHorseContext {
+                        horseContextHeader(horseContext)
+                            .padding(.horizontal, SpacingTokens.standard)
+                    }
+                }
+            }
             .overlay {
                 if model.isProcessing {
                     ProgressView("Updating Photos…")
@@ -47,7 +67,7 @@ struct PhotographCollectionView: View {
             .navigationTitle("Photos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if subscription.allowsMutations {
+                if canEditPhotos {
                     if #available(iOS 26, *) {
                         ToolbarItem(placement: .topBarTrailing) {
                             glassToolbarControls
@@ -69,7 +89,7 @@ struct PhotographCollectionView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isSelecting, subscription.allowsMutations {
+                if isSelecting, canEditPhotos {
                     selectionControls
                         .transition(reduceMotion ? .identity : .opacity)
                 }
@@ -86,7 +106,7 @@ struct PhotographCollectionView: View {
                     self.selectedPhotograph = items.first { $0.id == selectedPhotograph.id }
                 }
             }
-            .onChange(of: subscription.allowsMutations) { _, allowsMutations in
+            .onChange(of: canEditPhotos) { _, allowsMutations in
                 if !allowsMutations { endSelection() }
             }
             .onReceive(
@@ -101,7 +121,7 @@ struct PhotographCollectionView: View {
                 Task {
                     defer { pickerItem = nil }
                     if let data = try? await item.loadTransferable(type: Data.self) {
-                        guard subscription.allowsMutations else { return }
+                        guard canEditPhotos else { return }
                         if await model.add(sourceData: data) { ActionCompletionFeedback.play() }
                     } else {
                         model.alert = FeatureAlert(
@@ -114,7 +134,7 @@ struct PhotographCollectionView: View {
             .sheet(isPresented: $showsCamera) {
                 CameraCaptureView { data in
                     Task {
-                        guard subscription.allowsMutations else { return }
+                        guard canEditPhotos else { return }
                         if await model.add(sourceData: data) { ActionCompletionFeedback.play() }
                     }
                 } onFailure: {
@@ -149,7 +169,7 @@ struct PhotographCollectionView: View {
                 presenting: pendingDeletion
             ) { ids in
                 Button("Delete", role: .destructive) {
-                    guard subscription.allowsMutations else { return }
+                    guard canEditPhotos else { return }
                     Task {
                         if await model.delete(ids: ids) {
                             endSelection()
@@ -189,7 +209,7 @@ struct PhotographCollectionView: View {
                         selection: isSelecting ? $selectedIDs : nil
                     )
 
-                    if !model.canAdd,
+                    if canEditPhotos, !model.canAdd,
                        model.availableCount >= PhotographConstants.maximumPhotographsPerVisitHorse {
                         Text("This horse has 16 photos. Delete one before adding another.")
                             .font(.footnote)
@@ -200,6 +220,30 @@ struct PhotographCollectionView: View {
                 }
             }
         }
+    }
+
+    private func horseContextHeader(_ horseContext: PhotographHorseContext) -> some View {
+        VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+            Text(verbatim: model.horseName)
+                .font(Typography.recordTitle)
+            ForEach(horseContext.details) { detail in
+                let description = detail.accessibilitySummary(locale: locale)
+                Text(verbatim: detail.kind == .safetyNotes ? (detail.value ?? description) : description)
+                    .foregroundStyle(ColorTokens.textSecondary)
+                    .accessibilityLabel(Text(verbatim: description))
+            }
+            if let clientName = horseContext.clientName {
+                Text(verbatim: clientName)
+                    .foregroundStyle(ColorTokens.textSecondary)
+            }
+        }
+        .font(.footnote)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, SpacingTokens.compact)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("photograph-horse-context")
     }
 
     @available(iOS 26, *)
@@ -323,26 +367,25 @@ struct PhotographCollectionView: View {
     }
 
     private var emptyPhotos: some View {
-        let canAdd = subscription.allowsMutations && model.canAdd
+        let canAdd = canEditPhotos && model.canAdd
         let cameraAvailable = canAdd && cameraCanBeOffered
-        let description: Text? = canAdd
-            ? (cameraAvailable ? Text("Add a photo with the camera or photo library.") : Text("Add a photo from your photo library."))
-            : nil
 
         return List {
-            RecordEmptyStateRow("No Photos", description: description) {
+            RecordEmptyStateRow("No Photos") {
                 if cameraAvailable {
                     Menu {
                         addPhotoOptions
                     } label: {
-                        Label("Add Photo", systemImage: "plus")
+                        Text("Add Photo")
+                            .fixedSize(horizontal: false, vertical: true)
                             .farrierFlowStandardPrimaryActionLabel()
                     }
                     .farrierFlowStandardPrimaryAction()
                     .accessibilityIdentifier("photograph-empty-add-action")
                 } else if canAdd {
                     Button { showsPhotoPicker = true } label: {
-                        Label("Photo Library", systemImage: "photo.on.rectangle")
+                        Text("Photo Library")
+                            .fixedSize(horizontal: false, vertical: true)
                             .farrierFlowStandardPrimaryActionLabel()
                     }
                     .farrierFlowStandardPrimaryAction()

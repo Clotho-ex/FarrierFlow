@@ -89,28 +89,33 @@ final class PhotographLibrary {
         sourceData: Data,
         to visitHorseID: PersistentIdentifier,
         id: UUID = UUID(),
-        createdAt: Date = .now
+        createdAt: Date = .now,
+        recordingIdentity: VisitHorseRecordingIdentity? = nil
     ) async throws -> UUID {
         try await coordinator.withExclusiveOperation { @MainActor [self] in
             try await addExclusive(
                 sourceData: sourceData,
                 to: visitHorseID,
                 id: id,
-                createdAt: createdAt
+                createdAt: createdAt,
+                recordingIdentity: recordingIdentity
             )
         }
     }
 
     func delete(id: UUID) async throws {
         try await coordinator.withExclusiveOperation { @MainActor [self] in
-            try await deleteExclusive(ids: [id], from: nil)
+            try await deleteExclusive(ids: [id], from: nil, recordingIdentity: nil)
         }
     }
 
-    func delete(ids: Set<UUID>, from visitHorseID: PersistentIdentifier) async throws {
+    func delete(
+        ids: Set<UUID>, from visitHorseID: PersistentIdentifier,
+        recordingIdentity: VisitHorseRecordingIdentity? = nil
+    ) async throws {
         guard !ids.isEmpty else { return }
         try await coordinator.withExclusiveOperation { @MainActor [self] in
-            try await deleteExclusive(ids: ids, from: visitHorseID)
+            try await deleteExclusive(ids: ids, from: visitHorseID, recordingIdentity: recordingIdentity)
         }
     }
 
@@ -265,7 +270,8 @@ final class PhotographLibrary {
         sourceData: Data,
         to visitHorseID: PersistentIdentifier,
         id: UUID,
-        createdAt: Date
+        createdAt: Date,
+        recordingIdentity: VisitHorseRecordingIdentity?
     ) async throws -> UUID {
         try fileStore.prepareDirectories()
         guard protectedDataAvailable() else {
@@ -279,6 +285,7 @@ final class PhotographLibrary {
         ), visitHorse.visit != nil, visitHorse.horse != nil else {
             throw PhotographLibraryError.visitHorseUnavailable
         }
+        try validateRecordingIdentity(recordingIdentity, for: visitHorse)
         let existingIdentityCount = try context.fetchCount(
             FetchDescriptor<Photograph>(
                 predicate: #Predicate { $0.id == id }
@@ -340,6 +347,7 @@ final class PhotographLibrary {
                   current.visit != nil, current.horse != nil else {
                 throw PhotographLibraryError.visitHorseUnavailable
             }
+            try validateRecordingIdentity(recordingIdentity, for: current)
             let photograph = Photograph(
                 id: id,
                 createdAt: createdAt,
@@ -361,14 +369,17 @@ final class PhotographLibrary {
         }
     }
 
-    private func deleteExclusive(ids: Set<UUID>, from visitHorseID: PersistentIdentifier?) async throws {
+    private func deleteExclusive(
+        ids: Set<UUID>, from visitHorseID: PersistentIdentifier?,
+        recordingIdentity: VisitHorseRecordingIdentity?
+    ) async throws {
         try fileStore.prepareDirectories()
         guard protectedDataAvailable() else {
             throw PhotographLibraryError.protectedDataUnavailable
         }
 
         let context = ModelContext(container)
-        let targets = try ids.sorted { $0.uuidString < $1.uuidString }.map { id -> (Photograph, VisitHorse) in
+        let targets = try ids.sorted { $0.uuidString < $1.uuidString }.map { id -> (photograph: Photograph, visitHorse: VisitHorse) in
             let matches = try context.fetch(FetchDescriptor<Photograph>(predicate: #Predicate { $0.id == id }))
             guard matches.count == 1, let photograph = matches.first else {
                 throw PhotographLibraryError.photographUnavailable
@@ -381,6 +392,9 @@ final class PhotographLibrary {
                 throw PhotographLibraryError.photographUnavailable
             }
             return (photograph, visitHorse)
+        }
+        if let first = targets.first {
+            try validateRecordingIdentity(recordingIdentity, for: first.visitHorse)
         }
 
         var quarantines: [(source: URL, destination: URL)] = []
@@ -396,6 +410,13 @@ final class PhotographLibrary {
             }
             try await hooks.afterDeleteQuarantineMove()
             try Task.checkCancellation()
+            if let recordingIdentity, let visitHorseID {
+                let checking = ModelContext(container)
+                guard let current = try checking.existingModel(VisitHorse.self, for: visitHorseID) else {
+                    throw PhotographLibraryError.horseDetailsChanged
+                }
+                try validateRecordingIdentity(recordingIdentity, for: current)
+            }
         } catch {
             do { try restoreQuarantines(quarantines) }
             catch { throw PhotographLibraryError.quarantineRestoreFailed }
@@ -422,6 +443,21 @@ final class PhotographLibrary {
         // Metadata is committed. Reconciliation can clean up any leftover quarantine.
         for quarantine in quarantines {
             try? fileStore.removeManagedFile(at: quarantine.source)
+        }
+    }
+
+    private func validateRecordingIdentity(
+        _ expected: VisitHorseRecordingIdentity?, for membership: VisitHorse
+    ) throws {
+        guard let expected else { return }
+        guard let visit = membership.visit,
+              let current = VisitHorseRecordingIdentity.choices(for: visit)[membership.persistentModelID],
+              !current.isAmbiguous,
+              current.horseID == expected.horseID,
+              current.name == expected.name,
+              current.clientName == expected.clientName,
+              current.stableDetails == expected.stableDetails else {
+            throw PhotographLibraryError.horseDetailsChanged
         }
     }
 

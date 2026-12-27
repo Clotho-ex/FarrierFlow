@@ -106,8 +106,13 @@ struct VisitEditorView: View {
                 if undone { ActionCompletionFeedback.play() }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This removes the recorded services for this horse.")
+        } message: { horseID in
+            if let identity = model.recordingIdentities[horseID], !identity.details.isEmpty {
+                let context = identity.details.map { $0.text(locale: locale) }.joined(separator: "\n")
+                Text("\(identity.name)\n\(context)\n\nThis removes the recorded services for this horse.")
+            } else {
+                Text("This removes the recorded services for this horse.")
+            }
         }
         .alert("Delete Visit?", isPresented: $showsDiscardVisitConfirmation,
                presenting: deletion.impact) { impact in
@@ -142,7 +147,10 @@ struct VisitEditorView: View {
         NavigationStack {
             visitContent
                 .navigationDestination(item: $addPhotosHorse) { horse in
-                    PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
+                    PhotographCollectionView(
+                        visitHorseID: horse.id, horseName: horse.name, library: photographLibrary,
+                        horseContext: horse.photographContext, recordingIdentity: horse.recordingIdentity
+                    )
                 }
                 .toolbar { visitToolbar }
         }
@@ -167,6 +175,22 @@ struct VisitEditorView: View {
                 case .loaded:
                     ScrollViewReader { scrollView in
                         editorForm
+                            .task(id: model.lastServiceRemovalReceipt?.id) {
+                                guard model.lastServiceRemovalReceipt != nil else { return }
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
+                                withAnimation(outcomeAnimation) {
+                                    scrollView.scrollTo("visit-service-removal-receipt", anchor: .top)
+                                }
+                            }
+                            .task(id: model.lastBatchWorkReceipt?.id) {
+                                guard model.lastBatchWorkReceipt != nil else { return }
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
+                                withAnimation(outcomeAnimation) {
+                                    scrollView.scrollTo("visit-batch-receipt", anchor: .top)
+                                }
+                            }
                             .task(id: servicedHorseToReveal) {
                                 guard let horseID = servicedHorseToReveal else { return }
                                 await Task.yield()
@@ -235,22 +259,39 @@ struct VisitEditorView: View {
     @ViewBuilder
     private var editorForm: some View {
         if let draft = model.draft {
-            let sharedClient = model.sharedClientName
+            let sharedClient = model.mode == .inProgress ? model.sharedClientName : nil
+            let identities = model.recordingIdentities
             Form {
+                serviceRemovalReceiptSection
                 if model.mode == .inProgress {
+                    batchWorkReceiptSection
                     visitSummary(draft, sharedClientName: sharedClient)
                 } else {
                     correctionOverview(sharedClientName: sharedClient)
                 }
                 ForEach(draft.horses) { horse in
-                    horseSection(horse, showsClient: sharedClient == nil, showsEmptyPhotos: draft.horses.count == 1)
+                    if let identity = identities[horse.id] {
+                        horseSection(
+                            horse, identity: identity, showsClient: sharedClient == nil,
+                            showsEmptyPhotos: draft.horses.count == 1
+                        )
+                    }
                 }
                 if draft.horses.count > 1, subscription.allowsMutations {
                     Section {
                         VisitAddPhotosRow(horses: draft.horses.map { horse in
                             VisitPhotoHorseChoice(id: horse.id, name: horse.horseName,
-                                                  clientName: model.horseContext[horse.id]?.clientName)
+                                                  clientName: model.horseContext[horse.id]?.clientName,
+                                                  recordedServices: horse.workItems.map(\.serviceNameSnapshot),
+                                                  plannedService: model.mode == .inProgress
+                                                    ? horse.plannedService?.name : model.horseContext[horse.id]?.scheduledServiceName,
+                                                  safetyNotes: model.horseContext[horse.id]?.safetyNotes,
+                                                  workNotes: horse.workNotes,
+                                                  photographContext: PhotographHorseContext(recordingIdentity: identities[horse.id]),
+                                                  isIdentityAmbiguous: identities[horse.id]?.isAmbiguous != false,
+                                                  recordingIdentity: identities[horse.id])
                         }) { horse in
+                            guard model.authorizeHorseEdit(horse.id) else { return }
                             dismissWorkNotes()
                             addPhotosHorse = horse
                         }
@@ -268,7 +309,10 @@ struct VisitEditorView: View {
                     AddServicePickerView(
                         model: model,
                         visitHorseID: target.id,
-                        onServiceAdded: target.marksServiced ? { didMarkServiced(target.id) } : nil
+                        onServiceAdded: {
+                            if target.marksServiced { didMarkServiced(target.id) }
+                            else { ActionCompletionFeedback.play() }
+                        }
                     )
                 }
             }
@@ -282,9 +326,40 @@ struct VisitEditorView: View {
         }
     }
 
+    @ViewBuilder
+    private var serviceRemovalReceiptSection: some View {
+        if let receipt = model.lastServiceRemovalReceipt {
+            Section {
+                let recipient = receipt.recipient.displayName(locale: locale)
+                StatusNotice(
+                    title: Text("Service Removed"),
+                    message: Text("\(receipt.serviceName) · \(recipient)"),
+                    tone: .success
+                )
+                .accessibilityIdentifier("visit-service-removal-message")
+                if model.canUndoLastServiceRemoval {
+                    Button("Restore Service") {
+                        if model.undoServiceRemoval(id: receipt.id) { ActionCompletionFeedback.play() }
+                    }
+                    .farrierFlowBorderedAction()
+                    .farrierFlowCardActionShape()
+                    .accessibilityIdentifier("visit-service-removal-undo")
+                }
+                Button("Dismiss") { model.dismissServiceRemovalReceipt(id: receipt.id) }
+                    .frame(minHeight: SpacingTokens.minimumTouchTarget)
+                    .accessibilityIdentifier("visit-service-removal-dismiss")
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+            .listRowSeparator(.hidden)
+            .id("visit-service-removal-receipt")
+        }
+    }
+
     private func chooseInitialHorse() {
         guard !didChooseInitialHorse, let horses = model.draft?.horses else { return }
-        let unresolved = horses.first { !$0.hasRecordedOutcome }
+        let identities = model.recordingIdentities
+        let unresolved = horses.first { !$0.hasRecordedOutcome && identities[$0.id]?.isAmbiguous == false }
+            ?? horses.first { !$0.hasRecordedOutcome }
         if let unresolved {
             expandedHorseID = unresolved.id
         } else if model.mode == .correction || horses.count == 1 {
@@ -343,8 +418,8 @@ struct VisitEditorView: View {
                 VStack(alignment: .leading, spacing: SpacingTokens.tight) {
                     workOverview(draft)
                 }
-                if model.pendingOutcomeCount > 0, model.recordedServiceCount > 0 {
-                    Text("Review the remaining horses before completing the visit.")
+                if model.pendingOutcomeCount > 0 {
+                    Text(model.pendingOutcomeCount == 1 ? "1 horse remaining" : "\(model.pendingOutcomeCount) horses remaining")
                         .rollingStateText(value: model.pendingOutcomeCount)
                         .font(.footnote)
                         .foregroundStyle(ColorTokens.textSecondary)
@@ -359,10 +434,67 @@ struct VisitEditorView: View {
                         .accessibilityIdentifier("visit-completion-requirement")
                 }
                 if model.isDirty, draft.recordedTotal == .none { unsavedChangesLabel }
+                if subscription.allowsMutations, model.canApplyWorkToHorses,
+                   model.lastBatchWorkReceipt == nil {
+                    Button("Apply Work to Horses") {
+                        dismissWorkNotes()
+                        showsApplyWork = true
+                    }
+                    .farrierFlowBorderedAction()
+                    .farrierFlowCardActionShape()
+                    .accessibilityIdentifier("visit-overview-apply-work")
+                }
             }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private var batchWorkReceiptSection: some View {
+        if let receipt = model.lastBatchWorkReceipt {
+            Section {
+                StatusNotice(
+                    title: Text("Work Applied"),
+                    message: Text(receipt.horseCount == 1
+                                  ? "Marked 1 horse Serviced."
+                                  : "Marked \(receipt.horseCount) horses Serviced."),
+                    tone: .success
+                )
+                .accessibilityIdentifier("visit-batch-receipt-message")
+                if let recipient = receipt.recipients.first, receipt.recipients.count == 1 {
+                    Text(verbatim: recipient.displayName(locale: locale))
+                        .font(Typography.recordMetadata)
+                        .foregroundStyle(ColorTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("visit-batch-receipt-recipient")
+                } else if !receipt.recipients.isEmpty {
+                    DisclosureGroup("Horses Marked Serviced") {
+                        ForEach(receipt.recipients) { recipient in
+                            Text(verbatim: recipient.displayName(locale: locale))
+                                .font(Typography.recordMetadata)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityIdentifier("visit-batch-receipt-recipients")
+                }
+                if model.canUndoLastBatchWork {
+                    Button("Undo Batch Work") {
+                        let undone = withAnimation(outcomeAnimation) { model.undoBatchWork(id: receipt.id) }
+                        if undone { ActionCompletionFeedback.play() }
+                    }
+                    .farrierFlowBorderedAction()
+                    .farrierFlowCardActionShape()
+                    .accessibilityIdentifier("visit-batch-receipt-undo")
+                }
+                Button("Dismiss") { model.dismissBatchWorkReceipt(id: receipt.id) }
+                    .frame(minHeight: SpacingTokens.minimumTouchTarget)
+                    .accessibilityIdentifier("visit-batch-receipt-dismiss")
+            }
+            .listRowBackground(ColorTokens.recordSurface)
+            .listRowSeparator(.hidden)
+            .id("visit-batch-receipt")
+        }
     }
 
     @ViewBuilder
@@ -382,11 +514,14 @@ struct VisitEditorView: View {
             .accessibilityIdentifier("visit-unsaved-state")
     }
 
-    private func horseSection(_ horse: VisitHorseDraft, showsClient: Bool, showsEmptyPhotos: Bool) -> some View {
+    private func horseSection(
+        _ horse: VisitHorseDraft, identity: VisitHorseRecordingIdentity, showsClient: Bool, showsEmptyPhotos: Bool
+    ) -> some View {
         let isExpanded = expandedHorseID == horse.id
         return Section {
             VisitHorseExecutionHeader(
-                horse: horse, information: model.horseContext[horse.id],
+                horse: horse, information: model.mode == .inProgress ? model.horseContext[horse.id] : nil,
+                recordingIdentity: identity,
                 showsClient: showsClient,
                 isExpanded: Binding(
                     get: { expandedHorseID == horse.id },
@@ -400,7 +535,19 @@ struct VisitEditorView: View {
             .visitCardRowInsets()
             .listRowSeparator(isExpanded && model.mode == .correction ? .visible : .hidden, edges: .bottom)
             if isExpanded {
-                horseControls(horse, showsEmptyPhotos: showsEmptyPhotos)
+                if identity.isAmbiguous {
+                    StatusNotice(
+                        title: Text("Matching Horse Records"),
+                        message: model.isDirty
+                            ? Text("Save progress with the checkmark. Then rename these horses in Clients and reopen the visit.")
+                            : Text("Give these horses distinct names in Clients, then reopen this visit."),
+                        tone: .warning
+                    )
+                    .visitCardRowInsets()
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("visit-horse-identity-blocked-\(horse.horseName)")
+                }
+                horseControls(horse, identity: identity, showsEmptyPhotos: showsEmptyPhotos)
             }
         }
         .listRowBackground(ColorTokens.recordSurface)
@@ -408,14 +555,28 @@ struct VisitEditorView: View {
     }
 
     @ViewBuilder
-    private func horseControls(_ horse: VisitHorseDraft, showsEmptyPhotos: Bool) -> some View {
+    private func horseControls(
+        _ horse: VisitHorseDraft, identity: VisitHorseRecordingIdentity, showsEmptyPhotos: Bool
+    ) -> some View {
+        let workIsLocked = identity.isAmbiguous
         let plan = pendingPlan(for: horse)
+        let recordablePlan = plan.flatMap { service in
+            !workIsLocked && !horse.plannedServiceIsArchived && model.isRecordablePlan(service) ? service : nil
+        }
+        let choosesServiceFirst = model.mode == .inProgress && horse.outcome == .pending
+            && horse.workItems.isEmpty && recordablePlan == nil
+        let prioritizesOutcome = dynamicTypeSize.isAccessibilitySize && model.mode == .inProgress
+            && horse.outcome == .pending && !workIsLocked
         if horse.outcome != .notServiced || !horse.workItems.isEmpty {
-            visitWorkItems(for: horse, plan: plan)
+            visitWorkItems(for: horse, plan: plan, canEditWork: !workIsLocked && subscription.allowsMutations)
                 .visitCardRowInsets()
                 .listRowSeparator(.hidden)
         }
-        if subscription.allowsMutations, horse.outcome != .notServiced {
+        if prioritizesOutcome {
+            horseOutcomeActions(horse, identityDetails: identity.details,
+                                recordablePlan: recordablePlan, choosesServiceFirst: choosesServiceFirst)
+        }
+        if !workIsLocked, subscription.allowsMutations, horse.outcome != .notServiced, !choosesServiceFirst {
             addServiceAction(for: horse)
                 .visitCardRowInsets()
                 .listRowSeparator(.hidden)
@@ -425,20 +586,47 @@ struct VisitEditorView: View {
             horseName: horse.horseName,
             library: photographLibrary,
             identifier: "visit-photographs-\(horse.horseName)",
-            showsEmpty: showsEmptyPhotos
+            showsEmpty: showsEmptyPhotos && !workIsLocked,
+            allowsPhotoEditing: !workIsLocked,
+            horseContext: PhotographHorseContext(recordingIdentity: identity), recordingIdentity: identity
         ) {
             dismissWorkNotes()
             addPhotosHorse = VisitPhotoHorseChoice(
-                id: horse.id, name: horse.horseName, clientName: model.horseContext[horse.id]?.clientName
+                id: horse.id, name: horse.horseName, clientName: model.horseContext[horse.id]?.clientName,
+                recordingIdentity: identity
             )
         }
         .listRowSeparator(.hidden)
+        if workIsLocked {
+            if let notes = TextNormalization.optional(horse.workNotes) {
+                RecordNoteView(
+                    title: horse.outcome == .notServiced ? "Reason" : "Work Notes",
+                    note: notes, formatting: horse.workNoteFormatting
+                )
+                .visitCardRowInsets()
+                .listRowSeparator(.hidden)
+            }
+        } else {
+            editableWorkNotes(for: horse)
+            if !prioritizesOutcome {
+                horseOutcomeActions(horse, identityDetails: identity.details,
+                                    recordablePlan: recordablePlan, choosesServiceFirst: choosesServiceFirst)
+            }
+        }
+    }
+
+    private func editableWorkNotes(for horse: VisitHorseDraft) -> some View {
         VisitHorseNotesRow(
             isExpanded: Binding(
                 get: { expandedWorkNotesID == horse.id },
                 set: { expanded in
-                    if expanded { expandedWorkNotesID = horse.id }
-                    else { dismissWorkNotes() }
+                    if expanded {
+                        if !subscription.allowsMutations || model.authorizeHorseEdit(horse.id) {
+                            expandedWorkNotesID = horse.id
+                        }
+                    } else {
+                        dismissWorkNotes()
+                    }
                 }
             ),
             note: Binding(
@@ -460,10 +648,16 @@ struct VisitEditorView: View {
         )
         .visitCardRowInsets()
         .listRowSeparator(.hidden, edges: model.mode == .inProgress ? .all : .top)
-        let recordablePlan = horse.plannedServiceIsArchived ? nil : plan
+    }
+
+    private func horseOutcomeActions(
+        _ horse: VisitHorseDraft, identityDetails: [VisitHorseRecordingIdentity.Detail],
+        recordablePlan: ServiceChoice?, choosesServiceFirst: Bool
+    ) -> some View {
         VisitHorseOutcomeRow(
-            horse: horse, plannedService: recordablePlan,
+            horse: horse, identityDetails: identityDetails, plannedService: recordablePlan,
             onMarkServiced: { markServiced(horse, recording: recordablePlan) },
+            onChooseService: choosesServiceFirst ? { chooseService(for: horse) } : nil,
             onOutcomeSelected: { outcome in
                 guard subscription.allowsMutations else { return }
                 dismissWorkNotes()
@@ -474,7 +668,7 @@ struct VisitEditorView: View {
             },
             onUndoServiced: model.mode == .inProgress ? { requestUndoServiced(horse) } : nil
         )
-        .visitCardRowInsets()
+        .visitCardRowInsets(extraBottom: SpacingTokens.compact)
         .listRowSeparator(.hidden, edges: model.mode == .inProgress ? .all : .bottom)
         .disabled(!subscription.allowsMutations)
     }
@@ -564,7 +758,7 @@ struct VisitEditorView: View {
     }
 
     private func requestUndoServiced(_ horse: VisitHorseDraft) {
-        guard subscription.allowsMutations else { return }
+        guard subscription.allowsMutations, model.authorizeHorseEdit(horse.id) else { return }
         dismissWorkNotes()
         if model.undoingServicedRequiresConfirmation(for: horse) {
             undoServicedHorseID = horse.id
@@ -617,8 +811,9 @@ struct VisitEditorView: View {
                 didMarkServiced(horse.id)
                 return true
             }
-            if recorded { return }
+            if recorded || model.alert != nil { return }
         }
+        guard model.authorizeHorseEdit(horse.id) else { return }
         servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: true)
     }
 
@@ -635,15 +830,19 @@ struct VisitEditorView: View {
         ActionCompletionFeedback.play()
     }
 
+    private func chooseService(for horse: VisitHorseDraft) {
+        guard subscription.allowsMutations, model.authorizeHorseEdit(horse.id) else { return }
+        dismissWorkNotes()
+        servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: false)
+    }
+
     private func addServiceAction(for horse: VisitHorseDraft) -> some View {
-        Button {
-            dismissWorkNotes()
-            servicePickerTarget = ServicePickerTarget(id: horse.id, marksServiced: false)
-        } label: {
+        Button { chooseService(for: horse) } label: {
             Label("Add Service", systemImage: "plus")
                 .visitActionLabel()
         }
         .farrierFlowBorderedAction()
+        .farrierFlowCardActionShape()
         .accessibilityLabel("Add Service for \(horse.horseName)")
         .accessibilityIdentifier("visit-add-service-\(horse.horseName)")
     }
@@ -665,26 +864,27 @@ struct VisitEditorView: View {
     }
 
     @ViewBuilder
-    private func visitWorkItems(for horse: VisitHorseDraft, plan: ServiceChoice?) -> some View {
+    private func visitWorkItems(for horse: VisitHorseDraft, plan: ServiceChoice?, canEditWork: Bool) -> some View {
         if let plan { plannedWork(plan, for: horse) }
 
         if horse.workItems.isEmpty {
-            if !subscription.allowsMutations, plan == nil {
+            if !canEditWork, plan == nil {
                 Text("No Recorded Services")
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityIdentifier("visit-work-items-empty-\(horse.horseName)")
             }
         } else {
             ForEach(horse.workItems) { workItem in
-                if subscription.allowsMutations {
+                if canEditWork {
                     Button {
+                        guard model.authorizeHorseEdit(horse.id) else { return }
                         dismissWorkNotes()
                         workItemEditorTarget = WorkItemEditorTarget(
                             visitHorseID: horse.id,
                             workItem: workItem
                         )
                     } label: {
-                        workItemLabel(for: workItem, horse: horse)
+                        workItemLabel(for: workItem, horse: horse, isEditable: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect)
                     }
@@ -697,7 +897,7 @@ struct VisitEditorView: View {
                         "visit-work-item-\(horse.horseName)-\(workItem.serviceNameSnapshot)"
                     )
                 } else {
-                    workItemLabel(for: workItem, horse: horse)
+                    workItemLabel(for: workItem, horse: horse, isEditable: false)
                 }
             }
         }
@@ -726,19 +926,19 @@ struct VisitEditorView: View {
         }
     }
 
-    private func workItemLabel(for workItem: WorkItemDraft, horse: VisitHorseDraft) -> some View {
+    private func workItemLabel(for workItem: WorkItemDraft, horse: VisitHorseDraft, isEditable: Bool) -> some View {
         HStack(spacing: SpacingTokens.related) {
             serviceAndPrice(name: workItem.serviceNameSnapshot, amount: formattedAmount(for: workItem),
                             isArchived: workItem.serviceIsArchived,
                             amountIdentifier: "visit-work-item-amount-\(horse.horseName)-\(workItem.serviceNameSnapshot)")
-            if subscription.allowsMutations {
+            if isEditable {
                 Image(systemName: "chevron.forward")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ColorTokens.textSecondary)
                     .accessibilityHidden(true)
             }
         }
-        .frame(minHeight: subscription.allowsMutations ? SpacingTokens.minimumTouchTarget : nil)
+        .frame(minHeight: isEditable ? SpacingTokens.minimumTouchTarget : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             workItemAccessibilityLabel(for: workItem)

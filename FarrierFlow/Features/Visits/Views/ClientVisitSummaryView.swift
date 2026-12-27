@@ -72,6 +72,7 @@ struct ClientVisitSummaryView: View {
                     } actions: {
                         Button("Retry", action: load)
                             .farrierFlowBorderedAction()
+                            .farrierFlowCardActionShape()
                     }
                     .listRowBackground(ColorTokens.recordSurface)
                 }

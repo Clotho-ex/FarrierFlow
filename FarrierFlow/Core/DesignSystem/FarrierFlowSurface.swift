@@ -58,6 +58,10 @@ extension View {
             .contentShape(Rectangle())
     }
 
+    func farrierFlowCardActionShape() -> some View {
+        buttonBorderShape(.roundedRectangle(radius: SpacingTokens.related))
+    }
+
     func farrierFlowScreenBackground() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(ColorTokens.background.ignoresSafeArea())

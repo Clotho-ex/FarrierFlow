@@ -81,7 +81,10 @@ struct VisitDetailView: View {
             ClientVisitSummaryView(visitID: model.visitID)
         }
         .navigationDestination(item: $addPhotosHorse) { horse in
-            PhotographCollectionView(visitHorseID: horse.id, horseName: horse.name, library: photographLibrary)
+            PhotographCollectionView(
+                visitHorseID: horse.id, horseName: horse.name, library: photographLibrary,
+                horseContext: horse.photographContext, recordingIdentity: horse.recordingIdentity
+            )
         }
         .navigationDestination(item: $presentedInvoiceID) { invoiceID in
             InvoiceDetailView(invoiceID: invoiceID)
@@ -186,12 +189,23 @@ struct VisitDetailView: View {
     @ViewBuilder
     private var detailList: some View {
         if let detail = model.detail {
+            let identities = VisitHorseRecordingIdentity.choices(for: detail.horses.map { horse in
+                .init(id: horse.id, horseID: horse.horseID, name: horse.horseName,
+                      clientID: nil, clientName: horse.clientName, plannedService: horse.scheduledServiceName,
+                      safetyNotes: horse.safetyNotes)
+            })
             List {
                 visitOverview(detail)
                 if detail.horses.count > 1, subscription.allowsMutations {
                     Section {
                         VisitAddPhotosRow(horses: detail.horses.map { horse in
-                            VisitPhotoHorseChoice(id: horse.id, name: horse.horseName, clientName: horse.clientName)
+                            VisitPhotoHorseChoice(id: horse.id, name: horse.horseName, clientName: horse.clientName,
+                                                  recordedServices: horse.workItems.map(\.serviceNameSnapshot),
+                                                  plannedService: horse.scheduledServiceName,
+                                                  safetyNotes: horse.safetyNotes, workNotes: horse.workNotes,
+                                                  photographContext: PhotographHorseContext(recordingIdentity: identities[horse.id]),
+                                                  isIdentityAmbiguous: identities[horse.id]?.isAmbiguous != false,
+                                                  recordingIdentity: identities[horse.id])
                         }) { horse in
                             addPhotosHorse = horse
                         }
@@ -210,10 +224,14 @@ struct VisitDetailView: View {
                             library: photographLibrary,
                             identifier: "visit-result-photographs-\(horse.horseName)",
                             hidesEmptyWhenReadOnly: true,
-                            showsEmpty: detail.horses.count == 1
+                            showsEmpty: detail.horses.count == 1,
+                            allowsPhotoEditing: identities[horse.id]?.isAmbiguous == false,
+                            horseContext: PhotographHorseContext(recordingIdentity: identities[horse.id]),
+                            recordingIdentity: identities[horse.id]
                         ) {
                             addPhotosHorse = VisitPhotoHorseChoice(
-                                id: horse.id, name: horse.horseName, clientName: horse.clientName
+                                id: horse.id, name: horse.horseName, clientName: horse.clientName,
+                                recordingIdentity: identities[horse.id]
                             )
                         }
                         if let notes = horse.workNotes {
@@ -558,13 +576,14 @@ extension View {
     }
 
     @ViewBuilder
-    func visitCardRowInsets() -> some View {
+    func visitCardRowInsets(extraBottom: CGFloat = 0) -> some View {
         if #available(iOS 26, *) {
-            listRowInsets(.vertical, SpacingTokens.tight)
+            listRowInsets(.top, SpacingTokens.tight)
+                .listRowInsets(.bottom, SpacingTokens.tight + extraBottom)
         } else {
             listRowInsets(EdgeInsets(
                 top: SpacingTokens.tight, leading: SpacingTokens.standard,
-                bottom: SpacingTokens.tight, trailing: SpacingTokens.standard
+                bottom: SpacingTokens.tight + extraBottom, trailing: SpacingTokens.standard
             ))
         }
     }

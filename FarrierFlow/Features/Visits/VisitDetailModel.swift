@@ -28,6 +28,8 @@ nonisolated struct VisitHorseResult: Equatable, Identifiable {
     let workItems: [VisitWorkItemResult]
     let subtotal: MoneyAvailability
     var workNoteFormatting: Data? = nil
+    var scheduledServiceName: String? = nil
+    var safetyNotes: String? = nil
 }
 
 nonisolated struct VisitDetail: Equatable {
@@ -124,6 +126,11 @@ final class VisitDetailModel {
         }
         try validateForDetail(visit)
 
+        let scheduledServices = Dictionary(uniqueKeysWithValues: (visit.appointment?.appointmentHorses ?? []).compactMap {
+            member -> (PersistentIdentifier, String)? in
+            guard let horse = member.horse, let service = member.plannedService else { return nil }
+            return (horse.persistentModelID, service.name)
+        })
         let horses = try visit.visitHorses.map { visitHorse in
             guard visitHorse.visit === visit, let horse = visitHorse.horse,
                   let outcome = VisitOutcome(rawValue: visitHorse.outcomeRawValue)
@@ -143,7 +150,9 @@ final class VisitDetailModel {
                     workItems.map(\.amountMinorUnits),
                     unavailableWhenEmpty: false
                 ),
-                workNoteFormatting: visitHorse.workNoteFormatting
+                workNoteFormatting: visitHorse.workNoteFormatting,
+                scheduledServiceName: scheduledServices[horse.persistentModelID],
+                safetyNotes: horse.safetyNotes
             )
         }.sorted { lhs, rhs in
             let horseNameOrder = lhs.horseName.compare(

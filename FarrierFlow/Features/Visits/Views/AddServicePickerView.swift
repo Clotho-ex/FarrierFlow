@@ -14,7 +14,7 @@ struct AddServicePickerView: View {
     let onSuccessfulReplacement: (() -> Void)?
     let onServiceAdded: (() -> Void)?
 
-    @State private var showsSelectionError = false
+    @State private var selectionError: FeatureAlert?
     @State private var showsServiceEditor = false
     @State private var createdServiceID: PersistentIdentifier?
 
@@ -36,6 +36,7 @@ struct AddServicePickerView: View {
 
     var body: some View {
         let choices = services
+        let identity = model.recordingIdentities[visitHorseID]
         List {
             Section {
                 if choices.isEmpty {
@@ -60,7 +61,7 @@ struct AddServicePickerView: View {
                         .contentShape(.rect)
                     }
                     .disabled(!subscription.allowsMutations)
-                    .accessibilityLabel("\(service.name), \(formattedAmount(for: service))")
+                    .accessibilityLabel(serviceAccessibilityLabel(service, identity: identity))
                     .accessibilityHint(replacingWorkItemID == nil ? "Add Service" : "Replace Service")
                     .accessibilityIdentifier("visit-service-option-\(service.name)")
                     .listRowBackground(ColorTokens.surface)
@@ -69,13 +70,17 @@ struct AddServicePickerView: View {
             .listRowBackground(ColorTokens.surface)
             if subscription.allowsMutations {
                 Section {
-                    Button("Create New Service", systemImage: "plus") { showsServiceEditor = true }
+                    Button(replacingWorkItemID == nil ? "Create and Add Service" : "Create Replacement Service",
+                           systemImage: "plus") { showsServiceEditor = true }
                         .accessibilityIdentifier("visit-create-service-action")
                 }
                 .listRowBackground(ColorTokens.surface)
             }
         }
         .farrierFlowScrollBackground()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VisitServiceHorseIdentityHeading(identity: identity)
+        }
         .navigationTitle(replacingWorkItemID == nil ? "Add Service" : "Replace Service")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -89,10 +94,8 @@ struct AddServicePickerView: View {
         .sheet(isPresented: $showsServiceEditor, onDismiss: addCreatedServiceIfNeeded) {
             ServiceEditorView(createdServiceID: $createdServiceID)
         }
-        .alert("Couldn’t Update Work Item", isPresented: $showsSelectionError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The Service is still in the visit. Try again.")
+        .alert(item: $selectionError) { error in
+            Alert(title: Text(error.title), message: Text(error.message))
         }
     }
 
@@ -118,6 +121,13 @@ struct AddServicePickerView: View {
         ) ?? String(localized: "Unavailable", locale: locale)
     }
 
+    private func serviceAccessibilityLabel(_ service: ServiceChoice, identity: VisitHorseRecordingIdentity?) -> Text {
+        let amount = formattedAmount(for: service)
+        guard let identity, !identity.stableDetails.isEmpty else { return Text("\(service.name), \(amount)") }
+        let details = identity.stableDetails.map { $0.text(locale: locale) }.formatted(.list(type: .and).locale(locale))
+        return Text("\(service.name), \(amount). \(identity.name), \(details)")
+    }
+
     private func select(_ service: ServiceChoice) {
         guard subscription.allowsMutations else { return }
         let succeeded: Bool
@@ -132,7 +142,7 @@ struct AddServicePickerView: View {
         }
 
         guard succeeded else {
-            showsSelectionError = true
+            presentSelectionError()
             return
         }
 
@@ -151,7 +161,7 @@ struct AddServicePickerView: View {
             succeeded = model.addService(createdServiceID, to: visitHorseID)
         }
         guard succeeded else {
-            showsSelectionError = true
+            presentSelectionError()
             return
         }
 
@@ -164,6 +174,44 @@ struct AddServicePickerView: View {
         } else {
             onServiceAdded?()
             dismiss()
+        }
+    }
+
+    private func presentSelectionError() {
+        selectionError = model.alert ?? FeatureAlert(
+            title: replacingWorkItemID == nil ? "Couldn’t Add Service" : "Couldn’t Replace Service",
+            message: "Choose an available service and try again."
+        )
+        model.alert = nil
+    }
+}
+
+struct VisitServiceHorseIdentityHeading: View {
+    @Environment(\.locale) private var locale
+    let identity: VisitHorseRecordingIdentity?
+
+    var body: some View {
+        if let identity, !identity.details.isEmpty {
+            VisitPinnedHorseContext {
+                VStack(alignment: .leading, spacing: SpacingTokens.tight) {
+                    Text(verbatim: identity.name)
+                        .font(.subheadline.weight(.semibold))
+                    ForEach(identity.details) { detail in
+                        let description = detail.text(locale: locale)
+                        Text(verbatim: detail.kind == .safetyNotes ? (detail.value ?? description) : description)
+                            .font(.footnote)
+                            .foregroundStyle(ColorTokens.textSecondary)
+                            .accessibilityLabel(Text(verbatim: description))
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SpacingTokens.standard)
+                .padding(.vertical, SpacingTokens.compact)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("visit-service-horse-identity")
+            }
         }
     }
 }

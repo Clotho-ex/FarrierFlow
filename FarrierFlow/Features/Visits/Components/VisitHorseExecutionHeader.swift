@@ -6,6 +6,7 @@ struct VisitHorseExecutionHeader: View {
     @Environment(\.locale) private var locale
     let horse: VisitHorseDraft
     let information: VisitHorseContext?
+    let recordingIdentity: VisitHorseRecordingIdentity
     let showsClient: Bool
     @Binding var isExpanded: Bool
 
@@ -21,6 +22,19 @@ struct VisitHorseExecutionHeader: View {
                     VStack(alignment: .leading, spacing: SpacingTokens.tight) {
                         name
                         if dynamicTypeSize.isAccessibilitySize, showsStatus { status }
+                        ForEach(visibleIdentityDetails) { detail in
+                            if detail.kind != .safetyNotes || information?.safetyNotes == nil || detail.value == nil {
+                                Text(verbatim: detail.text(locale: locale))
+                                    .font(Typography.recordMetadata)
+                                    .foregroundStyle(ColorTokens.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        if recordingIdentity.isAmbiguous, horse.outcome != .pending {
+                            Text("Work Unavailable")
+                                .font(Typography.recordMetadata)
+                                .foregroundStyle(ColorTokens.textSecondary)
+                        }
                         if let serviceNames {
                             Text("\(serviceLabel): \(serviceNames)")
                                 .font(Typography.recordMetadata)
@@ -60,7 +74,8 @@ struct VisitHorseExecutionHeader: View {
                 .accessibilityLabel("Safety note for \(horse.horseName): \(notes)")
                 .accessibilityIdentifier("visit-safety-notes-\(horse.horseName)")
             }
-            if showsClient, let client = information?.clientName {
+            if showsClient, !recordingIdentity.details.contains(where: { $0.kind == .client }),
+               let client = information?.clientName {
                 Text("Client · \(client)")
                     .font(Typography.recordMetadata)
                     .foregroundStyle(ColorTokens.textSecondary)
@@ -79,12 +94,19 @@ struct VisitHorseExecutionHeader: View {
     }
 
     private var statusTitle: LocalizedStringResource {
+        if recordingIdentity.isAmbiguous, horse.outcome == .pending { return "Work Unavailable" }
         if horse.outcome == .pending { return "In Progress" }
         return horse.outcome == .serviced && !horse.hasRecordedOutcome ? "Needs Service" : horse.outcome.localizedTitle
     }
 
     private var showsStatus: Bool {
         !isExpanded || horse.outcome != .serviced || !horse.hasRecordedOutcome
+    }
+
+    private var visibleIdentityDetails: [VisitHorseRecordingIdentity.Detail] {
+        recordingIdentity.details.filter { detail in
+            detail.kind != .plannedService || detail.value != serviceNames
+        }
     }
 
     private var serviceLabel: String {
@@ -109,9 +131,18 @@ struct VisitHorseExecutionHeader: View {
         var localizedStatus = statusTitle
         localizedStatus.locale = locale
         var parts = [horse.horseName, String(localized: localizedStatus)]
+        parts += recordingIdentity.details.map { $0.text(locale: locale) }
+        if recordingIdentity.isAmbiguous, horse.outcome != .pending {
+            parts.append(String(localized: "Work Unavailable", locale: locale))
+        }
         if let serviceNames { parts.append("\(serviceLabel): \(serviceNames)") }
-        if let client = information?.clientName {
+        if !recordingIdentity.details.contains(where: { $0.kind == .client }), let client = information?.clientName {
             parts.append(String(localized: "Client, \(client)"))
+        }
+        if (!recordingIdentity.details.isEmpty || recordingIdentity.isAmbiguous),
+           !recordingIdentity.details.contains(where: { $0.kind == .safetyNotes }),
+           let notes = information?.safetyNotes {
+            parts.append(String(localized: "Safety note for \(horse.horseName): \(notes)", locale: locale))
         }
         return parts.joined(separator: ", ")
     }

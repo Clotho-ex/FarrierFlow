@@ -16,13 +16,26 @@ final class VisitExecutionUITests: XCTestCase {
         let actions = app.buttons["visit-actions-menu"]
         let save = app.buttons["visit-save-progress"]
         let plan = app.buttons["visit-record-planned-Milo"]
+        let notServiced = app.buttons["visit-outcome-Milo"]
         let undoServiced = app.buttons["visit-undo-serviced-Milo"]
         let recordedWork = app.buttons["visit-work-item-Milo-Front Shoes"]
         XCTAssertTrue(actions.isHittable)
         let cleanActionsPosition = actions.frame.midX
 
-        reveal(plan, in: app)
-        plan.tap()
+        reveal(notServiced, in: app)
+        XCTAssertTrue(plan.isHittable)
+        XCTAssertGreaterThanOrEqual(plan.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(notServiced.frame.height, 44)
+        XCTAssertEqual(plan.frame.height, notServiced.frame.height, accuracy: 1)
+        XCTAssertEqual(plan.frame.midY, notServiced.frame.midY, accuracy: 1)
+        XCTAssertLessThan(plan.frame.maxX, notServiced.frame.minX)
+        XCTAssertEqual(plan.frame.width, notServiced.frame.width, accuracy: 1)
+        if #available(iOS 26, *) {
+            let nextHorse = app.buttons["visit-horse-toggle-Scout"]
+            XCTAssertGreaterThanOrEqual(nextHorse.frame.minY - notServiced.frame.maxY, 27)
+        }
+        capture("Visit outcome buttons inside the horse card", in: app)
+        plan.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 0.1)
         assertOutcome("Serviced", horse: "Milo", in: app)
         let milo = app.buttons["visit-horse-toggle-Milo"]
         XCTAssertEqual(milo.value as? String, "Collapsed")
@@ -75,6 +88,25 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
+    func testVisitOutcomeActionsFitAtLargestTextInDarkMode() {
+        let app = launch(largestText: true)
+        defer { app.terminate() }
+        openPendingVisit(in: app)
+        expand("Milo", in: app)
+
+        let notServiced = app.buttons["visit-outcome-Milo"]
+        reveal(notServiced, in: app)
+        let serviced = app.buttons["visit-record-planned-Milo"]
+        XCTAssertTrue(serviced.isHittable)
+        XCTAssertGreaterThanOrEqual(serviced.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(notServiced.frame.height, 44)
+        XCTAssertEqual(serviced.frame.minX, notServiced.frame.minX, accuracy: 1)
+        XCTAssertEqual(serviced.frame.width, notServiced.frame.width, accuracy: 1)
+        XCTAssertLessThan(serviced.frame.maxY, notServiced.frame.minY)
+        capture("Visit outcome buttons inside the horse card AX dark", in: app)
+    }
+
+    @MainActor
     func testEmptyPhotosOffersTheLibraryWhenTheCameraIsUnavailable() {
         let app = launch(forcesCameraUnavailable: true)
         defer { app.terminate() }
@@ -82,7 +114,7 @@ final class VisitExecutionUITests: XCTestCase {
         expand("Milo", in: app)
         openPhotos(for: "Milo", in: app)
 
-        XCTAssertTrue(app.staticTexts["Add a photo from your photo library."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         let add = app.buttons["photograph-empty-add-action"]
         XCTAssertEqual(add.label, "Photo Library")
         XCTAssertTrue(add.isHittable)
@@ -101,6 +133,263 @@ final class VisitExecutionUITests: XCTestCase {
         let result = XCTWaiter.wait(for: [returnedToPhotos], timeout: 8)
         if result != .completed { capture("Photo picker cancel failure", in: app) }
         XCTAssertEqual(result, .completed, app.debugDescription)
+    }
+
+    @MainActor
+    func testSameNameHorsesOpenTheirOwnPhotosInAnActiveVisit() {
+        let app = launch(scenario: "same-name-visit-photos", appearance: "light", now: "2026-10-22T18:00:00Z")
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+        assertPhotosOpenForSameNameHorses(
+            in: app, recordedWork: false, screenshotName: "Add Photos distinguishes planned work"
+        )
+    }
+
+    @MainActor
+    func testSameNameHorsesOpenTheirOwnPhotosInACompletedVisitAtLargestText() {
+        let app = launch(largestText: true, scenario: "same-name-visit-photos", now: "2026-10-22T18:00:00Z")
+        defer { app.terminate() }
+        app.selectFarrierFlowTab("Schedule")
+        app.segmentedControls["schedule-status-tabs"].buttons["Completed"].tap()
+        let appointment = app.buttons["appointment-row-Oak Ridge Farm"].firstMatch
+        reveal(appointment, in: app)
+        appointment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let viewVisit = app.buttons["visit-view-action"]
+        XCTAssertTrue(viewVisit.waitForExistence(timeout: 5))
+        reveal(viewVisit, in: app)
+        viewVisit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        assertPhotosOpenForSameNameHorses(
+            in: app, recordedWork: true, screenshotName: "Add Photos distinguishes recorded work AX dark"
+        )
+    }
+
+    @MainActor
+    func testSameNameVisitCardsRecordWorkForTheSelectedHorse() {
+        verifySameNameVisitCards(largestText: false, appearance: "light")
+    }
+
+    @MainActor
+    func testSameNameVisitCardsRecordWorkForTheSelectedHorseAtLargestText() {
+        verifySameNameVisitCards(largestText: true, appearance: "dark")
+    }
+
+    @MainActor
+    private func verifySameNameVisitCards(largestText: Bool, appearance: String) {
+        let app = launch(
+            largestText: largestText, scenario: "same-name-visit-photos",
+            appearance: appearance, now: "2026-10-22T18:00:00Z"
+        )
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+
+        let horses = app.buttons.matching(identifier: "visit-horse-toggle-Milo")
+        let firstHorse = horses.firstMatch
+        reveal(firstHorse, in: app)
+        if firstHorse.value as? String == "Expanded" { firstHorse.tap() }
+        let frontShoes = horses.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Front Shoes")).firstMatch
+        let trim = horses.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Trim")).firstMatch
+        reveal(frontShoes, in: app)
+        XCTAssertTrue(frontShoes.label.contains("In Progress"), frontShoes.label)
+        if !trim.exists { app.swipeDown(velocity: .fast) }
+        reveal(trim, in: app)
+        XCTAssertTrue(trim.label.contains("In Progress"), trim.label)
+        capture("Same-name Visit horses show their plans before recording", in: app)
+
+        trim.tap()
+        XCTAssertEqual(trim.value as? String, "Expanded")
+        if largestText {
+            let addService = app.buttons["visit-add-service-Milo"]
+            reveal(addService, in: app)
+            addService.tap()
+            let picker = app.navigationBars["Add Service"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            let context = app.descendants(matching: .any)["visit-service-horse-identity"].firstMatch
+            XCTAssertTrue(context.waitForExistence(timeout: 5))
+            XCTAssertTrue(context.label.contains("Milo"), context.label)
+            XCTAssertTrue(context.label.contains("Planned Service: Trim"), context.label)
+            XCTAssertTrue(context.label.contains("Pause before lifting the left hind"), context.label)
+            capture("Service picker keeps the selected same-name horse in view", in: app)
+            picker.buttons["Cancel"].tap()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        } else {
+            let photoRow = app.buttons["visit-photographs-Milo"]
+            reveal(photoRow, in: app)
+            photoRow.tap()
+            let photos = app.navigationBars["Photos"]
+            XCTAssertTrue(photos.waitForExistence(timeout: 5))
+            let context = app.descendants(matching: .any)["photograph-horse-context"].firstMatch
+            XCTAssertTrue(context.waitForExistence(timeout: 5))
+            XCTAssertTrue(context.label.contains("Planned Service: Trim"), context.label)
+            capture("Direct Photos link keeps the selected same-name horse in view", in: app)
+            photos.buttons["Visit"].tap()
+            XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
+        }
+        let record = app.buttons["visit-record-planned-Milo"]
+        if !record.exists { app.swipeDown(velocity: .fast) }
+        reveal(record, in: app)
+        XCTAssertTrue(record.label.contains("Trim"), record.label)
+        XCTAssertTrue(record.label.contains("Pause before lifting the left hind"), record.label)
+        let markNotServiced = app.buttons["visit-outcome-Milo"]
+        XCTAssertTrue(markNotServiced.label.contains("Trim"), markNotServiced.label)
+        capture("Same-name horse remains identifiable before marking serviced", in: app)
+        record.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+
+        reveal(trim, in: app, towardTop: true)
+        XCTAssertTrue(trim.label.contains("Serviced"), trim.label)
+        XCTAssertEqual(trim.value as? String, "Collapsed")
+        capture("Only the intended same-name horse is serviced", in: app)
+        if !frontShoes.exists { app.swipeDown(velocity: .fast) }
+        reveal(frontShoes, in: app)
+        XCTAssertTrue(frontShoes.label.contains("In Progress"), frontShoes.label)
+        if !trim.exists { app.swipeDown(velocity: .fast) }
+        reveal(trim, in: app)
+        trim.tap()
+        let recordedWork = app.buttons["visit-work-item-Milo-Trim"]
+        reveal(recordedWork, in: app)
+        XCTAssertFalse(app.buttons["visit-work-item-Milo-Front Shoes"].exists)
+        if largestText {
+            recordedWork.tap()
+            XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForExistence(timeout: 5))
+            let context = app.descendants(matching: .any)["visit-service-horse-identity"].firstMatch
+            XCTAssertTrue(context.waitForExistence(timeout: 5))
+            XCTAssertTrue(context.label.contains("Planned Service: Trim"), context.label)
+        }
+    }
+
+    @MainActor
+    func testMatchingVisitHorseDetailsAllowInspectionButBlockRecording() {
+        let app = launch(
+            scenario: "ambiguous-visit-photos", appearance: "light", now: "2026-10-22T18:00:00Z"
+        )
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+
+        let juniper = app.buttons["visit-horse-toggle-Juniper"]
+        reveal(juniper, in: app)
+        if juniper.value as? String == "Expanded" { juniper.tap() }
+        let horses = app.buttons.matching(identifier: "visit-horse-toggle-Milo")
+        reveal(horses.firstMatch, in: app)
+        XCTAssertEqual(horses.count, 2)
+        XCTAssertTrue(horses.allElementsBoundByIndex.contains { $0.label.contains("Front Shoes") })
+        XCTAssertTrue(horses.allElementsBoundByIndex.contains { $0.label.contains("Trim") })
+        var inspectedPhotos = false
+        for horse in horses.allElementsBoundByIndex {
+            reveal(horse, in: app)
+            XCTAssertTrue(horse.label.contains("Work Unavailable"), horse.label)
+            if horse.value as? String == "Collapsed" { horse.tap() }
+            XCTAssertEqual(horse.value as? String, "Expanded")
+            let recovery = app.descendants(matching: .any)["visit-horse-identity-blocked-Milo"].firstMatch
+            reveal(recovery, in: app)
+            XCTAssertTrue(recovery.label.contains("Clients"), recovery.label)
+            if !inspectedPhotos {
+                capture("Matching Visit horse records can be inspected but work is blocked", in: app)
+            }
+            for identifier in ["visit-record-planned-Milo", "visit-add-service-Milo", "visit-outcome-Milo",
+                               "visit-work-notes-toggle-Milo"] {
+                let actions = app.buttons.matching(identifier: identifier)
+                XCTAssertTrue(actions.allElementsBoundByIndex.allSatisfy { !$0.isEnabled }, identifier)
+            }
+            let photoRow = app.buttons["visit-photographs-Milo"]
+            if !photoRow.exists { app.swipeUp(velocity: .slow) }
+            if photoRow.exists, photoRow.label == "1 photo" {
+                reveal(photoRow, in: app)
+                photoRow.tap()
+                let photos = app.navigationBars["Photos"]
+                XCTAssertTrue(photos.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["photograph-add-menu"].exists)
+                XCTAssertFalse(app.buttons["photograph-select-action"].exists)
+                photos.buttons["Visit"].tap()
+                XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
+                inspectedPhotos = true
+            }
+            reveal(horse, in: app, towardTop: true)
+            horse.tap()
+        }
+        XCTAssertTrue(inspectedPhotos)
+
+        reveal(juniper, in: app, towardTop: true)
+        if juniper.value as? String == "Collapsed" { juniper.tap() }
+        let chooseService = app.buttons["visit-add-service-Juniper"]
+        reveal(chooseService, in: app)
+        XCTAssertTrue(chooseService.isEnabled)
+    }
+
+    @MainActor
+    func testMatchingVisitHorseRecoveryIsReadableAtLargestText() {
+        let app = launch(largestText: true, scenario: "ambiguous-visit-photos", now: "2026-10-22T18:00:00Z")
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+
+        let juniper = app.buttons["visit-horse-toggle-Juniper"]
+        reveal(juniper, in: app)
+        if juniper.value as? String == "Expanded" { juniper.tap() }
+        let horse = app.buttons.matching(identifier: "visit-horse-toggle-Milo").firstMatch
+        reveal(horse, in: app)
+        XCTAssertTrue(horse.label.contains("Work Unavailable"), horse.label)
+        horse.tap()
+        let recovery = app.descendants(matching: .any)["visit-horse-identity-blocked-Milo"].firstMatch
+        reveal(recovery, in: app)
+        XCTAssertTrue(recovery.label.contains("distinct names in Clients"), recovery.label)
+        capture("Matching Visit horse recovery at the largest text size", in: app)
+    }
+
+    @MainActor
+    func testMatchingHorseDetailsBlockOnlyThosePhotoChoices() {
+        let app = launch(scenario: "ambiguous-visit-photos", appearance: "light", now: "2026-10-22T18:00:00Z")
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+
+        let addPhotos = app.buttons["visit-add-photos"].firstMatch
+        reveal(addPhotos, in: app)
+        addPhotos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let chooser = app.navigationBars["Choose Horse"]
+        XCTAssertTrue(chooser.waitForExistence(timeout: 5))
+        let matchingDetails = app.descendants(matching: .any)["visit-add-photos-matching-details"].firstMatch
+        XCTAssertTrue(matchingDetails.waitForExistence(timeout: 5))
+        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visit-add-photos-option-"))
+        let blocked = options.matching(NSPredicate(format: "label CONTAINS %@", "Milo"))
+        XCTAssertEqual(blocked.count, 2)
+        XCTAssertTrue(blocked.allElementsBoundByIndex.allSatisfy { !$0.isEnabled })
+        XCTAssertTrue(blocked.allElementsBoundByIndex.allSatisfy { $0.label.contains("Matching Horse Record") })
+        let available = options.matching(NSPredicate(format: "label CONTAINS %@", "Juniper")).firstMatch
+        reveal(available, in: app)
+        XCTAssertTrue(available.isEnabled)
+        capture("Matching horse details keep other photo choices available", in: app)
+        available.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testUnplannedHorseHasOneServiceChoiceAndStaysExpandedAfterRecording() {
+        let app = launch(scenario: "ambiguous-visit-photos", appearance: "light", now: "2026-10-22T18:00:00Z")
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+        expand("Juniper", in: app)
+
+        let chooseService = app.buttons["visit-add-service-Juniper"]
+        reveal(chooseService, in: app)
+        XCTAssertEqual(chooseService.label, "Choose Service for Juniper")
+        XCTAssertFalse(app.buttons["visit-mark-serviced-Juniper"].exists)
+        XCTAssertTrue(app.buttons["visit-outcome-Juniper"].isHittable)
+        capture("One service choice for a horse without a plan", in: app)
+        chooseService.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let picker = app.navigationBars["Add Service"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.buttons["Cancel"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["visit-horse-toggle-Juniper"].label.contains("In Progress"))
+        chooseService.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let trim = app.buttons["visit-service-option-Trim"]
+        XCTAssertTrue(trim.waitForExistence(timeout: 5))
+        trim.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let work = app.buttons["visit-work-item-Juniper-Trim"]
+        XCTAssertTrue(work.waitForExistence(timeout: 5), app.debugDescription)
+        let horse = app.buttons["visit-horse-toggle-Juniper"]
+        XCTAssertEqual(horse.value as? String, "Expanded")
+        XCTAssertTrue(horse.label.contains("Serviced"), horse.label)
+        XCTAssertEqual(chooseService.label, "Add Service for Juniper")
     }
 
     @MainActor
@@ -331,6 +620,117 @@ final class VisitExecutionUITests: XCTestCase {
     }
 
     @MainActor
+    func testApplyWorkDistinguishesSameNameHorsesAndCopiesTheReviewedPrice() {
+        verifySameNameBatchWork(largestText: false, appearance: "light")
+    }
+
+    @MainActor
+    func testApplyWorkDistinguishesSameNameHorsesAtLargestText() {
+        verifySameNameBatchWork(largestText: true, appearance: "dark")
+    }
+
+    @MainActor
+    private func verifySameNameBatchWork(largestText: Bool, appearance: String) {
+        let app = launch(
+            largestText: largestText, scenario: "same-name-batch-work",
+            appearance: appearance, now: "2026-10-22T18:00:00Z"
+        )
+        defer { app.terminate() }
+        openActiveVisit(in: app)
+        if largestText {
+            openBatchWork(in: app)
+        } else {
+            let shortcut = app.buttons["visit-overview-apply-work"]
+            reveal(shortcut, in: app)
+            shortcut.tap()
+            XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForExistence(timeout: 5))
+        }
+        let confirm = app.buttons["visit-batch-confirm"]
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertEqual(confirm.label, "Apply Work")
+
+        let sourceOptions = app.buttons.matching(identifier: "visit-batch-source-option-Milo")
+        XCTAssertEqual(sourceOptions.count, 2)
+        let selectedPrice = sourceOptions.matching(NSPredicate(format: "label CONTAINS %@", "72.50")).firstMatch
+        XCTAssertTrue(selectedPrice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(sourceOptions.matching(NSPredicate(format: "label CONTAINS %@", "50.00")).firstMatch.exists)
+        reveal(selectedPrice, in: app)
+        capture("Same-name batch sources show recorded prices", in: app)
+        selectedPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        let reviewedWork = app.descendants(matching: .any)["visit-batch-summary-Trim"].firstMatch
+        reveal(reviewedWork, in: app)
+        XCTAssertTrue(reviewedWork.label.contains("72.50"), reviewedWork.label)
+
+        let matchingTargets = app.descendants(matching: .any)["visit-batch-target-matching-horses"].firstMatch
+        reveal(matchingTargets, in: app)
+        XCTAssertTrue(matchingTargets.label.contains("Pepper"), matchingTargets.label)
+        XCTAssertTrue(matchingTargets.label.contains("2 matching records"), matchingTargets.label)
+        XCTAssertFalse(app.switches["visit-batch-target-Pepper"].exists)
+        XCTAssertTrue(matchingTargets.label.contains("Rename these horses in Clients"), matchingTargets.label)
+        capture("Batch recovery appears beside the matching targets", in: app)
+
+        let targets = app.switches.matching(identifier: "visit-batch-target-Scout")
+        let frontShoes = targets.matching(NSPredicate(format: "label CONTAINS %@", "Front Shoes")).firstMatch
+        let fullSet = targets.matching(NSPredicate(format: "label CONTAINS %@", "Full Set")).firstMatch
+        reveal(fullSet, in: app)
+        XCTAssertTrue(fullSet.isEnabled)
+        reveal(frontShoes, in: app, towardTop: true)
+        capture("Same-name batch targets show planned services", in: app)
+        frontShoes.tap()
+        if !confirm.isEnabled {
+            frontShoes.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(confirm.isEnabled, app.debugDescription)
+        XCTAssertEqual(confirm.label, "Apply to 1 Horse")
+        XCTAssertTrue(app.staticTexts["visit-batch-effect"].exists)
+        let reviewedTarget = app.descendants(matching: .any)["visit-batch-recipients"].firstMatch
+        XCTAssertTrue(reviewedTarget.label.contains("Scout"), reviewedTarget.label)
+        XCTAssertTrue(reviewedTarget.label.contains("White blaze"), reviewedTarget.label)
+        capture("Batch confirmation names the exact selected horse", in: app)
+        if !largestText {
+            reveal(selectedPrice, in: app, towardTop: true)
+            selectedPrice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+            XCTAssertTrue(confirm.isEnabled)
+            XCTAssertEqual(confirm.label, "Apply to 1 Horse")
+        }
+        confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForNonExistence(timeout: 5))
+        let receipt = app.descendants(matching: .any)["visit-batch-receipt-message"].firstMatch
+        reveal(receipt, in: app, towardTop: true)
+        XCTAssertTrue(receipt.label.contains("Marked 1 horse Serviced"), receipt.label)
+        let recipient = app.staticTexts["visit-batch-receipt-recipient"]
+        reveal(recipient, in: app)
+        XCTAssertTrue(recipient.label.contains("Scout"), recipient.label)
+        XCTAssertTrue(recipient.label.contains("White blaze"), recipient.label)
+        XCTAssertTrue(app.buttons["visit-batch-receipt-undo"].exists)
+        capture("Batch receipt confirms which action was applied", in: app)
+
+        let scouts = app.buttons.matching(identifier: "visit-horse-toggle-Scout")
+        let untouched = scouts.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Full Set")).firstMatch
+        reveal(untouched, in: app)
+        XCTAssertTrue(untouched.label.contains("In Progress"), untouched.label)
+        let serviced = scouts.matching(NSPredicate(format: "label CONTAINS %@", "Planned Service: Front Shoes")).firstMatch
+        if !serviced.exists {
+            app.swipeDown(velocity: .fast)
+        }
+        reveal(serviced, in: app)
+        XCTAssertTrue(serviced.label.contains("Serviced"), serviced.label)
+        if serviced.value as? String == "Collapsed" { serviced.tap() }
+        let copiedWork = app.buttons["visit-work-item-Scout-Trim"]
+        reveal(copiedWork, in: app)
+        XCTAssertTrue(copiedWork.label.contains("72.50"), copiedWork.label)
+    }
+
+    @MainActor
+    private func openBatchWork(in app: XCUIApplication) {
+        app.buttons["visit-actions-menu"].tap()
+        let apply = app.buttons["visit-apply-work-action"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.tap()
+        XCTAssertTrue(app.navigationBars["Apply Work to Horses"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
+    @MainActor
     func testServiceSelectionAlwaysOpensAndRemovalUsesNativeConfirmation() {
         let app = launch()
         defer { app.terminate() }
@@ -360,7 +760,7 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["New Service"].exists)
         let create = app.buttons["visit-create-service-action"]
         reveal(create, in: app)
-        XCTAssertTrue(create.label.contains("Create New Service"))
+        XCTAssertTrue(create.label.contains("Create and Add Service"))
         create.tap()
         XCTAssertTrue(app.navigationBars["New Service"].waitForExistence(timeout: 3))
         app.navigationBars["New Service"].buttons["Cancel"].tap()
@@ -388,7 +788,19 @@ final class VisitExecutionUITests: XCTestCase {
         confirmation.buttons["Remove"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForNonExistence(timeout: 3))
         XCTAssertFalse(trim.exists)
+        let restore = app.buttons["visit-service-removal-undo"]
+        reveal(restore, in: app, towardTop: true)
+        capture("Removed visit service offers draft restore", in: app)
+        restore.tap()
+        reveal(trim, in: app)
+        XCTAssertTrue(trim.label.contains("$55.00"), trim.label)
+        trim.tap()
+        reveal(remove, in: app)
+        remove.tap()
+        confirmation.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit Visit Service"].waitForNonExistence(timeout: 3))
         let draftTotal = app.descendants(matching: .any)["visit-draft-total"].firstMatch
+        reveal(draftTotal, in: app)
         XCTAssertTrue(draftTotal.label.contains("$355.00"), draftTotal.label)
         app.buttons["visit-save-progress"].tap()
         XCTAssertTrue(total.label.contains("$355.00"), total.label)
@@ -569,8 +981,12 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertTrue(appointmentBar.waitForExistence(timeout: 5))
         let start = app.buttons["visit-start-action"]
         reveal(start, in: app)
-        start.tap()
-        XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5))
+        let visitBar = app.navigationBars["Visit"]
+        start.press(forDuration: 0.1)
+        if !visitBar.waitForExistence(timeout: 5), start.isHittable {
+            start.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+        }
+        XCTAssertTrue(visitBar.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     @MainActor
@@ -600,6 +1016,58 @@ final class VisitExecutionUITests: XCTestCase {
         XCTAssertTrue(choice.waitForExistence(timeout: 3))
         choice.tap()
         XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func assertPhotosOpenForSameNameHorses(
+        in app: XCUIApplication, recordedWork: Bool, screenshotName: String
+    ) {
+        let photo = app.buttons["Photo 1 of 1"]
+        let noPhotos = app.staticTexts["No Photos"]
+
+        for (service, hasPhoto) in [("Trim", true), ("Front Shoes", false)] {
+            let addPhotos = app.buttons["visit-add-photos"].firstMatch
+            reveal(addPhotos, in: app)
+            addPhotos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+            XCTAssertTrue(app.navigationBars["Choose Horse"].waitForExistence(timeout: 5))
+            let matches = app.buttons.matching(NSPredicate(
+                format: "label CONTAINS %@ AND label CONTAINS %@", "Milo", service
+            ))
+            let choice = matches.firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertEqual(matches.count, 1)
+            XCTAssertTrue(choice.label.contains(recordedWork ? "Recorded Services" : "Planned Service"))
+            if recordedWork { XCTAssertFalse(choice.label.contains("Planned Service")) }
+            XCTAssertTrue(choice.label.contains("Safety Notes"), choice.label)
+            reveal(choice, in: app)
+            if hasPhoto { capture(screenshotName, in: app) }
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1)
+            XCTAssertTrue(app.navigationBars["Photos"].waitForExistence(timeout: 5), app.debugDescription)
+            let context = app.descendants(matching: .any)["photograph-horse-context"].firstMatch
+            XCTAssertTrue(context.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(context.label.contains("Milo") && context.label.contains(service), context.label)
+            XCTAssertTrue((hasPhoto ? photo : noPhotos).waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse((hasPhoto ? noPhotos : photo).exists)
+            if !hasPhoto {
+                XCTAssertEqual(context.frame.minX, noPhotos.frame.minX, accuracy: 1)
+                let fullDetails = app.buttons["visit-full-horse-details"]
+                if fullDetails.exists {
+                    fullDetails.tap()
+                    let details = app.navigationBars["Horse Details"]
+                    XCTAssertTrue(details.waitForExistence(timeout: 5))
+                    XCTAssertTrue(app.descendants(matching: .any)["photograph-horse-context"].firstMatch.label.contains(service))
+                    capture("Full photo identity can be revealed", in: app)
+                    details.buttons["Done"].tap()
+                    XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+                }
+                let addPhoto = app.buttons["photograph-empty-add-action"]
+                reveal(addPhoto, in: app)
+                XCTAssertEqual(addPhoto.label, "Add Photo")
+                capture("\(screenshotName) · selected gallery", in: app)
+            }
+            app.navigationBars["Photos"].buttons["Visit"].tap()
+            XCTAssertTrue(app.navigationBars["Visit"].waitForExistence(timeout: 5), app.debugDescription)
+        }
     }
 
     @MainActor
@@ -639,8 +1107,13 @@ final class VisitExecutionUITests: XCTestCase {
             }
             let top = navigationBar?.frame.maxY ?? 100
             let isVisit = navigationBar?.identifier == "Visit"
-            let footer = isVisit ? [app.buttons["visit-complete"], app.buttons["visit-save-progress"]]
-                .first { $0.exists && $0.isHittable && $0.frame.minY > app.frame.midY } : nil
+            let footerButtons: [XCUIElement]
+            switch navigationBar?.identifier {
+            case "Visit": footerButtons = [app.buttons["visit-complete"], app.buttons["visit-save-progress"]]
+            case "Apply Work to Horses": footerButtons = [app.buttons["visit-batch-confirm"]]
+            default: footerButtons = []
+            }
+            let footer = footerButtons.first { $0.exists && $0.frame.minY > app.frame.midY }
             let actionArea = app.otherElements["visit-footer"].firstMatch
             let footerTop = isVisit && actionArea.exists ? actionArea.frame.minY : footer?.frame.minY ?? app.frame.maxY
             let bottom = min(footerTop, app.keyboards.firstMatch.exists

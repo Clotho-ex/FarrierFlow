@@ -6,6 +6,49 @@ import Testing
 @Suite("Photograph storage serialization", .serialized)
 @MainActor
 struct PhotographConcurrencyTests {
+    @Test(arguments: [false, true])
+    func aHorseRenameDuringPhotoMutationPreservesTheOriginalFiles(deleting: Bool) async throws {
+        let gate = SuspensionPoint()
+        let fixture = try makeFixture(hooks: .init(
+            afterAddCanonicalMove: { if !deleting { await gate.suspend() } },
+            afterDeleteQuarantineMove: { if deleting { await gate.suspend() } }
+        ))
+        let context = ModelContext(fixture.graph.container)
+        let persistedVisit = try context.existingModel(Visit.self, for: fixture.graph.visitID)
+        let visit = try #require(persistedVisit)
+        let visitHorseID = fixture.graph.visitHorseID
+        let reviewed = try #require(VisitHorseRecordingIdentity.choices(for: visit)[visitHorseID])
+        let id = UUID()
+        let data = try PhotographTestFixtures.jpeg()
+        if deleting {
+            _ = try await fixture.library.add(sourceData: data, to: visitHorseID, id: id)
+        }
+
+        let change = Task {
+            if deleting {
+                try await fixture.library.delete(ids: [id], from: visitHorseID, recordingIdentity: reviewed)
+            } else {
+                _ = try await fixture.library.add(
+                    sourceData: data, to: visitHorseID, id: id, recordingIdentity: reviewed
+                )
+            }
+        }
+        await gate.waitUntilSuspended()
+        defer { gate.resume() }
+        let edit = ModelContext(fixture.graph.container)
+        let persistedHorse = try edit.existingModel(Horse.self, for: reviewed.horseID)
+        let horse = try #require(persistedHorse)
+        horse.name = "Milo North"
+        try DomainGraphValidator.save(edit)
+        gate.resume()
+
+        await #expect(throws: PhotographLibraryError.horseDetailsChanged) { try await change.value }
+        let images = try fixture.library.items(for: visitHorseID)
+        #expect(images.map(\.id) == (deleting ? [id] : []))
+        #expect(FileManager.default.fileExists(atPath: fixture.store.canonicalURL(for: id).path) == deleting)
+        #expect(try fixture.store.inspectAllEntries().quarantineFiles.isEmpty)
+    }
+
     @Test
     func syncDeletionDuringImportRejectsThePhotoAndRemovesItsFile() async throws {
         let gate = SuspensionPoint()

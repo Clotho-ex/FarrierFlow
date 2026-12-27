@@ -326,7 +326,7 @@ final class VisitCompletionUITests: XCTestCase {
 
         expandHorse(graph.servicedHorseName, in: app)
         tapAfterBringingIntoView(
-            app.buttons["visit-mark-serviced-\(graph.servicedHorseName)"],
+            app.buttons["visit-add-service-\(graph.servicedHorseName)"],
             in: app
         )
         XCTAssertTrue(app.navigationBars["Add Service"].waitForExistence(timeout: 3))
@@ -347,11 +347,11 @@ final class VisitCompletionUITests: XCTestCase {
         focusAndType("64.50", in: app.textFields["service-price-field"])
         app.buttons["Save"].tap()
 
+        XCTAssertTrue(app.navigationBars["Add Service"].waitForNonExistence(timeout: 5))
         let serviced = app.buttons["visit-horse-toggle-\(graph.servicedHorseName)"]
         XCTAssertTrue(serviced.waitForExistence(timeout: 3))
-        XCTAssertEqual(serviced.value as? String, "Collapsed")
-        XCTAssertTrue(serviced.label.contains("Serviced, Service: \(serviceName)"), serviced.label)
-        expandHorse(graph.servicedHorseName, in: app)
+        XCTAssertEqual(serviced.value as? String, "Expanded")
+        XCTAssertTrue(serviced.label.contains("Serviced"), serviced.label)
         let firstWorkItem = app.buttons[
             "visit-work-item-\(graph.servicedHorseName)-\(serviceName)"
         ]
@@ -504,8 +504,9 @@ final class VisitCompletionUITests: XCTestCase {
         XCTAssertFalse(complete.exists)
 
         expandHorse(graph.servicedHorseName, in: app)
-        let markServiced = app.buttons["visit-mark-serviced-\(graph.servicedHorseName)"]
-        tapAfterBringingIntoView(markServiced, in: app)
+        let chooseService = app.buttons["visit-add-service-\(graph.servicedHorseName)"]
+        XCTAssertEqual(chooseService.label, "Choose Service for \(graph.servicedHorseName)")
+        tapAfterBringingIntoView(chooseService, in: app)
         let servicePicker = app.navigationBars["Add Service"]
         XCTAssertTrue(servicePicker.waitForExistence(timeout: 3))
         servicePicker.buttons["Cancel"].tap()

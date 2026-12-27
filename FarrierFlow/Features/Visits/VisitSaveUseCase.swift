@@ -42,6 +42,12 @@ enum VisitSaveUseCase {
         return try makeDraft(from: visit)
     }
 
+    static func plannedService(for horse: Horse, in visit: Visit) -> Service? {
+        visit.appointment?.appointmentHorses
+            .first(where: { $0.horse?.persistentModelID == horse.persistentModelID })?.resolvedPlannedService
+            ?? horse.defaultService
+    }
+
     private static func makeDraft(from visit: Visit) throws -> VisitDraft {
         let horses = try visit.visitHorses.map { visitHorse in
             guard visitHorse.visit === visit else {
@@ -63,9 +69,7 @@ enum VisitSaveUseCase {
                     serviceIsArchived: workItem.service?.isArchived ?? false
                 )
             }
-            let plannedService = visit.appointment?.appointmentHorses
-                .first(where: { $0.horse?.persistentModelID == horse.persistentModelID })?.resolvedPlannedService
-                ?? horse.defaultService
+            let plannedService = Self.plannedService(for: horse, in: visit)
             return VisitHorseDraft(
                 id: visitHorse.persistentModelID,
                 horseID: horse.persistentModelID,

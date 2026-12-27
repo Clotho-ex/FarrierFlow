@@ -12,6 +12,9 @@ struct VisitPhotographsRow: View {
     let identifier: String
     let hidesEmptyWhenReadOnly: Bool
     let showsEmpty: Bool
+    let allowsPhotoEditing: Bool
+    let horseContext: PhotographHorseContext?
+    let recordingIdentity: VisitHorseRecordingIdentity?
     let onAdd: () -> Void
 
     init(
@@ -21,6 +24,9 @@ struct VisitPhotographsRow: View {
         identifier: String,
         hidesEmptyWhenReadOnly: Bool = false,
         showsEmpty: Bool = true,
+        allowsPhotoEditing: Bool = true,
+        horseContext: PhotographHorseContext? = nil,
+        recordingIdentity: VisitHorseRecordingIdentity? = nil,
         onAdd: @escaping () -> Void
     ) {
         self.horseName = horseName
@@ -28,6 +34,9 @@ struct VisitPhotographsRow: View {
         self.identifier = identifier
         self.hidesEmptyWhenReadOnly = hidesEmptyWhenReadOnly
         self.showsEmpty = showsEmpty
+        self.allowsPhotoEditing = allowsPhotoEditing
+        self.horseContext = horseContext
+        self.recordingIdentity = recordingIdentity
         self.onAdd = onAdd
         _model = State(initialValue: PhotographPreviewModel(visitHorseID: visitHorseID, library: library))
     }
@@ -42,6 +51,7 @@ struct VisitPhotographsRow: View {
                             .accessibilityIdentifier("visit-photographs-label-\(horseName)")
                     }
                     .farrierFlowBorderedAction()
+                    .farrierFlowCardActionShape()
                     .accessibilityHint("View or add photos for this horse")
                     .accessibilityIdentifier(identifier)
                 }
@@ -49,7 +59,7 @@ struct VisitPhotographsRow: View {
                 NavigationLink { destination } label: { photoLabel }
                     .navigationLinkIndicatorVisibility(.visible)
                     .accessibilityLabel(photosAccessibilityLabel)
-                    .accessibilityHint(Text("View or add photos for this horse"), isEnabled: subscription.allowsMutations)
+                    .accessibilityHint(Text("View or add photos for this horse"), isEnabled: canEditPhotos)
                     .accessibilityIdentifier(identifier)
             }
         }
@@ -63,7 +73,10 @@ struct VisitPhotographsRow: View {
     }
 
     private var destination: some View {
-        PhotographCollectionView(visitHorseID: model.visitHorseID, horseName: horseName, library: library)
+        PhotographCollectionView(
+            visitHorseID: model.visitHorseID, horseName: horseName, library: library,
+            horseContext: horseContext, allowsPhotoEditing: allowsPhotoEditing, recordingIdentity: recordingIdentity
+        )
     }
 
     private var photoLabel: some View {
@@ -89,7 +102,11 @@ struct VisitPhotographsRow: View {
     }
 
     private var showsAddAction: Bool {
-        showsEmpty && subscription.allowsMutations && model.state == .loaded([])
+        showsEmpty && canEditPhotos && model.state == .loaded([])
+    }
+
+    private var canEditPhotos: Bool {
+        allowsPhotoEditing && subscription.allowsMutations
     }
 
     private var photosAccessibilityLabel: Text {

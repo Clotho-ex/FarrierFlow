@@ -188,6 +188,11 @@ enum UITestFixtures {
             try seedVisitWorkflow(in: container, now: now)
         case .activeVisitPhoto:
             try seedVisitWorkflow(in: container, now: now, activePhotoRootURL: photographRootURL)
+        case .sameNameVisitPhotos, .ambiguousVisitPhotos:
+            try seedSameNameVisitPhotos(in: container, now: now, photographRootURL: photographRootURL,
+                                       includesMatchingDetails: scenario == .ambiguousVisitPhotos)
+        case .sameNameBatchWork:
+            try seedSameNameBatchWork(in: container, now: now)
         case .appStoreShowcase:
             try seedAppStoreShowcase(
                 in: container,
@@ -848,6 +853,107 @@ enum UITestFixtures {
             completedAt: sourceStart.addingTimeInterval(60 * 60),
             in: visitContext
         )
+    }
+
+    private static func seedSameNameVisitPhotos(
+        in container: ModelContainer, now: Date, photographRootURL: URL, includesMatchingDetails: Bool
+    ) throws {
+        let context = container.mainContext
+        guard try context.fetchCount(FetchDescriptor<Appointment>()) == 0 else { return }
+        try seedOwnerIdentity(in: container)
+        let client = Client(name: "Morgan Reed")
+        let barn = Barn(name: "Oak Ridge Farm")
+        let trim = Service(name: "Trim", defaultAmountMinorUnits: 5_000)
+        let frontShoes = Service(name: "Front Shoes", defaultAmountMinorUnits: 13_500)
+        context.insert(client)
+        context.insert(barn)
+        context.insert(trim)
+        context.insert(frontShoes)
+        let firstHorse = Horse(name: "Milo", safetyNotes: includesMatchingDetails ? nil : "Wary of clippers.",
+                               client: client, currentBarn: barn)
+        firstHorse.defaultService = frontShoes
+        let secondHorse = Horse(name: "Scout", safetyNotes: includesMatchingDetails ? nil : "Pause before lifting the left hind.",
+                                client: client, currentBarn: barn)
+        secondHorse.defaultService = trim
+        let horses = [firstHorse, secondHorse]
+        var activeHorses = horses
+        if includesMatchingDetails {
+            activeHorses.append(Horse(name: "Juniper", client: client, currentBarn: barn))
+        }
+        for horse in activeHorses {
+            context.insert(horse)
+            client.horses.append(horse)
+            barn.horses.append(horse)
+        }
+        let earlier = now.addingTimeInterval(-86_400)
+        let completed = makeAppointment(startDate: earlier, barn: barn, horses: horses, in: context)
+        let activeStart = now.addingTimeInterval(-900)
+        let active = makeAppointment(startDate: activeStart, barn: barn, horses: activeHorses, in: context)
+        for membership in completed.appointmentHorses + active.appointmentHorses {
+            membership.plannedService = membership.horse?.defaultService
+        }
+        try DomainGraphValidator.save(context)
+        let completedID = try completeVisit(for: completed.persistentModelID, startedAt: earlier, in: container)
+        let activeID = try VisitStartUseCase.start(appointmentID: active.persistentModelID, now: activeStart, in: container)
+        for visitID in [completedID, activeID] {
+            try seedPhotograph(visitID: visitID, horseName: "Scout", rootURL: photographRootURL, in: container)
+        }
+        // Give the records the same name after attaching photos to Scout's stable visit records.
+        secondHorse.name = firstHorse.name
+        try DomainGraphValidator.save(context)
+    }
+
+    private static func seedSameNameBatchWork(in container: ModelContainer, now: Date) throws {
+        let context = container.mainContext
+        guard try context.fetchCount(FetchDescriptor<Appointment>()) == 0 else { return }
+        try seedOwnerIdentity(in: container)
+        let client = Client(name: "Morgan Reed")
+        let barn = Barn(name: "Oak Ridge Farm")
+        let trim = Service(name: "Trim", defaultAmountMinorUnits: 5_000)
+        let frontShoes = Service(name: "Front Shoes", defaultAmountMinorUnits: 13_500)
+        let fullSet = Service(name: "Full Set", defaultAmountMinorUnits: 18_000)
+        context.insert(client)
+        context.insert(barn)
+        context.insert(trim)
+        context.insert(frontShoes)
+        context.insert(fullSet)
+
+        let firstSource = Horse(name: "Milo", client: client, currentBarn: barn)
+        let secondSource = Horse(name: "Milo", client: client, currentBarn: barn)
+        let horses = [
+            firstSource,
+            secondSource,
+            Horse(name: "Scout", safetyNotes: "White blaze.", client: client, currentBarn: barn, defaultService: frontShoes),
+            Horse(name: "Scout", safetyNotes: "White left hind.", client: client, currentBarn: barn, defaultService: fullSet),
+            Horse(name: "Pepper", client: client, currentBarn: barn),
+            Horse(name: "Pepper", client: client, currentBarn: barn)
+        ]
+        for horse in horses {
+            context.insert(horse)
+            client.horses.append(horse)
+            barn.horses.append(horse)
+        }
+
+        let start = now.addingTimeInterval(-900)
+        let appointment = makeAppointment(startDate: start, barn: barn, horses: horses, in: context)
+        for membership in appointment.appointmentHorses {
+            membership.plannedService = membership.horse?.defaultService
+        }
+        try DomainGraphValidator.save(context)
+
+        let visitID = try VisitStartUseCase.start(appointmentID: appointment.persistentModelID, now: start, in: container)
+        let visitContext = ModelContext(container)
+        var draft = try VisitSaveUseCase.loadDraft(visitID: visitID, in: visitContext)
+        let sourceAmounts = [firstSource.persistentModelID: Int64(5_000), secondSource.persistentModelID: Int64(7_250)]
+        for index in draft.horses.indices {
+            guard let amount = sourceAmounts[draft.horses[index].horseID] else { continue }
+            draft.horses[index].outcome = .serviced
+            draft.horses[index].workItems = [WorkItemDraft(
+                serviceID: trim.persistentModelID, serviceNameSnapshot: trim.name,
+                amountMinorUnits: amount, currencyCode: trim.currencyCode
+            )]
+        }
+        _ = try VisitSaveUseCase.saveProgress(draft: draft, in: visitContext)
     }
 
     private static func makeAppointment(
