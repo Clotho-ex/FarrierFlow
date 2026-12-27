@@ -1,5 +1,7 @@
+import CoreImage
 import Foundation
 import Testing
+import UIKit
 @testable import FarrierFlow
 
 @Suite("Horse Owner companion", .serialized) @MainActor
@@ -31,6 +33,25 @@ struct ClientCompanionTests {
         #expect(!ClientInvitation.isValid("https://example.com/" + code))
         #expect(!ClientInvitation.isValid(code + " extra"))
         #expect(!ClientInvitation.isValid("FF-short"))
+        #expect(!ClientInvitation.isValid("5STC5-81JTL1"))
+    }
+    @Test(arguments: ["0123456789abcdef", "fedcba9876543210", "0917d8a436b5cef2", "0aa19bb28cc37dd4"])
+    func brandedQRCodeDecodesToTheExactInvitation(_ sample: String) throws {
+        let code = "FF-01234567-89ab-4cde-8fab-0123456789ab." + String(repeating: sample, count: 4)
+        let image = try #require(ClientInvitationQRCode.makeImage(for: code))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let displaySize = CGSize(width: 248, height: 248)
+        let displayImage = UIGraphicsImageRenderer(size: displaySize, format: format).image { context in
+            context.cgContext.interpolationQuality = .none
+            image.draw(in: CGRect(origin: .zero, size: displaySize))
+        }
+        let bitmap = try #require(displayImage.cgImage)
+        let detector = try #require(CIDetector(ofType: CIDetectorTypeQRCode,
+            context: CIContext(options: [.useSoftwareRenderer: true]),
+            options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let codes = detector.features(in: CIImage(cgImage: bitmap)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        #expect(codes == [code])
     }
     @Test func compositeHorseIDsKeepBusinessesSeparate() {
         let horse = UUID()

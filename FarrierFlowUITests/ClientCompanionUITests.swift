@@ -15,6 +15,19 @@ final class ClientCompanionUITests: XCTestCase {
         app.launch()
         return app
     }
+    @MainActor func testHorseLibraryLoadingIsCenteredAtStandardAndAccessibilityTextSizes() {
+        for accessibility in [false, true] {
+            let app = launch("slow-feed", accessibility: accessibility)
+            defer { app.terminate() }
+            let label = app.staticTexts["Loading Shared Records…"]
+            XCTAssertTrue(label.waitForExistence(timeout: 5))
+            XCTAssertEqual(label.frame.midX, app.frame.midX, accuracy: 2)
+            capture(accessibility ? "Centered Horses loading at AX5" : "Centered Horses loading at standard size")
+            XCTAssertTrue(app.buttons["client-horse-Milo"].waitForExistence(timeout: 12))
+            XCTAssertFalse(label.exists)
+        }
+    }
+
     @MainActor func testHorseLibraryHistoryPhotoAndModeSwitch() {
         let app = launch()
         defer { app.terminate() }
@@ -301,9 +314,13 @@ final class ClientCompanionUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alex Carter")).firstMatch.tap()
         let sharing = app.buttons["client-sharing-open"]
         reveal(sharing, in: app); sharing.tap()
-        XCTAssertTrue(app.navigationBars["Client Sharing"].waitForExistence(timeout: 5))
+        let navigation = app.navigationBars["Client Sharing"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 5))
         let toggle = app.switches["Milo"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let create = navigation.buttons["sharing-create-invitation"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        XCTAssertFalse(create.isEnabled)
         let control = toggle.switches.firstMatch
         if control.exists {
             control.tap()
@@ -312,12 +329,17 @@ final class ClientCompanionUITests: XCTestCase {
                 CGVector(dx: toggle.frame.maxX - app.frame.minX - 28, dy: toggle.frame.midY - app.frame.minY))
             tap.tap()
         }
-        let create = app.buttons["sharing-create-invitation"]
         XCTAssertTrue(create.isEnabled, "Selecting a horse enables the invitation action")
         XCTAssertEqual(app.staticTexts["client-sharing-status"].label, "Sharing off")
         XCTAssertFalse(app.staticTexts["Checking Sharing…"].exists)
         capture("Farrier chooses horses for a private invitation")
-        reveal(create, in: app); create.tap()
+        create.tap()
+        XCTAssertTrue(app.navigationBars["Scan to Join"].waitForExistence(timeout: 5))
+        let qr = app.descendants(matching: .any)["client-invitation-qr-code"].firstMatch
+        XCTAssertTrue(qr.waitForExistence(timeout: 5))
+        XCTAssertFalse(qr.label.contains("FF-"))
+        XCTAssertTrue(app.buttons["client-invitation-share"].isEnabled)
+        capture("Farrier invitation with branded QR code")
         let close = app.buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
         XCTAssertTrue(app.staticTexts["Invitation Pending"].waitForExistence(timeout: 5))

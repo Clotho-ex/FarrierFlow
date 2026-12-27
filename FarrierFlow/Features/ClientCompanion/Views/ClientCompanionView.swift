@@ -1,4 +1,5 @@
 import AuthenticationServices
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -112,12 +113,12 @@ struct ClientCompanionView: View {
             if model.deletion?.isFenced == true {
                 accountAttention
             } else if !model.active || model.isSigningIn {
-                loadingRecords
+                SharedRecordsLoadingRow()
             } else if model.isConnected {
                 if model.hasLoadedFeed {
                     upcomingSection(model.feed)
                 } else if model.message == nil {
-                    loadingRecords
+                    SharedRecordsLoadingRow()
                 }
             } else {
                 RecordEmptyStateRow("Sign In to See Appointments", description: Text("See the upcoming appointments your farrier shares with you.")) {
@@ -163,7 +164,7 @@ struct ClientCompanionView: View {
             if model.deletion?.isFenced == true {
                 accountAttention
             } else if !model.active, !model.isSigningIn {
-                loadingRecords
+                SharedRecordsLoadingRow()
             } else if model.isConnected, !model.isSigningIn {
                 if !model.feed.horses.isEmpty {
                     horseRows(model.feed)
@@ -177,7 +178,7 @@ struct ClientCompanionView: View {
                         .accessibilityIdentifier("client-join")
                     }
                 } else if model.message == nil {
-                    loadingRecords
+                    SharedRecordsLoadingRow()
                 }
             } else {
                 signInSection(model)
@@ -227,11 +228,6 @@ struct ClientCompanionView: View {
             }
         }
         .listRowBackground(ColorTokens.recordSurface)
-    }
-
-    private var loadingRecords: some View {
-        ProgressView("Loading Shared Records…")
-            .listRowBackground(ColorTokens.recordSurface)
     }
 
     private var accountAttention: some View {
@@ -286,13 +282,41 @@ struct ClientCompanionView: View {
     }
 }
 
+struct SharedRecordsLoadingRow: View {
+    var body: some View {
+        VStack(spacing: SpacingTokens.compact) {
+            ProgressView()
+                .accessibilityHidden(true)
+            Text("Loading Shared Records…")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .listRowBackground(ColorTokens.recordSurface)
+    }
+}
+
 struct ClientJoinView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     let model: ClientCompanionModel
     @State private var code = ""
+    @State private var requestsCamera = false
+    @State private var presentsScanner = false
+    @State private var scannerUnavailable = false
+    @State private var showsCameraPermission = false
+
     var body: some View {
         NavigationStack {
             Form {
+                if ClientInvitationScanner.isSupported {
+                    Section {
+                        Button("Scan QR Code", systemImage: "qrcode.viewfinder") { requestsCamera = true }
+                            .farrierFlowBorderedAction(tint: ColorTokens.brandActionText)
+                            .disabled(requestsCamera || model.isBusy)
+                    }
+                    .listRowBackground(ColorTokens.surface)
+                }
                 Section {
                     SecureField("Invitation code", text: $code).textInputAutocapitalization(.never)
                         .autocorrectionDisabled().accessibilityIdentifier("client-invitation-code")
@@ -326,7 +350,60 @@ struct ClientJoinView: View {
                         .disabled(!ClientInvitation.isValid(code.trimmingCharacters(in: .whitespacesAndNewlines)) || model.isBusy)
                     }
                 }
-        }.onDisappear { code = "" }
+        }
+        .task(id: requestsCamera) {
+            guard requestsCamera else { return }
+            defer { requestsCamera = false }
+            let authorized: Bool
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized:
+                authorized = true
+            case .notDetermined:
+                authorized = await AVCaptureDevice.requestAccess(for: .video)
+            default:
+                authorized = false
+            }
+            guard !Task.isCancelled else { return }
+            if authorized {
+                scannerUnavailable = !ClientInvitationScanner.isAvailable
+                presentsScanner = true
+            } else {
+                showsCameraPermission = true
+            }
+        }
+        .alert("Camera Access Needed", isPresented: $showsCameraPermission) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow camera access to scan an invitation, or paste the invitation code.")
+        }
+        .sheet(isPresented: $presentsScanner) {
+            NavigationStack {
+                Group {
+                    if scannerUnavailable {
+                        ContentUnavailableView("Scanner Unavailable", systemImage: "qrcode.viewfinder",
+                            description: Text("You can still join by pasting your invitation code."))
+                    } else {
+                        ClientInvitationScanner { invitation in
+                            code = invitation
+                            presentsScanner = false
+                        } onUnavailable: {
+                            scannerUnavailable = true
+                        }
+                    }
+                }
+                .navigationTitle("Scan Invitation")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { presentsScanner = false }
+                    }
+                }
+            }
+        }
+        .onDisappear { code = "" }
     }
 }
 

@@ -54,6 +54,13 @@ struct ClientSharingView: View {
         .farrierFlowScrollBackground()
         .navigationTitle("Client Sharing")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if hasInvitationActions && canCreateInvitation {
+                ToolbarItem(placement: .topBarTrailing) {
+                    invitationQRCodeAction
+                }
+            }
+        }
         .navigationDestination(isPresented: $showsBackupSync) { BackupSyncView() }
         .alert(
             "Remove this shared summary?",
@@ -71,31 +78,36 @@ struct ClientSharingView: View {
         }
         .farrierFlowRefreshable { await reload() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if hasInvitationActions { invitationAction }
+            if hasInvitationActions && !canCreateInvitation { invitationBackupAction }
         }
         .sheet(item: $model.invitation, onDismiss: { Task { await reload() } }) { invitation in
-            ClientInvitationShareSheet(invitation: invitation)
+            ClientInvitationSheet(invitation: invitation)
         }
         .onDisappear { model.stop() }
     }
 
-    private var invitationAction: some View {
-        Group {
-            if canCreateInvitation {
-                Button { Task { await model.invite(backup: backup) } } label: {
-                    primaryLabel(Text(model.operation == .inviting ? "Creating Invitation…" : "Create Private Invitation"))
-                }
-                .farrierFlowStandardPrimaryAction()
-                .disabled(model.selection.isEmpty || model.busy)
-                .accessibilityIdentifier("sharing-create-invitation")
+    private var invitationQRCodeAction: some View {
+        Button {
+            Task { await model.invite(backup: backup) }
+        } label: {
+            if model.operation == .inviting {
+                ProgressView().controlSize(.small)
             } else {
-                Button { showsBackupSync = true } label: {
-                    primaryLabel(Text("Open Backup & Sync"))
-                }
-                    .farrierFlowBorderedAction()
-                .accessibilityIdentifier("client-sharing-invitation-open-backup")
+                Image(systemName: "qrcode")
             }
         }
+        .farrierFlowToolbarAction()
+        .disabled(model.selection.isEmpty || model.busy)
+        .accessibilityLabel(model.operation == .inviting ? Text("Creating Invitation…") : Text("Create Invitation QR Code"))
+        .accessibilityIdentifier("sharing-create-invitation")
+    }
+
+    private var invitationBackupAction: some View {
+        Button { showsBackupSync = true } label: {
+            primaryLabel(Text("Open Backup & Sync"))
+        }
+        .farrierFlowBorderedAction()
+        .accessibilityIdentifier("client-sharing-invitation-open-backup")
         .padding(.horizontal, SpacingTokens.standard)
         .padding(.vertical, SpacingTokens.compact)
         .background(ColorTokens.background)
@@ -177,6 +189,79 @@ struct ClientSharingView: View {
 
     private func reload() async { await model.load(clientID, in: context.container, backup: backup) }
 
+}
+
+private struct ClientInvitationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var qrImage: UIImage?
+    @State private var preparedQR = false
+    @State private var showsShare = false
+    let invitation: FarrierInvitation
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: SpacingTokens.standard) {
+                    if let qrImage {
+                        Text("On the other iPhone, open Join Farrier in Horse Owner mode and tap Scan QR Code.")
+                        Image(uiImage: qrImage)
+                            .renderingMode(.original)
+                            .resizable()
+                            .interpolation(.none)
+                            .scaledToFit()
+                            .frame(maxWidth: 288)
+                            .accessibilityLabel("Invitation QR code")
+                            .accessibilityIdentifier("client-invitation-qr-code")
+                            .opacity(scenePhase == .background ? 0 : 1)
+                            .accessibilityHidden(scenePhase == .background)
+                            .privacySensitive()
+                    } else if preparedQR {
+                        Text("QR code unavailable. You can still share the invitation.")
+                    } else {
+                        ProgressView("Preparing QR Code…")
+                    }
+
+                    Text("This invitation is private, can be used once and expires in seven days.")
+                        .foregroundStyle(ColorTokens.textSecondary)
+                }
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(SpacingTokens.standard)
+            }
+            .farrierFlowScrollBackground()
+            .navigationTitle("Scan to Join")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", role: .cancel) { dismiss() }
+                        .farrierFlowToolbarAction()
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button { showsShare = true } label: {
+                    Label("Share Invitation", systemImage: "square.and.arrow.up")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .farrierFlowStandardPrimaryActionLabel()
+                }
+                .farrierFlowStandardPrimaryAction()
+                .accessibilityIdentifier("client-invitation-share")
+                .padding(.horizontal, SpacingTokens.standard)
+                .padding(.vertical, SpacingTokens.compact)
+                .background(ColorTokens.background)
+            }
+            .sheet(isPresented: $showsShare) {
+                ClientInvitationShareSheet(invitation: invitation)
+            }
+            .task {
+                guard !preparedQR else { return }
+                qrImage = ClientInvitationQRCode.makeImage(for: invitation.code)
+                preparedQR = true
+            }
+        }
+    }
 }
 
 private struct ClientInvitationShareSheet: UIViewControllerRepresentable {

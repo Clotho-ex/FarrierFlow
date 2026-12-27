@@ -56,8 +56,7 @@ struct ClientAccountView: View {
                 }
                 .listRowBackground(ColorTokens.surface)
             } else if !model.active || model.isSigningIn {
-                ProgressView("Loading Shared Records…")
-                    .listRowBackground(ColorTokens.surface)
+                SharedRecordsLoadingRow()
             } else {
                 Section {
                     Text("Sign in on Horses to manage your shared access.")

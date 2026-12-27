@@ -12,7 +12,8 @@ import UIKit
         preferences.set(AppExperience.horseOwner.rawValue, forKey: "app.experience")
         let transport = try ClientCompanionFixtureTransport(empty: mode == "empty",
             failsFeedAfterFirstHistory: mode == "offline-retry", failsFirstSummary: mode == "summary-retry",
-            firstPhotoFailureDelay: mode == "photo-retry" ? .seconds(8) : nil)
+            firstPhotoFailureDelay: mode == "photo-retry" ? .seconds(8) : nil,
+            firstFeedDelay: mode == "slow-feed" ? .seconds(8) : nil)
         let authentication = ClientCompanionFixtureAuthentication()
         let ownerAuthentication: any CloudAccountAuthentication = mode == "sign-in"
             ? ClientCompanionSignInFixture(account: authentication.id) : authentication
@@ -105,6 +106,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     private(set) var summaryCalls = 0
     private(set) var photoCalls = 0
     private var firstPhotoFailureDelay: Duration?
+    private let firstFeedDelay: Duration?
     var uploadFails = false
     var verificationFails = false
     var stageConflict = false
@@ -122,12 +124,14 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     var photoWasCancelled = false
     init(empty: Bool = false, records: [SyncRecord] = [], ownerConnected: Bool = true,
          failReviewCheck: Bool = false, failsFeedAfterFirstHistory: Bool = false,
-         failsFirstSummary: Bool = false, firstPhotoFailureDelay: Duration? = nil) throws {
+         failsFirstSummary: Bool = false, firstPhotoFailureDelay: Duration? = nil,
+         firstFeedDelay: Duration? = nil) throws {
         self.empty = empty; self.records = records; self.ownerConnected = ownerConnected
         self.publicationChecksUntilFailure = failReviewCheck ? 1 : nil
         self.failsFeedAfterFirstHistory = failsFeedAfterFirstHistory
         self.failsFirstSummary = failsFirstSummary
         self.firstPhotoFailureDelay = firstPhotoFailureDelay
+        self.firstFeedDelay = firstFeedDelay
         // A synthetic hoof-care image generated entirely in the isolated test process.
         bytes = try MainActor.assumeIsolated {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1
@@ -173,6 +177,7 @@ actor ClientCompanionFixtureTransport: ClientSharingTransport {
     }
     func feed() async throws -> SharedClientFeed {
         feedCalls += 1
+        if feedCalls == 1, let firstFeedDelay { try await Task.sleep(for: firstFeedDelay) }
         if delaysFeed { await withCheckedContinuation { feedDelay = $0 } }
         if let nextFeedError {
             self.nextFeedError = nil
